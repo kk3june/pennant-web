@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', async () => {
+  const listeners = {};
+  const root = { innerHTML: '', addEventListener(type, callback) { listeners[type] = callback; } };
+  globalThis.document = { getElementById() { return root; } };
+  const storage = new Map();
+  globalThis.localStorage = { getItem(key) { return storage.get(key) ?? null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); } };
+  globalThis.window = { confirm() { return true; }, location: { reload() {} } };
+  await import('./app.js');
+  const click = (action, extras = {}) => listeners.click({ target: { closest() { return { dataset: { action, ...extras }, disabled: false }; } } });
+  assert.match(root.innerHTML, /구단 선택/);
+  click('guest-start');
+  assert.match(root.innerHTML, /오늘의 타순/);
+  assert.match(root.innerHTML, /전술 보드/);
+  assert.equal(root.innerHTML.match(/class="player-card /g).length, 13);
+  listeners.change({ target: { name: 'starter', value: 't0p2' } });
+  assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).pitcherId, 't0p2');
+  assert.doesNotMatch(root.innerHTML, /비동기 컵/);
+  click('tactic', { group: 'batting', value: 'power' });
+  click('tactic', { group: 'late', value: 'protect' });
+  assert.match(root.innerHTML, /aria-pressed="true"><strong>장타/);
+  let reachedDecision = false;
+  for (let round = 1; round <= 14; round++) {
+    click('play');
+    assert.match(root.innerHTML, new RegExp(`GAME ${round}`));
+    if (round === 1) {
+      assert.match(root.innerHTML, /data-role="pitcher"/);
+      assert.match(root.innerHTML, /data-role="batter"/);
+      click('live-tactic', { group: 'pitching', value: 'attack' });
+      listeners.change({ target: { id: 'live-pitcher', value: 't0p1' } });
+      listeners.change({ target: { dataset: { player: 't0p1', order: 'normal' }, value: 'control' } });
+      assert.match(root.innerHTML, /투구 제구<\/strong> \(개인\)/);
+      click('step');
+      assert.match(root.innerHTML, /field-ball ball-pitch/);
+      const live = JSON.parse(storage.get('pennant-mvp-v1')).currentGame;
+      assert.equal(live.events[0].pitcherId, 't0p1');
+      assert.equal(live.events[0].pitchingTactic, 'control');
+      for (let i = 0; i < 75 && !root.innerHTML.includes('data-action="steal"'); i++) click('step');
+      assert.match(root.innerHTML, /2루 도루 지시/);
+      click('steal');
+      assert.match(root.innerHTML, /도루 (성공|실패)/);
+      assert.match(root.innerHTML, /sprite-route/);
+      const afterSteal = JSON.parse(storage.get('pennant-mvp-v1')).currentGame;
+      assert.equal(afterSteal.decisions.at(-1).kind, 'steal');
+    }
+    if (round > 1 && !reachedDecision) {
+      click('decision');
+      const game = JSON.parse(storage.get('pennant-mvp-v1')).currentGame;
+      if (!game.finished) {
+        assert.ok(game.pauseReason);
+        assert.ok(Math.abs(game.score[game.homeId] - game.score[game.awayId]) <= 2);
+        assert.match(root.innerHTML, /pause-hint/);
+        reachedDecision = true;
+      }
+    }
+    click('skip');
+    assert.match(root.innerHTML, /BOX SCORE/);
+    assert.match(root.innerHTML, /적용된 전술/);
+    click('continue');
+  }
+  assert.match(root.innerHTML, /시즌 종료/);
+  assert.match(root.innerHTML, /14 OF 14 GAMES/);
+  assert.equal(reachedDecision, true);
+  await import('./app.js?guest-reload');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(root.innerHTML, /시즌 종료/);
+  const season = JSON.parse(storage.get('pennant-mvp-v1'));
+  assert.ok(season.standings.every(row => row.w + row.l + row.t === 14));
+  assert.ok(season.stats.t0p1.faced > 0);
+  assert.equal(Object.values(season.stats).reduce((sum, line) => sum + (line.rbi ?? 0), 0),
+    season.standings.reduce((sum, row) => sum + row.runs, 0));
+  click('next-season');
+  const fresh = JSON.parse(storage.get('pennant-mvp-v1'));
+  assert.equal(fresh.history[0].w, season.standings[0].w);
+  assert.deepEqual(fresh.tactics, season.tactics);
+  assert.deepEqual(fresh.load, {});
+  assert.equal(fresh.round, 0);
+  click('play');
+  assert.match(root.innerHTML, /SEASON 02/);
+});
