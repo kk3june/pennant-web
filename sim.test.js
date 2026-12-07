@@ -1,0 +1,142 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createTeams, makeSchedule } from './data.js';
+import { advanceRunners, changePitcher, changeTactic, createGame, finishGame, simulateGame, stealSecond, stepGame } from './sim.js';
+
+test('일정은 모든 구단을 라운드마다 한 번씩 배치한다', () => {
+  const schedule = makeSchedule();
+  assert.equal(schedule.length, 14);
+  for (const round of schedule) assert.equal(new Set(round.flat()).size, 8);
+});
+
+test('만루 홈런은 네 점을 만들고 주자를 비운다', () => {
+  assert.deepEqual(advanceRunners(['a', 'b', 'c'], 'd', 'HR'), { bases: [null, null, null], runs: 4 });
+});
+
+test('경기 기록의 득점과 안타가 최종 기록과 일치한다', () => {
+  const teams = createTeams();
+  for (let seed = 1; seed <= 20; seed++) {
+    const game = simulateGame(teams[0], teams[1], { seed });
+    for (const id of [0, 1]) {
+      assert.equal(game.events.filter(e => e.offenseId === id).reduce((sum, e) => sum + e.runs, 0), game.score[id]);
+      assert.equal(game.innings[id].reduce((sum, runs) => sum + (runs ?? 0), 0), game.score[id]);
+      assert.equal(Object.entries(game.batting).filter(([pid]) => pid.startsWith(`t${id}h`)).reduce((sum, [, line]) => sum + line.h, 0), game.hits[id]);
+    }
+    assert.deepEqual(game.events.at(-1).score, game.score);
+  }
+});
+
+test('타격 전술은 안타·홈런·삼진의 분포를 바꾼다', () => {
+  const teams = createTeams();
+  const counts = {};
+  for (const batting of ['contact', 'power']) {
+    let hit = 0, homer = 0, strikeout = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const game = simulateGame(teams[0], teams[1], { seed, tactics: { 0: { batting, pitching: 'balanced', late: 'balanced' } } });
+      for (const event of game.events.filter(event => event.offenseId === 0)) {
+        if (['1B', '2B', '3B', 'HR'].includes(event.outcome)) hit++;
+        if (event.outcome === 'HR') homer++;
+        if (event.outcome === 'K') strikeout++;
+      }
+    }
+    counts[batting] = { hit, homer, strikeout };
+  }
+  assert.ok(counts.contact.hit > counts.power.hit);
+  assert.ok(counts.contact.homer < counts.power.homer);
+  assert.ok(counts.contact.strikeout < counts.power.strikeout);
+});
+
+test('후반 역전 지시는 7회 이후 뒤지는 상황에서만 발동한다', () => {
+  const teams = createTeams();
+  const events = Array.from({ length: 30 }, (_, i) => simulateGame(teams[0], teams[1], { seed: i + 1, tactics: { 0: { batting: 'balanced', pitching: 'balanced', late: 'chase' } } }).events).flat();
+  const myAtBats = events.filter(event => event.offenseId === 0);
+  assert.ok(myAtBats.every(event => event.battingTactic === (event.inning >= 7 && event.beforeScore[0] < event.beforeScore[1] ? 'power' : 'balanced')));
+  assert.ok(myAtBats.some(event => event.battingTactic === 'power'));
+});
+
+test('투수 교체와 전술 변경은 다음 타석부터 적용되고 재등판은 막는다', () => {
+  const teams = createTeams();
+  const game = createGame(teams[0], teams[1], { seed: 42, managedTeamId: 0 });
+  const first = stepGame(game, teams[0], teams[1]);
+  assert.equal(first.pitcherId, teams[0].pitchers[0].id);
+  assert.equal(changePitcher(game, teams[0], teams[0].pitchers[1].id), true);
+  assert.equal(changeTactic(game, 0, 'pitching', 'attack'), true);
+  const second = stepGame(game, teams[0], teams[1]);
+  assert.equal(second.pitcherId, teams[0].pitchers[1].id);
+  assert.equal(second.pitchingTactic, 'attack');
+  assert.equal(changePitcher(game, teams[0], teams[0].pitchers[0].id), false);
+  finishGame(game, teams[0], teams[1]);
+  assert.equal(game.events.at(-1).score[0], game.score[0]);
+});
+
+test('관전하다 저장 후 이어서 계산한 결과는 빠른 진행과 같다', () => {
+  const teams = createTeams();
+  const fast = simulateGame(teams[0], teams[1], { seed: 2026 });
+  const watched = createGame(teams[0], teams[1], { seed: 2026 });
+  for (let i = 0; i < 12; i++) stepGame(watched, teams[0], teams[1]);
+  const resumed = JSON.parse(JSON.stringify(watched));
+  finishGame(resumed, teams[0], teams[1]);
+  assert.deepEqual(resumed.events, fast.events);
+  assert.deepEqual(resumed.score, fast.score);
+});
+
+test('도루는 타순을 소비하지 않고 실패로 세 번째 아웃이 되면 공수가 바뀐다', () => {
+  const [home, away] = createTeams();
+  const runner = away.hitters[0].id;
+  const success = createGame(home, away, { seed: 1 });
+  success.bases[0] = runner;
+  assert.equal(stealSecond(success, home), null);
+  assert.equal(stealSecond(success, away).outcome, 'SB');
+  assert.deepEqual(success.bases, [null, runner, null]);
+  assert.equal(success.cursor[away.id], 0);
+  assert.equal(success.pitcherFaced[home.pitchers[0].id], 0);
+  assert.equal(stealSecond(success, away), null);
+  const resumed = JSON.parse(JSON.stringify(success));
+  assert.deepEqual(stepGame(resumed, home, away), stepGame(success, home, away));
+
+  const failure = createGame(home, away, { seed: 4 });
+  failure.bases[0] = runner;
+  failure.outs = 2;
+  assert.equal(stealSecond(failure, away).outcome, 'CS');
+  assert.equal(failure.half, 'bottom');
+  assert.equal(failure.outs, 0);
+  assert.deepEqual(failure.bases, [null, null, null]);
+  assert.equal(failure.cursor[away.id], 0);
+  assert.equal(failure.batting[runner].ab, 0);
+});
+
+test('타순 변경 뒤에도 개인 지시를 따르고 후반과 득점권에 따라 전환한다', () => {
+  const [home, away] = createTeams();
+  const lineup = away.hitters.map(player => player.id).reverse();
+  const orders = { [lineup[0]]: { normal: 'contact', scoring: 'balanced' } };
+  const game = createGame(home, away, {
+    lineups: { 1: lineup },
+    tactics: { 1: { batting: 'balanced', pitching: 'balanced', late: 'chase', orders } }
+  });
+  game.score[0] = 1;
+  assert.equal(stepGame(structuredClone(game), home, away).battingTactic, 'contact');
+  game.inning = 7;
+  assert.equal(stepGame(structuredClone(game), home, away).battingTactic, 'power');
+  game.bases[1] = lineup[8];
+  const event = stepGame(JSON.parse(JSON.stringify(game)), home, away);
+  assert.equal(event.battingSource, '득점권');
+  assert.equal(event.battingTactic, 'balanced');
+});
+
+test('상대 투수 교체에 따라 타자 지시가 전환되고 투수는 타석 방향을 따른다', () => {
+  const [home, away] = createTeams();
+  const [left, right] = home.pitchers;
+  left.hand = 'left';
+  right.hand = 'right';
+  const batter = away.hitters[0];
+  batter.hand = 'left';
+  const game = createGame(home, away, { tactics: {
+    0: { orders: { [right.id]: { left: 'control', right: 'attack' } } },
+    1: { orders: { [batter.id]: { left: 'contact', right: 'power' } } }
+  } });
+  assert.equal(stepGame(structuredClone(game), home, away).battingTactic, 'contact');
+  changePitcher(game, home, right.id);
+  const event = stepGame(game, home, away);
+  assert.equal(event.battingTactic, 'power');
+  assert.equal(event.pitchingTactic, 'control');
+});
