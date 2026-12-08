@@ -52,8 +52,26 @@ export function createTeams() {
   });
   const ages = rng(7717);
   for (const club of clubs) for (const p of [...club.hitters, ...club.pitchers]) p.age = 21 + Math.floor(ages() * 14);
+  const bench = rng(9091);
+  const between = (low, high) => low + Math.floor(bench() * (high - low + 1));
+  for (const club of clubs) club.hitters.push(...BENCH_ROLES.map((role, i) => ({
+    id: `t${club.id}h${9 + i}`,
+    hand: bench() < .35 ? 'left' : 'right', left: between(40, 80), right: between(40, 80),
+    name: surnames[Math.floor(bench() * surnames.length)] + given[Math.floor(bench() * given.length)],
+    contact: between(40, 62), power: between(35, 58), eye: between(40, 65), clutch: between(40, 65),
+    steal: between(40, 65), speed: between(40, 65), age: between(22, 33),
+    position: role.position, bench: role.label,
+    ...Object.fromEntries(Object.entries(role.ratings).map(([key, [low, high]]) => [key, between(low, high)]))
+  })));
   return clubs;
 }
+
+const BENCH_ROLES = [
+  { position: '1B', label: '대타 장타형', ratings: { power: [68, 85], clutch: [60, 80] } },
+  { position: 'SS', label: '대타 정교형', ratings: { contact: [66, 80], eye: [60, 76] } },
+  { position: 'CF', label: '대주자', ratings: { speed: [78, 92], steal: [74, 90] } },
+  { position: 'C', label: '백업 포수', ratings: {} }
+];
 
 export const RATING_KEYS = {
   hitters: ['contact', 'power', 'eye', 'clutch', 'steal', 'speed', 'left', 'right'],

@@ -95,9 +95,10 @@ export function createGame(home, away, options = {}) {
     inning: 1, half: 'top', outs: 0, bases: [null, null, null], inningRuns: 0,
     cursor: { [home.id]: 0, [away.id]: 0 },
     lineups: {
-      [home.id]: options.lineups?.[home.id] ?? home.hitters.slice(0, 9).map(p => p.id),
-      [away.id]: options.lineups?.[away.id] ?? away.hitters.slice(0, 9).map(p => p.id)
+      [home.id]: [...(options.lineups?.[home.id] ?? home.hitters.slice(0, 9).map(p => p.id))],
+      [away.id]: [...(options.lineups?.[away.id] ?? away.hitters.slice(0, 9).map(p => p.id))]
     },
+    removedHitters: { [home.id]: [], [away.id]: [] },
     pitcherIds: { [home.id]: homePitcher.id, [away.id]: awayPitcher.id },
     removedPitchers: { [home.id]: [], [away.id]: [] },
     pitcherFaced: Object.fromEntries([...home.pitchers, ...away.pitchers].map(p => [p.id, 0])),
@@ -157,6 +158,25 @@ export function changeTactic(game, teamId, group, value) {
   game.tactics[teamId] ??= { ...DEFAULT_TACTICS };
   game.tactics[teamId][group] = value;
   game.decisions.push({ afterEvent: game.events.length, teamId, kind: group, value });
+  return true;
+}
+
+export function benchPlayers(game, team) {
+  const removed = game.removedHitters?.[team.id] ?? [];
+  return team.hitters.filter(p => !game.lineups[team.id].includes(p.id) && !removed.includes(p.id));
+}
+
+// 대타·대주자: 타순의 선수를 후보와 바꾼다. 물러난 선수는 다시 나올 수 없다.
+export function substitute(game, team, outId, inId) {
+  if (game.finished || ![game.homeId, game.awayId].includes(team.id)) return false;
+  const lineup = game.lineups[team.id];
+  const slot = lineup.indexOf(outId);
+  if (slot < 0 || !benchPlayers(game, team).some(p => p.id === inId)) return false;
+  game.removedHitters ??= { [game.homeId]: [], [game.awayId]: [] };
+  lineup[slot] = inId;
+  game.removedHitters[team.id].push(outId);
+  game.bases = game.bases.map(id => id === outId ? inId : id);
+  game.decisions.push({ afterEvent: game.events.length, teamId: team.id, kind: 'sub', player: outId, value: inId });
   return true;
 }
 

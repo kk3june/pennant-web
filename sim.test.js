@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTeams, developPlayers, makeSchedule } from './data.js';
-import { advanceRunners, changePitcher, changeTactic, createGame, finishGame, simulateGame, stealSecond, stepGame } from './sim.js';
+import { advanceRunners, benchPlayers, changePitcher, changeTactic, createGame, finishGame, simulateGame, stealSecond, stepGame, substitute } from './sim.js';
 
 test('일정은 모든 구단을 라운드마다 한 번씩 배치한다', () => {
   const schedule = makeSchedule();
@@ -148,7 +148,7 @@ test('시즌이 끝나면 젊은 선수는 성장하고 노장은 하락하거�
     for (const p of teams.flatMap(t => [...t.hitters, ...t.pitchers])) p.age = p.id.endsWith('0') || p.id.endsWith('1') ? 21 : 33;
     const changes = developPlayers(teams, {}, 2, seed);
     for (const c of changes.filter(c => c.kind === 'develop')) (c.age <= 22 ? young : old).push(c.delta);
-    assert.ok(teams.every(t => t.hitters.length === 9 && t.pitchers.length === 4));
+    assert.ok(teams.every(t => t.hitters.length === 13 && t.pitchers.length === 4));
   }
   const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
   assert.ok(mean(young) > 1.5);
@@ -165,4 +165,25 @@ test('시즌이 끝나면 젊은 선수는 성장하고 노장은 하락하거�
   assert.equal(rookie.position, veteran.position);
   assert.ok(rookie.age <= 22 && rookie.rookie);
   assert.deepEqual(createTeams().map(t => t.hitters[0].contact), createTeams().map(t => t.hitters[0].contact));
+});
+
+test('대타와 대주자는 타순과 베이스를 바꾸고 물러난 선수는 다시 나오지 못한다', () => {
+  const [home, away] = createTeams();
+  assert.equal(away.hitters.length, 13);
+  const game = createGame(home, away, { seed: 3, lineups: { [away.id]: away.hitters.slice(0, 9).map(p => p.id) } });
+  const [slugger, , runner] = benchPlayers(game, away);
+  assert.equal(benchPlayers(game, away).length, 4);
+  const leadoff = game.lineups[away.id][0];
+  assert.equal(substitute(game, away, leadoff, slugger.id), true);
+  assert.equal(stepGame(game, home, away).batterId, slugger.id);
+  game.bases[0] = game.lineups[away.id][3];
+  const replaced = game.bases[0];
+  assert.equal(substitute(game, away, replaced, runner.id), true);
+  assert.equal(game.bases[0], runner.id);
+  assert.equal(game.lineups[away.id][3], runner.id);
+  assert.equal(substitute(game, away, runner.id, leadoff), false);
+  assert.equal(substitute(game, away, game.lineups[away.id][5], slugger.id), false);
+  assert.equal(benchPlayers(game, away).length, 2);
+  finishGame(game, home, away);
+  assert.equal(Object.entries(game.batting).filter(([id]) => id.startsWith('t1h')).reduce((sum, [, line]) => sum + line.h, 0), game.hits[away.id]);
 });

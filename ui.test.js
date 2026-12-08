@@ -15,7 +15,10 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   assert.match(root.innerHTML, /오늘의 타순/);
   assert.match(root.innerHTML, /\d+세/);
   assert.match(root.innerHTML, /전술 보드/);
-  assert.equal(root.innerHTML.match(/class="player-card /g).length, 13);
+  assert.equal(root.innerHTML.match(/class="player-card /g).length, 17);
+  assert.match(root.innerHTML, /후보 선수/);
+  listeners.change({ target: { dataset: { bench: 't0h11' }, value: '8' } });
+  assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).lineup[8], 't0h11');
   listeners.change({ target: { name: 'starter', value: 't0p2' } });
   assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).pitcherId, 't0p2');
   assert.doesNotMatch(root.innerHTML, /비동기 컵/);
@@ -40,6 +43,12 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
       assert.equal(live.events[0].pitchingTactic, 'control');
       for (let i = 0; i < 75 && !root.innerHTML.includes('data-action="steal"'); i++) click('step');
       assert.match(root.innerHTML, /2루 도루 지시/);
+      assert.match(root.innerHTML, /대타 · /);
+      assert.match(root.innerHTML, /1루 대주자/);
+      const runnerOut = JSON.parse(storage.get('pennant-mvp-v1')).currentGame.bases[0];
+      listeners.change({ target: { dataset: { subOut: runnerOut }, value: 't0h10' } });
+      assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).currentGame.bases[0], 't0h10');
+      assert.match(root.innerHTML, /주력 \d+ · 도루 \d+/);
       click('steal');
       assert.match(root.innerHTML, /도루 (성공|실패)/);
       assert.match(root.innerHTML, /sprite-route/);

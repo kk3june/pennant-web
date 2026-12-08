@@ -12,7 +12,7 @@ test('같은 가상 구단끼리도 서버가 한 번의 공식 컵 경기를 �
     const path = join(dir, 'cup.json');
     const store = new CupStore(path);
     const team = createTeams()[0];
-    const entry = nickname => store.join({ nickname, teamId: team.id, lineup: team.hitters.map(player => player.id), pitcherId: team.pitchers[0].id, tactics: { batting: 'balanced', pitching: 'balanced', late: 'balanced', orders: { [team.hitters[0].id]: { scoring: 'contact', right: 'power' }, [team.pitchers[0].id]: { normal: 'attack' } } } });
+    const entry = nickname => store.join({ nickname, teamId: team.id, lineup: team.hitters.slice(0, 9).map(player => player.id), pitcherId: team.pitchers[0].id, tactics: { batting: 'balanced', pitching: 'balanced', late: 'balanced', orders: { [team.hitters[0].id]: { scoring: 'contact', right: 'power' }, [team.pitchers[0].id]: { normal: 'attack' } } } });
     const a = entry('첫 구단주');
     const b = entry('둘째 구단주');
     assert.equal(JSON.stringify(store.snapshot()).includes(a.token), false);
