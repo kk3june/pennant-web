@@ -29,7 +29,7 @@ export function createTeams() {
   const splits = () => ({ hand: matchup() < .35 ? "left" : "right", left: 40 + Math.floor(matchup() * 46), right: 40 + Math.floor(matchup() * 46) });
   const traits = rng(3107);
   const rating = () => 40 + Math.floor(traits() * 46);
-  return TEAM_INFO.map((info, teamId) => {
+  const clubs = TEAM_INFO.map((info, teamId) => {
     const hitters = Array.from({ length: 9 }, (_, index) => ({
       id: `t${teamId}h${index}`,
       ...splits(),
@@ -50,6 +50,64 @@ export function createTeams() {
     }));
     return { id: teamId, ...info, hitters, pitchers };
   });
+  const ages = rng(7717);
+  for (const club of clubs) for (const p of [...club.hitters, ...club.pitchers]) p.age = 21 + Math.floor(ages() * 14);
+  return clubs;
+}
+
+export const RATING_KEYS = {
+  hitters: ['contact', 'power', 'eye', 'clutch', 'steal', 'speed', 'left', 'right'],
+  pitchers: ['stuff', 'control', 'breaking', 'composure', 'stamina', 'left', 'right']
+};
+
+function ageCurve(age) {
+  if (age <= 23) return 2.5;
+  if (age <= 26) return 1.2;
+  if (age <= 29) return 0.2;
+  if (age <= 32) return -1.2;
+  return -2.8;
+}
+
+function makeRookie(random, club, group, index, season) {
+  const base = group === 'hitters'
+    ? { position: club.hitters[index].position, contact: 38, power: 32, eye: 36, clutch: 36, steal: 36, speed: 40 }
+    : { stuff: 44, control: 40, breaking: 36, composure: 36, stamina: 40 };
+  const rookie = {
+    id: `t${club.id}${group[0]}${index}s${season}`,
+    hand: random() < .35 ? 'left' : 'right', left: 38 + Math.floor(random() * 34), right: 38 + Math.floor(random() * 34),
+    name: surnames[Math.floor(random() * surnames.length)] + given[Math.floor(random() * given.length)],
+    age: 20 + Math.floor(random() * 3), rookie: true
+  };
+  for (const [key, value] of Object.entries(base)) rookie[key] = typeof value === 'number' ? value + Math.floor(random() * 34) : value;
+  return rookie;
+}
+
+// 시즌이 끝난 뒤 나이와 출전 기록에 따라 능력치를 바꾸고, 은퇴한 선수 자리에 신인을 넣는다.
+export function developPlayers(clubs, stats, season, seed) {
+  const random = rng(seed);
+  const changes = [];
+  for (const club of clubs) for (const group of ['hitters', 'pitchers']) club[group].forEach((p, index) => {
+    p.age++;
+    delete p.rookie;
+    if (p.age >= 35 && random() < (p.age - 34) * 0.3) {
+      const rookie = makeRookie(random, club, group, index, season);
+      club[group][index] = rookie;
+      changes.push({ teamId: club.id, kind: 'retire', id: p.id, name: p.name, age: p.age, replacedBy: rookie.id, rookieName: rookie.name });
+      return;
+    }
+    const line = stats[p.id];
+    const played = group === 'hitters' ? (line?.ab ?? 0) >= 30 : (line?.faced ?? 0) >= 40;
+    const bonus = played && p.age <= 27 ? 0.8 : 0;
+    let total = 0;
+    for (const key of RATING_KEYS[group]) {
+      const delta = Math.round(ageCurve(p.age) + bonus + random() * 4 - 2);
+      const next = Math.max(25, Math.min(99, p[key] + delta));
+      total += next - p[key];
+      p[key] = next;
+    }
+    changes.push({ teamId: club.id, kind: 'develop', id: p.id, name: p.name, age: p.age, delta: Math.round(total / RATING_KEYS[group].length * 10) / 10 });
+  });
+  return changes;
 }
 
 export function makeSchedule(teamCount = 8) {

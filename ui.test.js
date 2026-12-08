@@ -13,6 +13,7 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   assert.match(root.innerHTML, /구단 선택/);
   click('guest-start');
   assert.match(root.innerHTML, /오늘의 타순/);
+  assert.match(root.innerHTML, /\d+세/);
   assert.match(root.innerHTML, /전술 보드/);
   assert.equal(root.innerHTML.match(/class="player-card /g).length, 13);
   listeners.change({ target: { name: 'starter', value: 't0p2' } });
@@ -76,6 +77,9 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   assert.equal(fresh.history[0].w, season.standings[0].w);
   assert.deepEqual(fresh.tactics, season.tactics);
   assert.deepEqual(fresh.load, {});
+  assert.ok(fresh.teams[0].hitters.every(p => p.age === season.teams[0].hitters.find(q => q.id === p.id)?.age + 1 || p.rookie));
+  assert.ok(fresh.lineup.every(id => fresh.teams[0].hitters.some(p => p.id === id)));
+  assert.match(root.innerHTML, /시즌 2 선수단 변화/);
   assert.equal(fresh.round, 0);
   click('play');
   assert.match(root.innerHTML, /SEASON 02/);

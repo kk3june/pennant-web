@@ -1,7 +1,6 @@
-import { createTeams, makeSchedule } from './data.js';
+import { TEAM_INFO, createTeams, developPlayers, makeSchedule } from './data.js';
 import { DEFAULT_TACTICS, fatigueLimit, nextPitcher, resolvePlan, changePitcher, changeTactic, createGame, finishGame, secondBaseStealChance, simulateGame, stealSecond, stepGame } from './sim.js';
 
-const teams = createTeams();
 const schedule = makeSchedule();
 const key = 'pennant-mvp-v1';
 const labels = { BB: '볼넷', '1B': '안타', '2B': '2루타', '3B': '3루타', HR: '홈런', K: '삼진', GO: '땅볼 아웃', FO: '뜬공 아웃', SB: '도루 성공', CS: '도루 실패' };
@@ -9,7 +8,7 @@ const saved = JSON.parse(localStorage.getItem(key) || 'null');
 function freshLeague() {
   return {
     version: 2, teamId: null, round: 0, results: [], lineup: [], pitcherId: null, currentGame: null,
-    standings: teams.map(() => ({ w: 0, l: 0, t: 0, runs: 0, allowed: 0 }))
+    standings: TEAM_INFO.map(() => ({ w: 0, l: 0, t: 0, runs: 0, allowed: 0 }))
   };
 }
 
@@ -20,6 +19,8 @@ if (state.version === 1) {
 }
 state.tactics ??= { ...DEFAULT_TACTICS };
 let timer = null;
+state.teams ??= createTeams();
+const teams = state.teams;
 state.season ??= 1;
 state.history ??= [];
 state.stats ??= {};
@@ -79,6 +80,12 @@ function startNextSeason() {
   state.history.unshift({ season: state.season, rank: rows.findIndex(t => t.id === state.teamId) + 1,
     champion: rows[0].id, ...state.standings[state.teamId] });
   state.season++;
+  const changes = developPlayers(teams, state.stats, state.season, 7000 + state.season * 131);
+  for (const change of changes.filter(c => c.kind === 'retire' && c.teamId === state.teamId)) {
+    state.lineup = state.lineup.map(id => id === change.id ? change.replacedBy : id);
+    delete state.tactics.orders?.[change.id];
+  }
+  state.offseason = { season: state.season, changes: changes.filter(c => c.teamId === state.teamId) };
   state.round = 0;
   state.trackedFrom = 1;
   state.load = {};
@@ -223,7 +230,7 @@ function playerCard(p, index, mine) {
   return `<article class="player-card ${starter ? 'starter' : ''}" style="--club:${mine.color}">
     <header>
       <svg viewBox="0 0 42 40" aria-hidden="true">${playerSprite(19, 35, mine.color, p.position ? 'batter' : 'pitcher')}</svg>
-      <div><small>${role} · ${handLabel(p)}</small><strong>${p.name} <small>#${number}</small></strong></div>
+      <div><small>${role} · ${handLabel(p)} · ${p.age}세${p.rookie ? ' · 신인' : ''}</small><strong>${p.name} <small>#${number}</small></strong></div>
       ${p.position ? `<div class="lineup-controls">
         <button title="위로" data-action="move" data-from="${index}" data-to="${index - 1}" ${index === 0 ? 'disabled' : ''}>↑</button>
         <button title="아래로" data-action="move" data-from="${index}" data-to="${index + 1}" ${index === 8 ? 'disabled' : ''}>↓</button>
@@ -275,7 +282,7 @@ function roundPanel(next, rank) {
     return `<section class="panel next-card">
       <p class="eyebrow">시즌 종료 · 최종 ${rank}위</p>
       <h2>${rank === 1 ? '리그 우승을 축하합니다!' : champion.name + ' 우승'}</h2>
-      <p class="card-note">시즌 성적을 보관하고 같은 선수단과 전술로 새 시즌을 시작합니다.</p>
+      <p class="card-note">시즌 성적을 보관하고 새 시즌을 시작합니다. 선수는 나이와 출전 기록에 따라 성장하거나 하락하고, 노장은 은퇴하면 신인이 들어옵니다.</p>
       <button class="primary" data-action="next-season">시즌 ${state.season + 1} 시작 →</button>
     </section>`;
   }
@@ -307,6 +314,19 @@ function seasonPanel() {
   </section>`;
 }
 
+function offseasonPanel() {
+  const report = state.offseason;
+  if (!report || report.season !== state.season) return '';
+  const grown = report.changes.filter(c => c.kind === 'develop').sort((a, b) => b.delta - a.delta);
+  const row = c => `<div class="recent-row"><strong>${c.name} · ${c.age}세</strong>능력 평균 ${c.delta > 0 ? '+' : ''}${c.delta}</div>`;
+  const retired = report.changes.filter(c => c.kind === 'retire');
+  return `<section class="panel offseason-panel"><div class="panel-heading"><div><p class="eyebrow">OFFSEASON</p><h2>시즌 ${report.season} 선수단 변화</h2></div></div>
+    <h3>성장</h3>${grown.filter(c => c.delta > 0).slice(0, 3).map(row).join('') || '<p class="empty">눈에 띄게 성장한 선수가 없습니다.</p>'}
+    <h3>하락</h3>${grown.filter(c => c.delta < 0).slice(-3).reverse().map(row).join('') || '<p class="empty">능력이 떨어진 선수가 없습니다.</p>'}
+    ${retired.length ? `<h3>은퇴와 신인</h3>${retired.map(c => `<div class="recent-row"><strong>${c.name} 은퇴 (${c.age}세)</strong>신인 ${c.rookieName} 입단</div>`).join('')}` : ''}
+  </section>`;
+}
+
 function renderDashboard() {
   const mine = team(state.teamId);
   const next = nextOpponent();
@@ -316,7 +336,7 @@ function renderDashboard() {
   <main><section class="hero"><div><p class="eyebrow">FRANCHISE CONTROL</p><h1>${mine.name}</h1><p>싱글 리그 · 8개 구단 · 홈과 원정 각 7경기</p></div><div class="hero-badge" style="--club:${mine.color}">${mine.short.slice(0, 1)}</div></section>
   <div class="summary-grid"><div class="summary"><span>현재 순위</span><strong>${ordinal(rank)} <small>/ 8</small></strong></div><div class="summary"><span>시즌 성적</span><strong>${rec.w}<small>승</small> ${rec.l}<small>패</small> ${rec.t}<small>무</small></strong></div><div class="summary"><span>다음 경기</span><strong>${next ? next.opponent.short : '시즌 종료'}</strong><small>${next ? `${next.home ? '홈' : '원정'} · ${state.round + 1}라운드` : '모든 일정 완료'}</small></div></div>
   <div class="content-grid"><div>${renderTactics()}${renderLineup()}<section class="panel recent"><div class="panel-heading"><div><p class="eyebrow">RECENT GAMES</p><h2>경기 기록</h2></div></div>${state.results.length ? state.results.map(r => `<div class="recent-row"><span>${r.round}R</span><strong>${team(r.awayId).short} ${r.awayScore} : ${r.homeScore} ${team(r.homeId).short}</strong><em class="${r.winnerId === state.teamId ? 'win' : ''}">${r.winnerId === null ? '무' : r.winnerId === state.teamId ? '승' : '패'}</em></div>`).join('') : '<p class="empty">아직 치른 경기가 없습니다.</p>'}</section></div>
-  <div class="league-side">${roundPanel(next, rank)}<section class="panel"><div class="panel-heading"><div><p class="eyebrow">LEAGUE TABLE</p><h2>리그 순위</h2></div></div>${renderStandings()}</section>${seasonPanel()}</div></div></main><footer class="foot"><span>가상 구단과 가상 선수로 구성된 독립 작품</span><button data-action="reset">새 구단으로 시작</button></footer></div>`;
+  <div class="league-side">${roundPanel(next, rank)}${offseasonPanel()}<section class="panel"><div class="panel-heading"><div><p class="eyebrow">LEAGUE TABLE</p><h2>리그 순위</h2></div></div>${renderStandings()}</section>${seasonPanel()}</div></div></main><footer class="foot"><span>가상 구단과 가상 선수로 구성된 독립 작품</span><button data-action="reset">새 구단으로 시작</button></footer></div>`;
 }
 
 const basesOnField = [[200, 254], [309, 171], [200, 91], [91, 171]];

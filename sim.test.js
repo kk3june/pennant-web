@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTeams, makeSchedule } from './data.js';
+import { createTeams, developPlayers, makeSchedule } from './data.js';
 import { advanceRunners, changePitcher, changeTactic, createGame, finishGame, simulateGame, stealSecond, stepGame } from './sim.js';
 
 test('일정은 모든 구단을 라운드마다 한 번씩 배치한다', () => {
@@ -139,4 +139,30 @@ test('상대 투수 교체에 따라 타자 지시가 전환되고 투수는 타
   const event = stepGame(game, home, away);
   assert.equal(event.battingTactic, 'power');
   assert.equal(event.pitchingTactic, 'control');
+});
+
+test('시즌이 끝나면 젊은 선수는 성장하고 노장은 하락하거나 은퇴한다', () => {
+  const young = [], old = [];
+  for (let seed = 1; seed <= 20; seed++) {
+    const teams = createTeams();
+    for (const p of teams.flatMap(t => [...t.hitters, ...t.pitchers])) p.age = p.id.endsWith('0') || p.id.endsWith('1') ? 21 : 33;
+    const changes = developPlayers(teams, {}, 2, seed);
+    for (const c of changes.filter(c => c.kind === 'develop')) (c.age <= 22 ? young : old).push(c.delta);
+    assert.ok(teams.every(t => t.hitters.length === 9 && t.pitchers.length === 4));
+  }
+  const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
+  assert.ok(mean(young) > 1.5);
+  assert.ok(mean(old) < -1.5);
+
+  const teams = createTeams();
+  const veteran = teams[0].hitters[3];
+  veteran.age = 40;
+  const changes = developPlayers(teams, {}, 2, 9);
+  const retire = changes.find(c => c.id === veteran.id);
+  assert.equal(retire.kind, 'retire');
+  const rookie = teams[0].hitters[3];
+  assert.equal(rookie.id, retire.replacedBy);
+  assert.equal(rookie.position, veteran.position);
+  assert.ok(rookie.age <= 22 && rookie.rookie);
+  assert.deepEqual(createTeams().map(t => t.hitters[0].contact), createTeams().map(t => t.hitters[0].contact));
 });
