@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTeams, developPlayers, makeSchedule } from './data.js';
-import { advanceRunners, benchPlayers, changePitcher, changeTactic, createGame, finishGame, simulateGame, stealSecond, stepGame, substitute } from './sim.js';
+import { advanceRunners, benchPlayers, changePitcher, changeTactic, createGame, finishGame, simulateGame, stealSecond, stepGame, substitute, bunt, buntChance, intentionalWalk, orderHitAndRun, steal, stealChance } from './sim.js';
 
 test('일정은 모든 구단을 라운드마다 한 번씩 배치한다', () => {
   const schedule = makeSchedule();
@@ -186,4 +186,74 @@ test('대타와 대주자는 타순과 베이스를 바꾸고 물러난 선수�
   assert.equal(benchPlayers(game, away).length, 2);
   finishGame(game, home, away);
   assert.equal(Object.entries(game.batting).filter(([id]) => id.startsWith('t1h')).reduce((sum, [, line]) => sum + line.h, 0), game.hits[away.id]);
+});
+
+test('희생번트는 주자를 한 베이스씩 보내거나 실패하면 선두 주자가 잡힌다', () => {
+  const [home, away] = createTeams();
+  const seen = new Set();
+  for (let seed = 1; seed <= 60; seed++) {
+    const game = createGame(home, away, { seed });
+    game.bases = ['r1', 'r2', null];
+    assert.ok(buntChance(game, away) > 0.5);
+    const event = bunt(game, home, away);
+    seen.add(event.outcome);
+    assert.equal(game.cursor[away.id], 1);
+    if (event.outcome === 'SAC') assert.deepEqual(game.bases, [null, 'r1', 'r2']);
+    if (event.outcome === 'BF') assert.deepEqual(game.bases, [event.batterId, 'r1', null]);
+    if (event.outcome === 'BH') assert.deepEqual(game.bases, [event.batterId, 'r1', 'r2']);
+    assert.equal(game.outs, event.outcome === 'BH' ? 0 : 1);
+  }
+  assert.ok(seen.has('SAC') && seen.has('BF'));
+  const empty = createGame(home, away, { seed: 1 });
+  assert.equal(buntChance(empty, away), null);
+  assert.equal(bunt(empty, home, away), null);
+});
+
+test('고의사구는 수비 팀만 지시할 수 있고 밀어내기 득점을 기록한다', () => {
+  const [home, away] = createTeams();
+  const game = createGame(home, away, { seed: 1 });
+  game.bases = ['a', 'b', 'c'];
+  assert.equal(intentionalWalk(game, home, away, away.id), null);
+  const event = intentionalWalk(game, home, away, home.id);
+  assert.equal(event.outcome, 'IBB');
+  assert.equal(event.runs, 1);
+  assert.equal(game.score[away.id], 1);
+  assert.equal(game.batting[event.batterId].bb, 1);
+  assert.equal(game.batting[event.batterId].ab, 0);
+});
+
+test('3루 도루는 2루 주자가 있고 3루가 비었을 때만 가능하고 2루 도루보다 어렵다', () => {
+  const [home, away] = createTeams();
+  const game = createGame(home, away, { seed: 2 });
+  const runner = away.hitters[0].id;
+  game.bases = [null, runner, null];
+  assert.equal(stealChance(game, away, 1), null);
+  const third = stealChance(game, away, 2);
+  game.bases = [runner, null, null];
+  assert.ok(stealChance(game, away, 1) > third);
+  game.bases = [null, runner, null];
+  const event = steal(game, away, 2);
+  assert.equal(event.base, 2);
+  assert.deepEqual(game.bases, event.outcome === 'SB' ? [null, null, runner] : [null, null, null]);
+});
+
+test('히트앤드런은 다음 한 타석에만 걸리고 땅볼이면 주자가 2루로 간다', () => {
+  const [home, away] = createTeams();
+  const outcomes = new Set();
+  for (let seed = 1; seed <= 80; seed++) {
+    const game = createGame(home, away, { seed });
+    const runner = away.hitters[8].id;
+    game.bases = [runner, null, null];
+    assert.equal(orderHitAndRun(game, away), true);
+    const event = stepGame(game, home, away);
+    assert.equal(event.battingTactic, 'contact');
+    assert.equal(event.hitAndRun, true);
+    assert.equal(game.hitAndRun, null);
+    outcomes.add(event.outcome);
+    if (event.outcome === 'GO') assert.deepEqual(event.bases, [null, runner, null]);
+    if (event.outcome === '2B') assert.equal(event.runs, 1);
+  }
+  assert.ok(outcomes.has('GO'));
+  const game = createGame(home, away, { seed: 1 });
+  assert.equal(orderHitAndRun(game, away), false);
 });

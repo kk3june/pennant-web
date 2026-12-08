@@ -180,25 +180,33 @@ export function substitute(game, team, outId, inId) {
   return true;
 }
 
-export function secondBaseStealChance(game, offense) {
-  const offenseId = game.half === 'top' ? game.awayId : game.homeId;
-  if (game.finished || offense.id !== offenseId || !game.bases[0] || game.bases[1]) return null;
-  const runner = offense.hitters.find(player => player.id === game.bases[0]);
-  return 0.42 + runner.speed * 0.003 + runner.steal * 0.002;
+function offenseIdOf(game) {
+  return game.half === 'top' ? game.awayId : game.homeId;
 }
 
-export function stealSecond(game, offense) {
-  const chance = secondBaseStealChance(game, offense);
+// base 1은 2루 도루, base 2는 3루 도루다.
+export function stealChance(game, offense, base = 1) {
+  if (game.finished || ![1, 2].includes(base) || offense.id !== offenseIdOf(game) || !game.bases[base - 1] || game.bases[base]) return null;
+  const runner = offense.hitters.find(player => player.id === game.bases[base - 1]);
+  return (base === 1 ? 0.42 : 0.3) + runner.speed * 0.003 + runner.steal * 0.002;
+}
+
+export function secondBaseStealChance(game, offense) {
+  return stealChance(game, offense, 1);
+}
+
+export function steal(game, offense, base = 1) {
+  const chance = stealChance(game, offense, base);
   if (chance === null) return null;
-  const runnerId = game.bases[0];
+  const runnerId = game.bases[base - 1];
   const beforeBases = [...game.bases];
   const beforeOuts = game.outs;
   const success = nextRandom(game) < chance;
-  game.bases[0] = null;
-  if (success) game.bases[1] = runnerId;
+  game.bases[base - 1] = null;
+  if (success) game.bases[base] = runnerId;
   else game.outs++;
   const event = {
-    inning: game.inning, half: game.half, offenseId: offense.id,
+    inning: game.inning, half: game.half, offenseId: offense.id, base,
     runnerName: offense.hitters.find(player => player.id === runnerId).name,
     outcome: success ? 'SB' : 'CS', runs: 0, beforeBases, beforeOuts,
     outs: game.outs, bases: [...game.bases], score: { ...game.score }
@@ -209,55 +217,134 @@ export function stealSecond(game, offense) {
   return event;
 }
 
+export function stealSecond(game, offense) {
+  return steal(game, offense, 1);
+}
+
 export function nextPitcher(game, team) {
   const current = team.pitchers.find(p => p.id === game.pitcherIds[team.id]);
   if (team.id === game.managedTeamId || game.inning < 6 || game.pitcherFaced[current.id] <= fatigueLimit(current, game.load)) return current;
   return team.pitchers.find(p => p !== current && !game.removedPitchers[team.id].includes(p.id)) ?? current;
 }
 
-export function stepGame(game, home, away) {
-  if (game.finished) return null;
+function beginAtBat(game, home, away) {
   const offense = game.half === 'top' ? away : home;
   const defense = game.half === 'top' ? home : away;
   const pitcher = nextPitcher(game, defense);
   if (pitcher.id !== game.pitcherIds[defense.id]) changePitcher(game, defense, pitcher.id);
-  const playerId = game.lineups[offense.id][game.cursor[offense.id]++ % 9];
-  const batter = offense.hitters.find(p => p.id === playerId);
-  const pitcherId = game.pitcherIds[defense.id];
+  const batterId = game.lineups[offense.id][game.cursor[offense.id]++ % 9];
+  return {
+    home, away, offense, defense, pitcher, batter: offense.hitters.find(p => p.id === batterId),
+    beforeScore: { ...game.score }, beforeBases: [...game.bases], beforeOuts: game.outs
+  };
+}
 
-  const fatigue = Math.max(0, game.pitcherFaced[pitcherId] - fatigueLimit(pitcher, game.load));
-  const effectivePitcher = { ...pitcher, stuff: pitcher.stuff - fatigue * 1.3, control: pitcher.control - fatigue * 0.8 };
-  const { value: battingTactic, source: battingSource } = resolvePlan(game, offense.id, batter, 'batting', pitcher);
-  const { value: pitchingTactic, source: pitchingSource } = resolvePlan(game, defense.id, pitcher, 'pitching', batter);
-  const random = () => nextRandom(game);
-  const beforeScore = { ...game.score };
-  const beforeBases = [...game.bases];
-  const beforeOuts = game.outs;
-  const outcome = pickOutcome(batter, effectivePitcher, battingTactic, pitchingTactic, random, beforeBases[1] || beforeBases[2]);
-  game.pitcherFaced[pitcherId]++;
-  let runs = 0;
-  if (['K', 'GO', 'FO'].includes(outcome)) {
-    game.outs++;
-    game.batting[playerId].ab++;
-  } else {
-    const moved = advanceRunners(game.bases, playerId, outcome);
-    game.bases = moved.bases;
-    runs = moved.runs;
-    if (outcome === 'BB') game.batting[playerId].bb++;
-    else {
-      game.batting[playerId].ab++;
-      game.batting[playerId].h++;
-      game.hits[offense.id]++;
-      if (outcome === 'HR') game.batting[playerId].hr++;
-    }
-    game.batting[playerId].rbi += runs;
-    game.score[offense.id] += runs;
-    game.inningRuns += runs;
-  }
-  const event = { inning: game.inning, half: game.half, offenseId: offense.id, defenseId: defense.id, batterId: playerId, batterName: batter.name, pitcherId, pitcherName: pitcher.name, battingTactic, pitchingTactic, battingSource, pitchingSource, outcome, runs, beforeOuts, outs: game.outs, beforeBases, bases: [...game.bases], beforeScore, score: { ...game.score }, hitX: 70 + Math.round(random() * 260), hitY: 45 + Math.round(random() * 140) };
+function finishAtBat(game, at, outcome, result, extra) {
+  const { home, away, offense, defense, pitcher, batter } = at;
+  const line = game.batting[batter.id];
+  const runs = result.runs ?? 0;
+  game.pitcherFaced[pitcher.id]++;
+  game.outs = Math.min(3, game.outs + (result.outs ?? 0));
+  game.bases = result.bases;
+  if (result.ab) line.ab++;
+  if (result.hit) { line.h++; game.hits[offense.id]++; }
+  if (outcome === 'HR') line.hr++;
+  if (outcome === 'BB' || outcome === 'IBB') line.bb++;
+  line.rbi += runs;
+  game.score[offense.id] += runs;
+  game.inningRuns += runs;
+  const event = { inning: game.inning, half: game.half, offenseId: offense.id, defenseId: defense.id, batterId: batter.id, batterName: batter.name, pitcherId: pitcher.id, pitcherName: pitcher.name, ...extra, outcome, runs, beforeOuts: at.beforeOuts, outs: game.outs, beforeBases: at.beforeBases, bases: [...game.bases], beforeScore: at.beforeScore, score: { ...game.score } };
   game.events.push(event);
   if (game.outs === 3 || (game.inning >= 9 && game.half === 'bottom' && game.score[home.id] > game.score[away.id])) closeHalf(game);
   return event;
+}
+
+// 히트앤드런: 1루 주자가 투구와 함께 뛰고 타자는 정교하게 맞힌다.
+function applyHitAndRun(game, outcome, result, random, offense) {
+  const [runner, , third] = game.bases;
+  if (outcome === 'GO') return { result: { ...result, bases: [null, runner, third] }, note: '1루 주자 2루 진루' };
+  if (outcome === '2B') return { result: { ...result, runs: result.runs + 1, bases: [null, result.bases[1], null] }, note: '1루 주자 홈인' };
+  if (outcome === 'K') {
+    const p = offense.hitters.find(player => player.id === runner);
+    if (random() < 0.34 + p.speed * 0.003 + p.steal * 0.002) return { result: { ...result, bases: [null, runner, third] }, note: '1루 주자 2루 도루 성공' };
+    return { result: { ...result, outs: 2, bases: [null, null, third] }, note: '1루 주자 2루에서 아웃' };
+  }
+  if (outcome === 'FO' && random() < 0.25) return { result: { ...result, outs: 2, bases: [null, null, third] }, note: '1루 주자 귀루 실패' };
+  return { result, note: '' };
+}
+
+export function hitAndRunAvailable(game, offense) {
+  return !game.finished && offense.id === offenseIdOf(game) && Boolean(game.bases[0]) && !game.bases[1];
+}
+
+export function orderHitAndRun(game, offense, on = true) {
+  if (on && !hitAndRunAvailable(game, offense)) return false;
+  game.hitAndRun = on ? offense.id : null;
+  if (on) game.decisions.push({ afterEvent: game.events.length, teamId: offense.id, kind: 'hitAndRun', value: true });
+  return true;
+}
+
+export function stepGame(game, home, away) {
+  if (game.finished) return null;
+  const at = beginAtBat(game, home, away);
+  const { offense, defense, pitcher, batter } = at;
+  const hitAndRun = game.hitAndRun === offense.id && Boolean(game.bases[0]) && !game.bases[1];
+  game.hitAndRun = null;
+  const fatigue = Math.max(0, game.pitcherFaced[pitcher.id] - fatigueLimit(pitcher, game.load));
+  const effectivePitcher = { ...pitcher, stuff: pitcher.stuff - fatigue * 1.3, control: pitcher.control - fatigue * 0.8 };
+  const battingPlan = resolvePlan(game, offense.id, batter, 'batting', pitcher);
+  const { value: pitchingTactic, source: pitchingSource } = resolvePlan(game, defense.id, pitcher, 'pitching', batter);
+  const battingTactic = hitAndRun ? 'contact' : battingPlan.value;
+  const battingSource = hitAndRun ? '작전' : battingPlan.source;
+  const random = () => nextRandom(game);
+  const outcome = pickOutcome(batter, effectivePitcher, battingTactic, pitchingTactic, random, at.beforeBases[1] || at.beforeBases[2]);
+  let result;
+  if (['K', 'GO', 'FO'].includes(outcome)) result = { outs: 1, ab: true, bases: [...game.bases], runs: 0 };
+  else result = { ...advanceRunners(game.bases, batter.id, outcome), outs: 0, ab: outcome !== 'BB', hit: outcome !== 'BB' };
+  let note = '';
+  if (hitAndRun) ({ result, note } = applyHitAndRun(game, outcome, result, random, offense));
+  const extra = { battingTactic, pitchingTactic, battingSource, pitchingSource };
+  if (hitAndRun) Object.assign(extra, { hitAndRun: true, note });
+  extra.hitX = 70 + Math.round(random() * 260);
+  extra.hitY = 45 + Math.round(random() * 140);
+  return finishAtBat(game, at, outcome, result, extra);
+}
+
+function nextBatter(game, offense) {
+  return offense.hitters.find(p => p.id === game.lineups[offense.id][game.cursor[offense.id] % 9]);
+}
+
+export function buntChance(game, offense) {
+  if (game.finished || offense.id !== offenseIdOf(game) || !game.bases.some(Boolean) || game.outs >= 2) return null;
+  return Math.min(0.92, 0.7 + (nextBatter(game, offense).contact - 60) * 0.004);
+}
+
+// 희생번트: 성공하면 타자만 아웃되고 모든 주자가 한 베이스씩 나아간다. 실패하면 선두 주자가 잡힌다.
+export function bunt(game, home, away) {
+  const offense = game.half === 'top' ? away : home;
+  const chance = buntChance(game, offense);
+  if (chance === null) return null;
+  const at = beginAtBat(game, home, away);
+  const [first, second, third] = game.bases;
+  const pushed = [at.batter.id, first, second];
+  const runs = third ? 1 : 0;
+  const n = nextRandom(game);
+  const hitChance = Math.max(0.02, 0.05 + (at.batter.speed - 60) * 0.003);
+  const extra = { battingTactic: 'bunt', battingSource: '작전', pitchingTactic: 'balanced', pitchingSource: '작전', hitX: 200, hitY: 225 };
+  game.decisions.push({ afterEvent: game.events.length, teamId: offense.id, kind: 'bunt', value: at.batter.id });
+  if (n < hitChance) return finishAtBat(game, at, 'BH', { bases: pushed, runs, outs: 0, ab: true, hit: true }, extra);
+  if (n < chance) return finishAtBat(game, at, 'SAC', { bases: [null, first, second], runs, outs: 1 }, extra);
+  const lead = [third, second, first].find(Boolean);
+  return finishAtBat(game, at, 'BF', { bases: pushed.map(id => id === lead ? null : id), runs: 0, outs: 1, ab: true }, extra);
+}
+
+export function intentionalWalk(game, home, away, teamId) {
+  const defense = game.half === 'top' ? home : away;
+  if (game.finished || defense.id !== teamId) return null;
+  const at = beginAtBat(game, home, away);
+  game.decisions.push({ afterEvent: game.events.length, teamId, kind: 'ibb', value: at.batter.id });
+  return finishAtBat(game, at, 'IBB', { ...advanceRunners(game.bases, at.batter.id, 'BB'), outs: 0 },
+    { battingTactic: 'balanced', battingSource: '작전', pitchingTactic: 'balanced', pitchingSource: '작전' });
 }
 
 export function finishGame(game, home, away) {

@@ -55,6 +55,17 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
       const afterSteal = JSON.parse(storage.get('pennant-mvp-v1')).currentGame;
       assert.equal(afterSteal.decisions.at(-1).kind, 'steal');
     }
+    if (round === 2) {
+      for (let i = 0; i < 40 && !root.innerHTML.includes('data-action="ibb"'); i++) click('step');
+      click('ibb');
+      assert.match(root.innerHTML, /고의사구/);
+      for (let i = 0; i < 90 && !root.innerHTML.includes('data-action="hit-and-run"'); i++) click('step');
+      click('hit-and-run');
+      assert.match(root.innerHTML, /aria-pressed="true" class="selected">지시 취소/);
+      assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).currentGame.hitAndRun, 0);
+      click('bunt');
+      assert.match(root.innerHTML, /희생번트|번트 안타|번트 실패/);
+    }
     if (round > 1 && !reachedDecision) {
       click('decision');
       const game = JSON.parse(storage.get('pennant-mvp-v1')).currentGame;
