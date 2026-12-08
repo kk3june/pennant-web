@@ -3,7 +3,7 @@ import { DEFAULT_TACTICS, benchPlayers, substitute, fatigueLimit, nextPitcher, r
 
 const schedule = makeSchedule();
 const key = 'pennant-mvp-v1';
-const labels = { BB: '볼넷', '1B': '안타', '2B': '2루타', '3B': '3루타', HR: '홈런', K: '삼진', GO: '땅볼 아웃', FO: '뜬공 아웃', SB: '도루 성공', CS: '도루 실패', SAC: '희생번트', BH: '번트 안타', BF: '번트 실패', IBB: '고의사구' };
+const labels = { BB: '볼넷', '1B': '안타', '2B': '2루타', '3B': '3루타', HR: '홈런', K: '삼진', GO: '땅볼 아웃', FO: '뜬공 아웃', SB: '도루 성공', CS: '도루 실패', SAC: '희생번트', BH: '번트 안타', BF: '번트 실패', IBB: '고의사구', DP: '병살타', SF: '희생플라이' };
 const saved = JSON.parse(localStorage.getItem(key) || 'null');
 function freshLeague() {
   return {
@@ -383,10 +383,10 @@ function defensivePlay(event) {
     play.relay = outcome === 'BF' ? `M200 222 L${event.beforeBases[1] ? '91 171' : '309 171'}` : 'M200 222 L309 168';
     return play;
   }
-  if (!['GO', 'FO', '1B', '2B', '3B', 'HR'].includes(outcome)) return play;
+  if (!['GO', 'DP', 'FO', 'SF', '1B', '2B', '3B', 'HR'].includes(outcome)) return play;
 
   const x = event.hitX ?? 200;
-  if (outcome === 'GO') {
+  if (outcome === 'GO' || outcome === 'DP') {
     const pickupX = Math.max(107, Math.min(281, x));
     const pickupY = 133 + Math.round(Math.abs(pickupX - 200) * .32);
     const position = pickupX < 128 ? '3B' : pickupX < 200 ? 'SS' : '2B';
@@ -394,12 +394,13 @@ function defensivePlay(event) {
     targets['1B'] = [314, 169];
     targets.P = [232, 183];
     play.flight = `M200 247 L${pickupX} ${pickupY}`;
-    play.relay = `M${pickupX} ${pickupY} L314 158`;
+    play.relay = outcome === 'DP' ? `M${pickupX} ${pickupY} L200 91 L314 158` : `M${pickupX} ${pickupY} L314 158`;
+    if (outcome === 'DP') targets[position === '2B' ? 'SS' : '2B'] = [200, 97];
     return play;
   }
 
   const wall = 16 + Math.round((x - 200) ** 2 / 364);
-  const depth = outcome === '1B' ? 55 : outcome === 'FO' ? 20 + (event.hitY ?? 80) % 36 : 12;
+  const depth = outcome === '1B' ? 55 : outcome === 'FO' || outcome === 'SF' ? 20 + (event.hitY ?? 80) % 36 : 12;
   const y = Math.min(121, wall + depth);
   const outfielder = x < 135 ? 'LF' : x > 265 ? 'RF' : 'CF';
   targets[outfielder] = [x, y + 12];
@@ -409,6 +410,7 @@ function defensivePlay(event) {
   if (outcome !== 'HR') targets[x < 200 ? 'SS' : '2B'] = [x < 200 ? 180 : 220, 106];
   const endY = outcome === 'HR' ? wall - 9 : y;
   play.flight = `M200 247 Q200 ${endY - 35} ${x} ${endY}`;
+  if (outcome === 'SF' || event.note?.includes('홈에서 아웃')) play.relay = `M${x} ${y} L200 247`;
   return play;
 }
 
@@ -436,10 +438,10 @@ function renderField(game, event, animate) {
   const attack = team(offenseId).color;
   const defense = team(offenseId === game.homeId ? game.awayId : game.homeId).color;
   const isSteal = event?.outcome === 'SB' || event?.outcome === 'CS';
-  const inPlay = ['1B', '2B', '3B', 'HR', 'GO', 'FO', 'SAC', 'BH', 'BF'].includes(event?.outcome);
+  const inPlay = ['1B', '2B', '3B', 'HR', 'GO', 'DP', 'FO', 'SF', 'SAC', 'BH', 'BF'].includes(event?.outcome);
   const hit = ['1B', '2B', '3B', 'HR', 'BH', 'BF'].includes(event?.outcome);
   const moving = animate && event;
-  const groundOut = moving && ['GO', 'SAC'].includes(event.outcome);
+  const groundOut = moving && ['GO', 'DP', 'SAC'].includes(event.outcome);
   const swing = hit || groundOut ? 'swing-motion batter-exit' : 'swing-motion';
   const before = event?.beforeBases ?? [];
   const runners = bases.map((id, i) => {
@@ -565,7 +567,7 @@ function renderGame(animate) {
   const progress = ended ? 100 : Math.min(98, Math.round(((game.inning - 1 + (game.half === 'bottom' ? 0.5 : 0)) / 9) * 100));
   return `<div class="shell"><header class="topbar"><div class="brand"><span class="brand-mark">P</span><span>PENNANT</span></div><span class="top-meta">SEASON ${String(state.season).padStart(2, '0')} <span class="divider">/</span> GAME ${state.round}</span></header>
     <main><div class="game-top"><div><p class="eyebrow">LIVE MATCH CENTER</p><h1>${team(game.awayId).short} <span>vs</span> ${team(game.homeId).short}</h1></div><span class="game-status">${ended ? 'FINAL' : 'IN PROGRESS'}</span></div>
-    <div class="game-grid"><section class="panel watch-panel">${renderLineScore(game, event)}${renderField(game, event, animate)}<div class="play-call"><span>${event ? event.runnerName ?? `${event.batterName} · ${event.pitcherName} 상대` : '플레이 버튼을 눌러 경기를 관전하세요.'}</span><strong>${event ? `${labels[event.outcome]}${event.runs ? ` · ${event.runs}득점` : ''}` : 'PLAY BALL'}</strong>${event?.note ? `<span>히트앤드런 · ${event.note}</span>` : ''}${nextSituation ? `<span>${nextSituation}</span>` : ''}</div><div class="watch-controls"><button data-action="step" ${ended ? 'disabled' : ''}>다음 타석 ›</button><button data-action="auto" ${ended ? 'disabled' : ''}>${timer ? '일시정지' : '자동 관전 ▶'}</button><button data-action="decision" ${ended ? 'disabled' : ''}>승부처로 ›</button><button data-action="skip" ${ended ? 'disabled' : ''}>결과 바로 보기 »</button></div><div class="progress"><div style="width:${progress}%"></div></div></section>
+    <div class="game-grid"><section class="panel watch-panel">${renderLineScore(game, event)}${renderField(game, event, animate)}<div class="play-call"><span>${event ? event.runnerName ?? `${event.batterName} · ${event.pitcherName} 상대` : '플레이 버튼을 눌러 경기를 관전하세요.'}</span><strong>${event ? `${labels[event.outcome]}${event.runs ? ` · ${event.runs}득점` : ''}` : 'PLAY BALL'}</strong>${event?.note ? `<span>${event.hitAndRun ? '히트앤드런 · ' : ''}${event.note}</span>` : ''}${nextSituation ? `<span>${nextSituation}</span>` : ''}</div><div class="watch-controls"><button data-action="step" ${ended ? 'disabled' : ''}>다음 타석 ›</button><button data-action="auto" ${ended ? 'disabled' : ''}>${timer ? '일시정지' : '자동 관전 ▶'}</button><button data-action="decision" ${ended ? 'disabled' : ''}>승부처로 ›</button><button data-action="skip" ${ended ? 'disabled' : ''}>결과 바로 보기 »</button></div><div class="progress"><div style="width:${progress}%"></div></div></section>
     <aside class="panel game-side">${renderLiveControls(game)}<p class="eyebrow">MATCH FEED</p><h2>주요 장면</h2><div class="feed">${game.events.filter(e => e.runs || e.runnerName).slice(-7).reverse().map(e => `<div class="feed-item"><small>${e.inning}회 ${e.half === 'top' ? '초' : '말'}</small><strong>${e.runnerName ?? e.batterName} ${labels[e.outcome]}</strong><span>${e.runs ? `${e.runs}득점` : ''}</span></div>`).join('') || '<p class="empty">경기가 시작되면 주요 장면이 여기에 표시됩니다.</p>'}</div>${ended ? `<div class="result-callout"><span>${game.winnerId === null ? '무승부' : game.winnerId === mine.id ? '승리' : '패배'}</span><strong>${team(game.awayId).short} ${game.score[game.awayId]} : ${game.score[game.homeId]} ${team(game.homeId).short}</strong></div><button class="primary" data-action="continue">${state.round === schedule.length ? '시즌 결과 보기 →' : '다음 경기 준비 →'}</button>` : ''}</aside></div>${ended ? `${renderTacticReview(game)}${renderBoxScore(game)}` : ''}</main><footer class="foot">경기 장면과 기록표는 동일한 시뮬레이션 결과를 사용합니다.</footer></div>`;
 }
 

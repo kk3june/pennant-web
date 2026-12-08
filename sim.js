@@ -273,6 +273,45 @@ function applyHitAndRun(game, outcome, result, random, offense) {
   return { result, note: '' };
 }
 
+// 일반 타석의 주루: 병살, 희생플라이, 주력에 따른 추가 진루와 홈 송구 아웃.
+function applyRunning(game, outcome, result, random, offense, batter) {
+  const runner = id => offense.hitters.find(p => p.id === id);
+  const [first, second, third] = game.bases;
+  const outs = game.outs;
+  if (outcome === 'GO' && first && outs < 2) {
+    if (random() < 0.5 - (batter.speed - 60) * 0.006) {
+      return { outcome: 'DP', result: { ...result, outs: 2, bases: [null, null, outs === 0 ? second : null], runs: outs === 0 && third ? 1 : 0 }, note: '' };
+    }
+    return { outcome, result: { ...result, bases: [null, first, second ?? third], runs: second && third ? 1 : 0 }, note: '' };
+  }
+  if (outcome === 'FO' && third && outs < 2 && random() < 0.45 + (runner(third).speed - 60) * 0.006) {
+    return { outcome: 'SF', result: { ...result, ab: false, bases: [first, second, null], runs: 1 }, note: '' };
+  }
+  if (outcome === '1B' && (first || second)) {
+    const bases = [batter.id, null, null];
+    let runs = third ? 1 : 0, out = 0, note = '';
+    if (second) {
+      const r = runner(second);
+      if (outs === 2 || random() < 0.55 + (r.speed - 60) * 0.01) {
+        if (random() < 0.12 - (r.speed - 60) * 0.003) { out = 1; note = `${r.name} 홈에서 아웃`; }
+        else runs++;
+      } else bases[2] = second;
+    }
+    if (first) {
+      if (!bases[2] && random() < 0.3 + (runner(first).speed - 60) * 0.01) bases[2] = first;
+      else bases[1] = first;
+    }
+    return { outcome, result: { ...result, bases, runs, outs: out }, note };
+  }
+  if (outcome === '2B' && first) {
+    const r = runner(first);
+    if (random() < 0.35 + (r.speed - 60) * 0.01 + (outs === 2 ? 0.25 : 0)) {
+      return { outcome, result: { ...result, bases: [null, batter.id, null], runs: result.runs + 1 }, note: `${r.name} 1루에서 홈인` };
+    }
+  }
+  return { outcome, result, note: '' };
+}
+
 export function hitAndRunAvailable(game, offense) {
   return !game.finished && offense.id === offenseIdOf(game) && Boolean(game.bases[0]) && !game.bases[1];
 }
@@ -297,14 +336,16 @@ export function stepGame(game, home, away) {
   const battingTactic = hitAndRun ? 'contact' : battingPlan.value;
   const battingSource = hitAndRun ? '작전' : battingPlan.source;
   const random = () => nextRandom(game);
-  const outcome = pickOutcome(batter, effectivePitcher, battingTactic, pitchingTactic, random, at.beforeBases[1] || at.beforeBases[2]);
+  let outcome = pickOutcome(batter, effectivePitcher, battingTactic, pitchingTactic, random, at.beforeBases[1] || at.beforeBases[2]);
   let result;
   if (['K', 'GO', 'FO'].includes(outcome)) result = { outs: 1, ab: true, bases: [...game.bases], runs: 0 };
   else result = { ...advanceRunners(game.bases, batter.id, outcome), outs: 0, ab: outcome !== 'BB', hit: outcome !== 'BB' };
   let note = '';
   if (hitAndRun) ({ result, note } = applyHitAndRun(game, outcome, result, random, offense));
+  else ({ outcome, result, note } = applyRunning(game, outcome, result, random, offense, batter));
   const extra = { battingTactic, pitchingTactic, battingSource, pitchingSource };
-  if (hitAndRun) Object.assign(extra, { hitAndRun: true, note });
+  if (hitAndRun) extra.hitAndRun = true;
+  if (note) extra.note = note;
   extra.hitX = 70 + Math.round(random() * 260);
   extra.hitY = 45 + Math.round(random() * 140);
   return finishAtBat(game, at, outcome, result, extra);

@@ -257,3 +257,31 @@ test('히트앤드런은 다음 한 타석에만 걸리고 땅볼이면 주자�
   const game = createGame(home, away, { seed: 1 });
   assert.equal(orderHitAndRun(game, away), false);
 });
+
+test('땅볼 병살, 희생플라이, 주력에 따른 추가 진루가 기록과 맞게 나온다', () => {
+  const teams = createTeams();
+  const seen = {};
+  for (let seed = 1; seed <= 200; seed++) {
+    const game = simulateGame(teams[2], teams[3], { seed });
+    for (const e of game.events) {
+      seen[e.outcome] = (seen[e.outcome] ?? 0) + 1;
+      if (e.outcome === 'DP') {
+        assert.ok(e.beforeBases[0] && e.beforeOuts < 2);
+        assert.equal(e.outs, e.beforeOuts + 2);
+      }
+      if (e.outcome === 'SF') {
+        assert.ok(e.beforeBases[2]);
+        assert.equal(e.runs, 1);
+        assert.equal(e.bases[2], null);
+      }
+      if (e.outcome === '1B' && e.beforeBases[0] && !e.beforeBases[1] && !e.beforeBases[2]) {
+        seen[e.bases[2] ? 'firstToThird' : 'firstToSecond'] = 1;
+      }
+    }
+    for (const id of [2, 3]) {
+      assert.equal(game.events.filter(e => e.offenseId === id).reduce((sum, e) => sum + e.runs, 0), game.score[id]);
+    }
+  }
+  assert.ok(seen.DP > 100 && seen.SF > 20);
+  assert.ok(seen.firstToThird && seen.firstToSecond);
+});
