@@ -230,3 +230,7 @@ table { border-collapse: collapse; width: 100%; }
 .steal-call button.selected { background: #8fc7a2; }
 .summary strong.goal { font-size: 19px; letter-spacing: -.02em; }
 @media (max-width: 760px) { .summary-grid { grid-template-columns: repeat(2, 1fr); } }
+.speed-controls { display: flex; align-items: center; gap: 6px; padding: 0 20px 14px; color: #9fada9; font-size: 11px; }
+.speed-controls span { margin-right: auto; }
+.speed-controls button { min-width: 44px; min-height: 30px; border: 1px solid #4d605e; border-radius: 5px; background: #26373b; color: #e0e6de; font-size: 11px; font-weight: 700; }
+.speed-controls button.selected { border-color: #e2ac68; background: #4a3b27; color: #f2ca92; }

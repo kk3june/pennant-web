@@ -46,6 +46,9 @@ function nextGoal(last) {
 
 state.goal ??= nextGoal(state.history[0]);
 state.trust ??= 50;
+state.speed ??= 1;
+const SPEEDS = [0.5, 1, 2, 4];
+function startAuto() { stop(); timer = setInterval(() => advanceGame(), Math.round(1050 / state.speed)); }
 
 function persist() { localStorage.setItem(key, JSON.stringify(state)); }
 function stop() { if (timer) clearInterval(timer); timer = null; }
@@ -680,7 +683,7 @@ function renderGame(animate) {
   const progress = ended ? 100 : Math.min(98, Math.round(((game.inning - 1 + (game.half === 'bottom' ? 0.5 : 0)) / 9) * 100));
   return `<div class="shell"><header class="topbar"><div class="brand"><span class="brand-mark">P</span><span>PENNANT</span></div><span class="top-meta">SEASON ${String(state.season).padStart(2, '0')} <span class="divider">/</span> ${game.postseason ? `POSTSEASON ${game.postseason === 'semi' ? 'SEMIFINAL' : 'FINAL'}` : `GAME ${state.round}`}</span></header>
     <main><div class="game-top"><div><p class="eyebrow">LIVE MATCH CENTER</p><h1>${team(game.awayId).short} <span>vs</span> ${team(game.homeId).short}</h1></div><span class="game-status">${ended ? 'FINAL' : 'IN PROGRESS'}</span></div>
-    <div class="game-grid"><section class="panel watch-panel">${renderLineScore(game, event)}${renderField(game, event, animate)}<div class="play-call"><span>${event ? event.runnerName ?? `${event.batterName} · ${event.pitcherName} 상대` : '플레이 버튼을 눌러 경기를 관전하세요.'}</span><strong>${event ? `${labels[event.outcome]}${event.runs ? ` · ${event.runs}득점` : ''}` : 'PLAY BALL'}</strong>${event?.note ? `<span>${event.hitAndRun ? '히트앤드런 · ' : ''}${event.note}</span>` : ''}${nextSituation ? `<span>${nextSituation}</span>` : ''}</div><div class="watch-controls"><button data-action="step" ${ended ? 'disabled' : ''}>다음 타석 ›</button><button data-action="auto" ${ended ? 'disabled' : ''}>${timer ? '일시정지' : '자동 관전 ▶'}</button><button data-action="decision" ${ended ? 'disabled' : ''}>승부처로 ›</button><button data-action="skip" ${ended ? 'disabled' : ''}>결과 바로 보기 »</button></div><div class="progress"><div style="width:${progress}%"></div></div></section>
+    <div class="game-grid"><section class="panel watch-panel">${renderLineScore(game, event)}${renderField(game, event, animate)}<div class="play-call"><span>${event ? event.runnerName ?? `${event.batterName} · ${event.pitcherName} 상대` : '플레이 버튼을 눌러 경기를 관전하세요.'}</span><strong>${event ? `${labels[event.outcome]}${event.runs ? ` · ${event.runs}득점` : ''}` : 'PLAY BALL'}</strong>${event?.note ? `<span>${event.hitAndRun ? '히트앤드런 · ' : ''}${event.note}</span>` : ''}${nextSituation ? `<span>${nextSituation}</span>` : ''}</div><div class="watch-controls"><button data-action="step" ${ended ? 'disabled' : ''}>다음 타석 ›</button><button data-action="auto" ${ended ? 'disabled' : ''}>${timer ? '일시정지' : '자동 관전 ▶'}</button><button data-action="decision" ${ended ? 'disabled' : ''}>승부처로 ›</button><button data-action="skip" ${ended ? 'disabled' : ''}>결과 바로 보기 »</button></div><div class="speed-controls" role="group" aria-label="자동 관전 속도"><span>자동 관전 속도</span>${SPEEDS.map(v => `<button data-action="speed" data-value="${v}" class="${state.speed === v ? 'selected' : ''}" aria-pressed="${state.speed === v}">${v}x</button>`).join('')}</div><div class="progress"><div style="width:${progress}%"></div></div></section>
     <aside class="panel game-side">${renderLiveControls(game)}<p class="eyebrow">MATCH FEED</p><h2>주요 장면</h2><div class="feed">${game.events.filter(e => e.runs || e.runnerName).slice(-7).reverse().map(e => `<div class="feed-item"><small>${e.inning}회 ${e.half === 'top' ? '초' : '말'}</small><strong>${e.runnerName ?? e.batterName} ${labels[e.outcome]}</strong><span>${e.runs ? `${e.runs}득점` : ''}</span></div>`).join('') || '<p class="empty">경기가 시작되면 주요 장면이 여기에 표시됩니다.</p>'}</div>${ended ? `<div class="result-callout"><span>${game.winnerId === null ? '무승부' : game.winnerId === mine.id ? '승리' : '패배'}</span><strong>${team(game.awayId).short} ${game.score[game.awayId]} : ${game.score[game.homeId]} ${team(game.homeId).short}</strong></div><button class="primary" data-action="continue">${game.postseason ? '포스트시즌으로 →' : state.round === schedule.length ? '시즌 결과 보기 →' : '다음 경기 준비 →'}</button>` : ''}</aside></div>${ended ? `${renderTacticReview(game)}${renderBoxScore(game)}` : ''}</main><footer class="foot">경기 장면과 기록표는 동일한 시뮬레이션 결과를 사용합니다.</footer></div>`;
 }
 
@@ -722,11 +725,16 @@ document.getElementById('app').addEventListener('click', (e) => {
     orderHitAndRun(game, team(state.teamId), game.hitAndRun !== state.teamId);
     persist(); render();
   }
+  if (action === 'speed') {
+    state.speed = Number(button.dataset.value);
+    if (timer) startAuto();
+    persist(); render();
+  }
   if (action === 'decision') { stop(); advanceGame('decision'); }
   if (action === 'skip') { stop(); advanceGame('finish'); }
   if (action === 'auto') {
     if (timer) { stop(); render(); }
-    else { timer = setInterval(() => advanceGame(), 1050); render(); }
+    else { startAuto(); render(); }
   }
   if (action === 'live-tactic') { stop(); changeTactic(state.currentGame, state.teamId, button.dataset.group, button.dataset.value); persist(); render(); }
   if (action === 'continue') { stop(); state.currentGame = null; persist(); render(); }

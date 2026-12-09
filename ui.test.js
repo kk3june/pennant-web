@@ -38,6 +38,9 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
       assert.match(root.innerHTML, /투구 제구<\/strong> \(개인\)/);
       click('step');
       assert.match(root.innerHTML, /field-ball ball-pitch/);
+      click('speed', { value: '4' });
+      assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).speed, 4);
+      assert.match(root.innerHTML, /aria-pressed="true">4x/);
       const live = JSON.parse(storage.get('pennant-mvp-v1')).currentGame;
       assert.equal(live.events[0].pitcherId, 't0p1');
       assert.equal(live.events[0].pitchingTactic, 'control');
