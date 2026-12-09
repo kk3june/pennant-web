@@ -17,7 +17,7 @@ button:disabled { opacity: .4; cursor: default; }
 .hero h1, .game-top h1 { font-size: clamp(31px, 4vw, 53px); margin: 12px 0 8px; letter-spacing: -.05em; line-height: 1.2; }
 .hero p:not(.eyebrow), .pick-hero p:not(.eyebrow) { color: #aab8b2; }
 .hero-badge { flex: none; width: 126px; height: 126px; border: 2px solid var(--club); border-radius: 30px; display: grid; place-items: center; color: var(--club); background: color-mix(in srgb, var(--club) 10%, transparent); font-size: 60px; font-weight: 800; }
-.summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 24px 0; }
+.summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 24px 0; }
 .summary, .panel { background: #19262b; border: 1px solid #344248; border-radius: 13px; }
 .summary { min-height: 115px; padding: 22px 24px; display: flex; flex-direction: column; justify-content: center; }
 .summary > span { color: #9fada9; font-size: 12px; }
@@ -228,3 +228,5 @@ table { border-collapse: collapse; width: 100%; }
 .substitutes { margin-bottom: 14px; }
 .substitutes p { margin: -4px 0 0; color: #93a49c; font-size: 11px; }
 .steal-call button.selected { background: #8fc7a2; }
+.summary strong.goal { font-size: 19px; letter-spacing: -.02em; }
+@media (max-width: 760px) { .summary-grid { grid-template-columns: repeat(2, 1fr); } }

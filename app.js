@@ -29,6 +29,24 @@ state.stats ??= {};
 state.load ??= {};
 state.trackedFrom ??= state.round + (state.currentGame && !state.currentGame.reported ? 0 : 1);
 
+const GOALS = {
+  winrate: { text: '5할 승률 이상', check: rec => rec.w >= rec.l },
+  postseason: { text: '포스트시즌 진출 (4위 이내)', check: (rec, rank) => rank <= 4 },
+  final: { text: '결승 진출', check: (rec, rank, finish) => finish === '우승' || finish === '준우승' },
+  champion: { text: '포스트시즌 우승', check: (rec, rank, finish) => finish === '우승' }
+};
+
+function nextGoal(last) {
+  if (!last) return 'postseason';
+  if (last.finish === '우승') return 'champion';
+  if (last.rank <= 2 || last.finish === '준우승') return 'final';
+  if (last.rank >= 6) return 'winrate';
+  return 'postseason';
+}
+
+state.goal ??= nextGoal(state.history[0]);
+state.trust ??= 50;
+
 function persist() { localStorage.setItem(key, JSON.stringify(state)); }
 function stop() { if (timer) clearInterval(timer); timer = null; }
 function team(id) { return teams[id]; }
@@ -69,20 +87,89 @@ function recordPlayers(game) {
     const total = state.stats[id] ??= { games: 0, faced: 0, k: 0 };
     if (faced) total.games++;
     total.faced += faced;
-    state.load[id] = Math.min(24, Math.max(0, (state.load[id] ?? 0) + faced - 9));
   }
+  applyLoad(game);
   for (const event of game.events) {
     if (event.outcome === 'K') state.stats[event.pitcherId].k++;
   }
 }
 
+function applyLoad(game) {
+  for (const [id, faced] of Object.entries(game.pitcherFaced)) {
+    state.load[id] = Math.min(24, Math.max(0, (state.load[id] ?? 0) + faced - 9));
+  }
+}
+
+// 정규시즌 1~4위가 단판 4강(1-4, 2-3)과 결승을 치른다. 비기면 정규시즌 상위 팀이 올라간다.
+function postseasonPairs() {
+  const ps = state.postseason;
+  const bySeed = pair => pair.sort((a, b) => ps.seeds.indexOf(a) - ps.seeds.indexOf(b));
+  if (ps.stage === 'semi') return [[ps.seeds[0], ps.seeds[3]], [ps.seeds[1], ps.seeds[2]]];
+  if (ps.stage === 'final') return [bySeed(ps.games.filter(g => g.stage === 'semi').map(g => g.winnerId))];
+  return [];
+}
+
+function recordPostseason(game) {
+  applyLoad(game);
+  const ps = state.postseason;
+  const higher = ps.seeds.indexOf(game.homeId) < ps.seeds.indexOf(game.awayId) ? game.homeId : game.awayId;
+  ps.games.push({ stage: ps.stage, homeId: game.homeId, awayId: game.awayId, homeScore: game.score[game.homeId], awayScore: game.score[game.awayId], winnerId: game.winnerId ?? higher });
+}
+
+function postseasonFinish(id) {
+  const ps = state.postseason;
+  if (!ps?.seeds.includes(id)) return '진출 실패';
+  if (ps.champion === id) return '우승';
+  if (ps.games.some(g => g.stage === 'final' && (g.homeId === id || g.awayId === id))) return ps.stage === 'done' ? '준우승' : '결승';
+  return '4강';
+}
+
+function advancePostseason() {
+  const ps = state.postseason;
+  if (ps.games.filter(g => g.stage === ps.stage).length < postseasonPairs().length) return;
+  if (ps.stage === 'semi') { ps.stage = 'final'; return; }
+  ps.stage = 'done';
+  ps.champion = ps.games.at(-1).winnerId;
+  const rank = rankRows().findIndex(t => t.id === state.teamId) + 1;
+  const achieved = GOALS[state.goal].check(state.standings[state.teamId], rank, postseasonFinish(state.teamId));
+  state.trust = Math.max(0, Math.min(100, state.trust + (achieved ? 15 : -15)));
+  ps.goal = { id: state.goal, achieved };
+}
+
+function playPostseason() {
+  if (state.currentGame || state.round !== schedule.length || state.postseason?.stage === 'done') return;
+  state.postseason ??= { stage: 'semi', seeds: rankRows().slice(0, 4).map(t => t.id), games: [] };
+  const ps = state.postseason;
+  for (const [homeId, awayId] of postseasonPairs()) {
+    const isMine = homeId === state.teamId || awayId === state.teamId;
+    const options = {
+      seed: 9000 + state.season * 10000 + (ps.stage === 'semi' ? 0 : 500) + homeId * 11 + awayId,
+      load: state.load,
+      pitchers: { [homeId]: starterFor(team(homeId)).id, [awayId]: starterFor(team(awayId)).id },
+      lineups: isMine ? { [state.teamId]: state.lineup } : {},
+      tactics: isMine ? { [state.teamId]: state.tactics } : {},
+      managedTeamId: isMine ? state.teamId : null
+    };
+    if (isMine) {
+      state.currentGame = createGame(team(homeId), team(awayId), options);
+      state.currentGame.postseason = ps.stage;
+    } else recordPostseason(simulateGame(team(homeId), team(awayId), options));
+  }
+  if (!state.currentGame) advancePostseason();
+  persist();
+  render();
+}
+
 function startNextSeason() {
-  if (state.currentGame || state.round !== schedule.length) return;
+  if (state.currentGame || state.round !== schedule.length || state.postseason?.stage !== 'done') return;
   const rows = rankRows();
+  const ps = state.postseason;
   state.history.unshift({ season: state.season, rank: rows.findIndex(t => t.id === state.teamId) + 1,
-    champion: rows[0].id, ...state.standings[state.teamId] });
+    champion: ps.champion, finish: postseasonFinish(state.teamId), goal: ps.goal.id, achieved: ps.goal.achieved, ...state.standings[state.teamId] });
   state.season++;
-  const changes = developPlayers(teams, state.stats, state.season, 7000 + state.season * 131);
+  const changes = developPlayers(teams, state.stats, state.season, 7000 + state.season * 131, { boostTeamId: ps.goal.achieved ? state.teamId : null });
+  state.postseason = null;
+  state.goal = nextGoal(state.history[0]);
   for (const change of changes.filter(c => c.kind === 'retire' && c.teamId === state.teamId)) {
     state.lineup = state.lineup.map(id => id === change.id ? change.replacedBy : id);
     delete state.tactics.orders?.[change.id];
@@ -123,8 +210,13 @@ function playRound() {
 function reportGame() {
   const game = state.currentGame;
   if (!game.finished || game.reported) return;
-  updateStandings(game);
-  state.results.unshift({ round: state.round, homeId: game.homeId, awayId: game.awayId, homeScore: game.score[game.homeId], awayScore: game.score[game.awayId], winnerId: game.winnerId });
+  if (game.postseason) {
+    recordPostseason(game);
+    advancePostseason();
+  } else {
+    updateStandings(game);
+    state.results.unshift({ round: state.round, homeId: game.homeId, awayId: game.awayId, homeScore: game.score[game.homeId], awayScore: game.score[game.awayId], winnerId: game.winnerId });
+  }
   const staff = team(state.teamId).pitchers;
   const rotation = staff.map((_, i) => staff[(state.round + i) % staff.length]);
   state.pitcherId = (rotation.find(p => !state.load[p.id]) ?? rotation[0]).id;
@@ -287,16 +379,37 @@ function renderTactics() {
     <p class="tactic-note">좌우 상대 능력치는 상대 투수의 투구 손과 타자의 타석 방향에 따라 단타 확률에 반영됩니다. 선구안은 볼넷과 삼진, 변화구는 탈삼진에 영향을 줍니다. 2·3루에 주자가 있으면 타자의 찬스와 투수의 위기관리가 안타 확률을 바꿉니다. 도루 성공률은 주력과 도루 기술로 결정됩니다.</p></section>`;
 }
 
-function roundPanel(next, rank) {
-  if (!next) {
-    const champion = rankRows()[0];
+function postseasonPanel(rank) {
+  const ps = state.postseason;
+  const stageName = { semi: '4강', final: '결승' };
+  const games = (ps?.games ?? []).map(g => `<div class="recent-row"><span>${stageName[g.stage]}</span><strong>${team(g.awayId).short} ${g.awayScore} : ${g.homeScore} ${team(g.homeId).short}</strong><em class="${g.winnerId === state.teamId ? 'win' : ''}">${team(g.winnerId).short} ${g.stage === 'final' ? '우승' : '진출'}</em></div>`).join('');
+  if (ps?.stage === 'done') {
+    const finish = postseasonFinish(state.teamId);
     return `<section class="panel next-card">
-      <p class="eyebrow">시즌 종료 · 최종 ${rank}위</p>
-      <h2>${rank === 1 ? '리그 우승을 축하합니다!' : champion.name + ' 우승'}</h2>
-      <p class="card-note">시즌 성적을 보관하고 새 시즌을 시작합니다. 선수는 나이와 출전 기록에 따라 성장하거나 하락하고, 노장은 은퇴하면 신인이 들어옵니다.</p>
+      <p class="eyebrow">시즌 종료 · 정규시즌 ${rank}위 · ${finish}</p>
+      <h2>${ps.champion === state.teamId ? '포스트시즌 우승을 축하합니다!' : team(ps.champion).name + ' 우승'}</h2>
+      ${games}
+      <p class="condition">구단주 목표 · ${GOALS[ps.goal.id].text} · ${ps.goal.achieved ? '달성' : '실패'} · 신뢰도 ${state.trust}</p>
+      <p class="card-note">${ps.goal.achieved ? '목표를 달성해 다음 오프시즌에 27세 이하 선수의 성장 폭이 커집니다. ' : ''}선수는 나이와 출전 기록에 따라 성장하거나 하락하고, 노장은 은퇴하면 신인이 들어옵니다.</p>
       <button class="primary" data-action="next-season">시즌 ${state.season + 1} 시작 →</button>
     </section>`;
   }
+  const seeds = ps?.seeds ?? rankRows().slice(0, 4).map(t => t.id);
+  const pairs = ps ? postseasonPairs() : [[seeds[0], seeds[3]], [seeds[1], seeds[2]]];
+  const stage = ps?.stage ?? 'semi';
+  const mine = pairs.some(pair => pair.includes(state.teamId));
+  return `<section class="panel next-card">
+    <p class="eyebrow">정규시즌 종료 · ${rank}위 · 포스트시즌 ${stageName[stage]}</p>
+    <h2>${seeds.includes(state.teamId) ? (mine ? `${stageName[stage]} 진출!` : '탈락') : '포스트시즌 진출 실패'}</h2>
+    ${games}
+    ${pairs.map(([h, a]) => `<div class="recent-row"><span>${stageName[stage]}</span><strong>${team(a).short} vs ${team(h).short}</strong><em>${seeds.indexOf(h) + 1}위 홈</em></div>`).join('')}
+    <button class="primary" data-action="postseason">${stageName[stage]} ${mine ? '경기 시작' : '결과 보기'} →</button>
+    <p class="card-note">단판 승부입니다. 비기면 정규시즌 순위가 높은 팀이 올라갑니다.</p>
+  </section>`;
+}
+
+function roundPanel(next, rank) {
+  if (!next) return postseasonPanel(rank);
   const mine = team(state.teamId);
   const opponent = next.opponent;
   const pitcher = starterFor(opponent);
@@ -321,7 +434,7 @@ function seasonPanel() {
     <p class="subtle">${state.trackedFrom > schedule.length ? '다음 시즌부터 집계 · ' : state.trackedFrom > 1 ? state.trackedFrom + '라운드부터 집계 · ' : ''}동률 시 타점, 안타 순</p>
     ${leaders.slice(0, 5).map(({ p, club, line }) => `<div class="recent-row"><strong>${club.short} · ${p.name}</strong>${line.hr}홈런 · ${line.rbi}타점</div>`).join('') || '<p class="empty">첫 경기 후 선수 기록이 표시됩니다.</p>'}
     ${state.history.length ? '<h2>지난 시즌</h2>' : ''}
-    ${state.history.map(h => `<div class="recent-row"><strong>시즌 ${h.season} · ${h.rank}위</strong>${h.w}승 ${h.l}패 ${h.t}무 · ${team(h.champion).short} 우승</div>`).join('')}
+    ${state.history.map(h => `<div class="recent-row"><strong>시즌 ${h.season} · ${h.rank}위</strong>${h.w}승 ${h.l}패 ${h.t}무${h.finish ? ` · ${h.finish}` : ''}${h.goal ? ` · 목표 ${h.achieved ? '달성' : '실패'}` : ''} · ${team(h.champion).short} 우승</div>`).join('')}
   </section>`;
 }
 
@@ -344,8 +457,8 @@ function renderDashboard() {
   const rank = rankRows().findIndex(t => t.id === mine.id) + 1;
   const rec = state.standings[mine.id];
   return `<div class="shell"><header class="topbar"><div class="brand"><span class="brand-mark">P</span><span>PENNANT</span></div><span class="top-meta">SEASON ${String(state.season).padStart(2, '0')} <span class="divider">/</span> ${state.round} OF ${schedule.length} GAMES</span></header>
-  <main><section class="hero"><div><p class="eyebrow">FRANCHISE CONTROL</p><h1>${mine.name}</h1><p>싱글 리그 · 8개 구단 · 홈과 원정 각 7경기</p></div><div class="hero-badge" style="--club:${mine.color}">${mine.short.slice(0, 1)}</div></section>
-  <div class="summary-grid"><div class="summary"><span>현재 순위</span><strong>${ordinal(rank)} <small>/ 8</small></strong></div><div class="summary"><span>시즌 성적</span><strong>${rec.w}<small>승</small> ${rec.l}<small>패</small> ${rec.t}<small>무</small></strong></div><div class="summary"><span>다음 경기</span><strong>${next ? next.opponent.short : '시즌 종료'}</strong><small>${next ? `${next.home ? '홈' : '원정'} · ${state.round + 1}라운드` : '모든 일정 완료'}</small></div></div>
+  <main><section class="hero"><div><p class="eyebrow">FRANCHISE CONTROL</p><h1>${mine.name}</h1><p>싱글 리그 · 8개 구단 · 홈과 원정 각 7경기 · 상위 4팀 포스트시즌</p></div><div class="hero-badge" style="--club:${mine.color}">${mine.short.slice(0, 1)}</div></section>
+  <div class="summary-grid"><div class="summary"><span>구단주 목표 · 신뢰도 ${state.trust}</span><strong class="goal">${GOALS[state.goal].text}</strong></div><div class="summary"><span>현재 순위</span><strong>${ordinal(rank)} <small>/ 8</small></strong></div><div class="summary"><span>시즌 성적</span><strong>${rec.w}<small>승</small> ${rec.l}<small>패</small> ${rec.t}<small>무</small></strong></div><div class="summary"><span>다음 경기</span><strong>${next ? next.opponent.short : '시즌 종료'}</strong><small>${next ? `${next.home ? '홈' : '원정'} · ${state.round + 1}라운드` : '모든 일정 완료'}</small></div></div>
   <div class="content-grid"><div>${renderTactics()}${renderLineup()}<section class="panel recent"><div class="panel-heading"><div><p class="eyebrow">RECENT GAMES</p><h2>경기 기록</h2></div></div>${state.results.length ? state.results.map(r => `<div class="recent-row"><span>${r.round}R</span><strong>${team(r.awayId).short} ${r.awayScore} : ${r.homeScore} ${team(r.homeId).short}</strong><em class="${r.winnerId === state.teamId ? 'win' : ''}">${r.winnerId === null ? '무' : r.winnerId === state.teamId ? '승' : '패'}</em></div>`).join('') : '<p class="empty">아직 치른 경기가 없습니다.</p>'}</section></div>
   <div class="league-side">${roundPanel(next, rank)}${offseasonPanel()}<section class="panel"><div class="panel-heading"><div><p class="eyebrow">LEAGUE TABLE</p><h2>리그 순위</h2></div></div>${renderStandings()}</section>${seasonPanel()}</div></div></main><footer class="foot"><span>가상 구단과 가상 선수로 구성된 독립 작품</span><button data-action="reset">새 구단으로 시작</button></footer></div>`;
 }
@@ -565,10 +678,10 @@ function renderGame(animate) {
   const nextSituation = !ended && nextBatter ? `다음 · ${game.inning}회 ${game.half === 'top' ? '초' : '말'} · ${game.outs}아웃 · ${nextBatter.name} 타석` : '';
   const mine = team(state.teamId);
   const progress = ended ? 100 : Math.min(98, Math.round(((game.inning - 1 + (game.half === 'bottom' ? 0.5 : 0)) / 9) * 100));
-  return `<div class="shell"><header class="topbar"><div class="brand"><span class="brand-mark">P</span><span>PENNANT</span></div><span class="top-meta">SEASON ${String(state.season).padStart(2, '0')} <span class="divider">/</span> GAME ${state.round}</span></header>
+  return `<div class="shell"><header class="topbar"><div class="brand"><span class="brand-mark">P</span><span>PENNANT</span></div><span class="top-meta">SEASON ${String(state.season).padStart(2, '0')} <span class="divider">/</span> ${game.postseason ? `POSTSEASON ${game.postseason === 'semi' ? 'SEMIFINAL' : 'FINAL'}` : `GAME ${state.round}`}</span></header>
     <main><div class="game-top"><div><p class="eyebrow">LIVE MATCH CENTER</p><h1>${team(game.awayId).short} <span>vs</span> ${team(game.homeId).short}</h1></div><span class="game-status">${ended ? 'FINAL' : 'IN PROGRESS'}</span></div>
     <div class="game-grid"><section class="panel watch-panel">${renderLineScore(game, event)}${renderField(game, event, animate)}<div class="play-call"><span>${event ? event.runnerName ?? `${event.batterName} · ${event.pitcherName} 상대` : '플레이 버튼을 눌러 경기를 관전하세요.'}</span><strong>${event ? `${labels[event.outcome]}${event.runs ? ` · ${event.runs}득점` : ''}` : 'PLAY BALL'}</strong>${event?.note ? `<span>${event.hitAndRun ? '히트앤드런 · ' : ''}${event.note}</span>` : ''}${nextSituation ? `<span>${nextSituation}</span>` : ''}</div><div class="watch-controls"><button data-action="step" ${ended ? 'disabled' : ''}>다음 타석 ›</button><button data-action="auto" ${ended ? 'disabled' : ''}>${timer ? '일시정지' : '자동 관전 ▶'}</button><button data-action="decision" ${ended ? 'disabled' : ''}>승부처로 ›</button><button data-action="skip" ${ended ? 'disabled' : ''}>결과 바로 보기 »</button></div><div class="progress"><div style="width:${progress}%"></div></div></section>
-    <aside class="panel game-side">${renderLiveControls(game)}<p class="eyebrow">MATCH FEED</p><h2>주요 장면</h2><div class="feed">${game.events.filter(e => e.runs || e.runnerName).slice(-7).reverse().map(e => `<div class="feed-item"><small>${e.inning}회 ${e.half === 'top' ? '초' : '말'}</small><strong>${e.runnerName ?? e.batterName} ${labels[e.outcome]}</strong><span>${e.runs ? `${e.runs}득점` : ''}</span></div>`).join('') || '<p class="empty">경기가 시작되면 주요 장면이 여기에 표시됩니다.</p>'}</div>${ended ? `<div class="result-callout"><span>${game.winnerId === null ? '무승부' : game.winnerId === mine.id ? '승리' : '패배'}</span><strong>${team(game.awayId).short} ${game.score[game.awayId]} : ${game.score[game.homeId]} ${team(game.homeId).short}</strong></div><button class="primary" data-action="continue">${state.round === schedule.length ? '시즌 결과 보기 →' : '다음 경기 준비 →'}</button>` : ''}</aside></div>${ended ? `${renderTacticReview(game)}${renderBoxScore(game)}` : ''}</main><footer class="foot">경기 장면과 기록표는 동일한 시뮬레이션 결과를 사용합니다.</footer></div>`;
+    <aside class="panel game-side">${renderLiveControls(game)}<p class="eyebrow">MATCH FEED</p><h2>주요 장면</h2><div class="feed">${game.events.filter(e => e.runs || e.runnerName).slice(-7).reverse().map(e => `<div class="feed-item"><small>${e.inning}회 ${e.half === 'top' ? '초' : '말'}</small><strong>${e.runnerName ?? e.batterName} ${labels[e.outcome]}</strong><span>${e.runs ? `${e.runs}득점` : ''}</span></div>`).join('') || '<p class="empty">경기가 시작되면 주요 장면이 여기에 표시됩니다.</p>'}</div>${ended ? `<div class="result-callout"><span>${game.winnerId === null ? '무승부' : game.winnerId === mine.id ? '승리' : '패배'}</span><strong>${team(game.awayId).short} ${game.score[game.awayId]} : ${game.score[game.homeId]} ${team(game.homeId).short}</strong></div><button class="primary" data-action="continue">${game.postseason ? '포스트시즌으로 →' : state.round === schedule.length ? '시즌 결과 보기 →' : '다음 경기 준비 →'}</button>` : ''}</aside></div>${ended ? `${renderTacticReview(game)}${renderBoxScore(game)}` : ''}</main><footer class="foot">경기 장면과 기록표는 동일한 시뮬레이션 결과를 사용합니다.</footer></div>`;
 }
 
 function render(animate = false) {
@@ -588,6 +701,7 @@ document.getElementById('app').addEventListener('click', (e) => {
   }
   if (action === 'tactic') { state.tactics[button.dataset.group] = button.dataset.value; persist(); render(); }
   if (action === 'next-season') startNextSeason();
+  if (action === 'postseason') playPostseason();
   if (action === 'play') playRound();
   if (action === 'step') advanceGame();
   const game = state.currentGame;

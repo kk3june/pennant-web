@@ -101,7 +101,7 @@ function makeRookie(random, club, group, index, season) {
 }
 
 // 시즌이 끝난 뒤 나이와 출전 기록에 따라 능력치를 바꾸고, 은퇴한 선수 자리에 신인을 넣는다.
-export function developPlayers(clubs, stats, season, seed) {
+export function developPlayers(clubs, stats, season, seed, options = {}) {
   const random = rng(seed);
   const changes = [];
   for (const club of clubs) for (const group of ['hitters', 'pitchers']) club[group].forEach((p, index) => {
@@ -115,7 +115,7 @@ export function developPlayers(clubs, stats, season, seed) {
     }
     const line = stats[p.id];
     const played = group === 'hitters' ? (line?.ab ?? 0) >= 30 : (line?.faced ?? 0) >= 40;
-    const bonus = played && p.age <= 27 ? 0.8 : 0;
+    const bonus = (played && p.age <= 27 ? 0.8 : 0) + (club.id === options.boostTeamId && p.age <= 27 ? 1 : 0);
     let total = 0;
     for (const key of RATING_KEYS[group]) {
       const delta = Math.round(ageCurve(p.age) + bonus + random() * 4 - 2);

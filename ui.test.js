@@ -93,6 +93,24 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   assert.equal(Object.values(season.stats).reduce((sum, line) => sum + (line.rbi ?? 0), 0),
     season.standings.reduce((sum, row) => sum + row.runs, 0));
   click('next-season');
+  assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).season, 1);
+  assert.match(root.innerHTML, /포스트시즌 4강/);
+  for (let i = 0; i < 4 && !root.innerHTML.includes('data-action="next-season"'); i++) {
+    click('postseason');
+    if (JSON.parse(storage.get('pennant-mvp-v1')).currentGame) {
+      assert.match(root.innerHTML, /POSTSEASON/);
+      click('skip');
+      assert.match(root.innerHTML, /포스트시즌으로/);
+      click('continue');
+    }
+  }
+  const post = JSON.parse(storage.get('pennant-mvp-v1')).postseason;
+  assert.equal(post.stage, 'done');
+  assert.equal(post.games.length, 3);
+  assert.ok(post.seeds.includes(post.champion));
+  assert.match(root.innerHTML, /구단주 목표 · /);
+  assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).trust, post.goal.achieved ? 65 : 35);
+  click('next-season');
   const fresh = JSON.parse(storage.get('pennant-mvp-v1'));
   assert.equal(fresh.history[0].w, season.standings[0].w);
   assert.deepEqual(fresh.tactics, season.tactics);
@@ -100,6 +118,9 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   assert.ok(fresh.teams[0].hitters.every(p => p.age === season.teams[0].hitters.find(q => q.id === p.id)?.age + 1 || p.rookie));
   assert.ok(fresh.lineup.every(id => fresh.teams[0].hitters.some(p => p.id === id)));
   assert.match(root.innerHTML, /시즌 2 선수단 변화/);
+  assert.equal(fresh.history[0].champion, post.champion);
+  assert.equal(fresh.postseason, null);
+  assert.ok(fresh.goal);
   assert.equal(fresh.round, 0);
   click('play');
   assert.match(root.innerHTML, /SEASON 02/);
