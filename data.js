@@ -63,6 +63,11 @@ export function createTeams() {
     position: role.position, bench: role.label,
     ...Object.fromEntries(Object.entries(role.ratings).map(([key, [low, high]]) => [key, between(low, high)]))
   })));
+  const money = rng(4421);
+  for (const club of clubs) {
+    for (const p of [...club.hitters, ...club.pitchers]) p.salary = salaryFor(p);
+    club.finance = createFinance(club.city, money);
+  }
   return clubs;
 }
 
@@ -154,4 +159,63 @@ export function teamRatings(club, lineup = club.hitters.slice(0, 9).map(p => p.i
   const running = average(hitters.map(p => p.speed * 0.6 + p.steal * 0.4));
   const overall = batting * 0.45 + pitching * 0.4 + running * 0.15;
   return { batting: Math.round(batting), pitching: Math.round(pitching), running: Math.round(running), overall: Math.round(overall) };
+}
+
+// 연고지 재정 기준(억원): 각 도시 실제 KBO 구단의 2025 사업연도 감사보고서 보도 수치(매출, 영업손익).
+// 서울은 연고 구단 세 곳의 범위를 쓴다. 수원·서울 상단 값은 농구·e스포츠를 함께 운영하는 통합 법인 매출이라 하한을 낮춰 잡는다.
+export const CITY_FINANCE = {
+  서울: { revenue: [507.8, 967.6], profit: [-24.9, 87.1] },
+  부산: { revenue: [810.8, 810.8], profit: [165.6, 165.6] },
+  인천: { revenue: [722.0, 722.0], profit: [49.3, 49.3] },
+  대전: { revenue: [746.4, 746.4], profit: [-1.6, -1.6] },
+  광주: { revenue: [768.4, 768.4], profit: [-5.3, -5.3] },
+  대구: { revenue: [948.3, 948.3], profit: [-1.9, -1.9] },
+  수원: { revenue: [800.0, 982.4], profit: [-5.6, -5.6] },
+  창원: { revenue: [546.8, 546.8], profit: [4.7, 4.7] }
+};
+
+export const PAYROLL_SHARE = 0.14;
+
+// 기준 범위에서 매출은 -8%~+5%, 영업손익은 ±20억 안에서 무작위로 정한다.
+export function createFinance(city, random) {
+  const ref = CITY_FINANCE[city];
+  const revenue = Math.round(ref.revenue[0] * 0.92 + random() * (ref.revenue[1] * 1.05 - ref.revenue[0] * 0.92));
+  const profit = ref.profit[0] + random() * (ref.profit[1] - ref.profit[0]) + (random() * 40 - 20);
+  return {
+    revenue,
+    budget: Math.round(revenue * PAYROLL_SHARE),
+    cash: Math.round(25 + Math.max(-20, Math.min(170, profit)) * 0.4 + random() * 10)
+  };
+}
+
+export function playerOverall(p) {
+  return Math.round(p.position
+    ? p.contact * 0.3 + p.power * 0.3 + p.eye * 0.15 + p.clutch * 0.15 + p.speed * 0.1
+    : p.stuff * 0.35 + p.control * 0.3 + p.breaking * 0.2 + p.composure * 0.1 + p.stamina * 0.05);
+}
+
+// 연봉(억원): 종합 능력이 높을수록 가파르게 오르고, 신인은 최저 수준에서 시작한다.
+export function salaryFor(p) {
+  const value = Math.max(0.3, ((playerOverall(p) - 40) / 40) ** 2.2 * 20);
+  return Math.round((p.rookie ? Math.min(value, 1) : value) * 10) / 10;
+}
+
+export function makeFreeAgents(season, count = { hitters: 6, pitchers: 3 }) {
+  const random = rng(31000 + season * 17);
+  const between = (low, high) => low + Math.floor(random() * (high - low + 1));
+  const name = () => surnames[Math.floor(random() * surnames.length)] + given[Math.floor(random() * given.length)];
+  const positions = ['1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'C', 'DH'];
+  const agents = [];
+  for (let i = 0; i < count.hitters; i++) agents.push({
+    id: `fa${season}h${i}`, name: name(), hand: random() < .35 ? 'left' : 'right', left: between(40, 82), right: between(40, 82),
+    contact: between(45, 82), power: between(40, 84), eye: between(42, 80), clutch: between(42, 80), steal: between(40, 80), speed: between(40, 82),
+    age: between(24, 34), position: positions[between(0, positions.length - 1)]
+  });
+  for (let i = 0; i < count.pitchers; i++) agents.push({
+    id: `fa${season}p${i}`, name: name(), hand: random() < .35 ? 'left' : 'right', left: between(40, 82), right: between(40, 82),
+    stuff: between(50, 84), control: between(46, 82), breaking: between(42, 80), composure: between(42, 80), stamina: between(42, 80),
+    age: between(24, 34)
+  });
+  for (const p of agents) p.salary = salaryFor(p);
+  return agents;
 }

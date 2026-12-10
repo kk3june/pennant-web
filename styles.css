@@ -253,3 +253,9 @@ table { border-collapse: collapse; width: 100%; }
 .grade-hitter { color: #8fd3a5; }
 .grade-pitcher { color: #f09a8a; }
 .grade-even { color: #e9d29a; }
+.market-panel h3 { margin: 18px 0 6px; font-size: 12px; color: #efc28a; }
+.market-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid #2b3b3f; font-size: 12px; }
+.market-row small { display: block; margin-top: 3px; color: #93a49c; font-size: 10px; }
+.market-row span { text-align: right; }
+.market-row button { min-width: 54px; min-height: 32px; border: 0; border-radius: 5px; background: #e2ac68; color: #202627; font-weight: 800; }
+.finance-row { grid-template-columns: 34px 1fr auto; }

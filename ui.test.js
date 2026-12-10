@@ -22,6 +22,19 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   listeners.change({ target: { dataset: { bench: 't0h11' }, value: '8' } });
   assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).lineup[8], 't0h11');
   listeners.change({ target: { name: 'starter', value: 't0p2' } });
+  assert.match(root.innerHTML, /이적시장/);
+  assert.match(root.innerHTML, /구단 재정/);
+  {
+    const saved = JSON.parse(storage.get('pennant-mvp-v1'));
+    const agent = saved.market.freeAgents.filter(p => !p.position).sort((a, b) => a.salary - b.salary)[0];
+    listeners.change({ target: { dataset: { releaseGroup: 'pitchers' }, value: 't0p3' } });
+    click('acquire', { id: agent.id });
+    const after = JSON.parse(storage.get('pennant-mvp-v1'));
+    if (after.teams[0].pitchers.some(p => p.id === agent.id)) {
+      assert.ok(after.market.freeAgents.some(p => p.id === 't0p3'));
+      assert.match(root.innerHTML, /영입 · /);
+    } else assert.match(root.innerHTML, /예산 초과|자금 부족/);
+  }
   assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).pitcherId, 't0p2');
   assert.doesNotMatch(root.innerHTML, /비동기 컵/);
   click('tactic', { group: 'batting', value: 'power' });

@@ -1,4 +1,5 @@
-import { TEAM_INFO, createTeams, developPlayers, makeSchedule, teamRatings } from './data.js';
+import { TEAM_INFO, createTeams, developPlayers, makeFreeAgents, makeSchedule, playerOverall, rng, salaryFor, teamRatings } from './data.js';
+import { acquire, acquisitionCost, cpuSignings, groupOf, payroll, renewSalaries, settleFinances } from './market.js';
 import { DEFAULT_TACTICS, benchPlayers, substitute, fatigueLimit, nextPitcher, resolvePlan, changePitcher, changeTactic, createGame, finishGame, secondBaseStealChance, simulateGame, steal, stealChance, stepGame, bunt, buntChance, matchup, expectedLine, intentionalWalk, orderHitAndRun, hitAndRunAvailable } from './sim.js';
 
 const schedule = makeSchedule();
@@ -21,7 +22,13 @@ state.tactics ??= { ...DEFAULT_TACTICS };
 let timer = null;
 state.teams ??= createTeams();
 const defaultTeams = createTeams();
-for (const club of state.teams) club.hitters.push(...defaultTeams[club.id].hitters.slice(club.hitters.length));
+for (const club of state.teams) {
+  club.hitters.push(...defaultTeams[club.id].hitters.slice(club.hitters.length));
+  for (const p of [...club.hitters, ...club.pitchers]) p.salary ??= salaryFor(p);
+  club.finance ??= defaultTeams[club.id].finance;
+}
+state.market ??= { season: state.season, freeAgents: makeFreeAgents(state.season), log: [] };
+state.marketRelease ??= {};
 const teams = state.teams;
 state.season ??= 1;
 state.history ??= [];
@@ -169,6 +176,8 @@ function startNextSeason() {
   const ps = state.postseason;
   state.history.unshift({ season: state.season, rank: rows.findIndex(t => t.id === state.teamId) + 1,
     champion: ps.champion, finish: postseasonFinish(state.teamId), goal: ps.goal.id, achieved: ps.goal.achieved, ...state.standings[state.teamId] });
+  const finance = settleFinances(teams, id => rows.findIndex(t => t.id === id) + 1, postseasonFinish, rng(8800 + state.season));
+  state.history[0].balance = finance[state.teamId].balance;
   state.season++;
   const changes = developPlayers(teams, state.stats, state.season, 7000 + state.season * 131, { boostTeamId: ps.goal.achieved ? state.teamId : null });
   state.postseason = null;
@@ -177,7 +186,11 @@ function startNextSeason() {
     state.lineup = state.lineup.map(id => id === change.id ? change.replacedBy : id);
     delete state.tactics.orders?.[change.id];
   }
-  state.offseason = { season: state.season, changes: changes.filter(c => c.teamId === state.teamId) };
+  state.offseason = { season: state.season, changes: changes.filter(c => c.teamId === state.teamId), finance: finance[state.teamId] };
+  renewSalaries(teams);
+  state.market = { season: state.season, freeAgents: makeFreeAgents(state.season), log: [] };
+  cpuSignings(state.market, teams, state.teamId);
+  state.marketMessage = '';
   state.round = 0;
   state.trackedFrom = 1;
   state.load = {};
@@ -261,6 +274,46 @@ function advanceGame(mode = 'step') {
 
 function ratingsOf(club) {
   return teamRatings(club, club.id === state.teamId && state.lineup.length ? state.lineup : undefined);
+}
+
+const money = value => `${value.toLocaleString('ko-KR', { maximumFractionDigits: 1 })}억`;
+
+function financePanel() {
+  const mine = team(state.teamId);
+  const pay = payroll(mine);
+  const f = mine.finance;
+  const last = state.offseason?.season === state.season ? state.offseason.finance : null;
+  return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">FINANCE</p><h2>구단 재정</h2></div></div>
+    <div class="rating-row finance-row"><span>매출</span><div></div><strong>${money(f.revenue)}</strong></div>
+    <div class="rating-row finance-row"><span>예산</span><div class="rating-bar"><i style="width:${Math.min(100, pay / f.budget * 100)}%;${pay > f.budget ? 'background:#f09a8a' : ''}"></i></div><strong>${money(f.budget)}</strong><small>총 연봉 ${money(pay)} · ${pay > f.budget ? '예산 초과 · 영입하려면 연봉을 줄여야 합니다' : `여유 ${money(Math.round((f.budget - pay) * 10) / 10)}`}</small></div>
+    <div class="rating-row finance-row"><span>자금</span><div></div><strong>${money(f.cash)}</strong>${last ? `<small>지난 시즌 수지 ${last.balance >= 0 ? '+' : ''}${money(last.balance)} (수입 ${money(last.income)} · 연봉 ${money(last.expense)})</small>` : ''}</div>
+    <p class="card-note">${mine.city} 연고 구단의 실제 재정 규모를 기준으로 범위 안에서 무작위로 정했습니다. 연봉 예산은 매출의 14%입니다.</p></section>`;
+}
+
+function marketRow(p, seller) {
+  const cost = acquisitionCost(p, seller);
+  return `<div class="market-row"><div><strong>${p.name}</strong><small>${seller ? seller.short : 'FA'} · ${p.position ?? '투수'} · ${p.age}세 · 종합 ${playerOverall(p)}</small></div><span>연봉 ${money(p.salary)}<small>${seller ? '이적료' : '계약금'} ${money(cost)}</small></span><button data-action="acquire" data-id="${p.id}">영입</button></div>`;
+}
+
+function marketPanel() {
+  if (state.round !== 0 || state.currentGame) return '';
+  const mine = team(state.teamId);
+  const releaseSelect = group => {
+    const list = mine[group];
+    const chosen = state.marketRelease[group] ?? list.reduce((a, b) => (playerOverall(a) <= playerOverall(b) ? a : b)).id;
+    return `<label>내보낼 ${group === 'hitters' ? '타자' : '투수'}<select data-release-group="${group}">${list.map(p => `<option value="${p.id}" ${p.id === chosen ? 'selected' : ''}>${p.name} · 종합 ${playerOverall(p)} · 연봉 ${money(p.salary)}</option>`).join('')}</select></label>`;
+  };
+  const agents = [...state.market.freeAgents].sort((a, b) => playerOverall(b) - playerOverall(a));
+  const targets = teams.filter(c => c.id !== mine.id).flatMap(c => [...c.hitters, ...c.pitchers].map(p => ({ p, c })))
+    .sort((a, b) => playerOverall(b.p) - playerOverall(a.p)).slice(0, 10);
+  const log = state.market.log.slice(0, 5).map(l => `<div class="recent-row"><strong>${team(l.buyerId).short} · ${l.inName} 영입</strong>${l.outName} ${l.sellerId === null ? '방출' : `→ ${team(l.sellerId).short}`}</div>`).join('');
+  return `<section class="panel market-panel"><div class="panel-heading"><div><p class="eyebrow">TRANSFER MARKET</p><h2>이적시장</h2></div><span class="subtle">시즌 첫 경기 전까지</span></div>
+    <div class="orders">${releaseSelect('hitters')}${releaseSelect('pitchers')}</div>
+    ${state.marketMessage ? `<p class="pause-hint">${state.marketMessage}</p>` : ''}
+    <h3>자유계약 선수</h3>${agents.map(p => marketRow(p, null)).join('')}
+    <h3>다른 구단 선수 (트레이드)</h3>${targets.map(({ p, c }) => marketRow(p, c)).join('')}
+    ${log ? `<h3>최근 이적</h3>${log}` : ''}
+    <p class="card-note">같은 그룹(타자·투수)의 선수 한 명을 내보내야 영입할 수 있습니다. 트레이드는 내보낸 선수가 상대 구단으로 가고, 상대는 종합 능력 차이가 10 이내일 때만 받아들입니다. 영입 후 총 연봉이 예산 안이어야 합니다.</p></section>`;
 }
 
 function ratingsPanel() {
@@ -357,7 +410,7 @@ function playerCard(p, index, mine, bench = false) {
         <button title="아래로" data-action="move" data-from="${index}" data-to="${index + 1}" ${index === 8 ? 'disabled' : ''}>↓</button>
       </div>` : `<label><input type="radio" name="starter" value="${p.id}" ${starter ? 'checked' : ''}>선발</label>`}
     </header>
-    <small>${seasonLine(p)}</small>
+    <small>${seasonLine(p)} · 종합 ${playerOverall(p)} · 연봉 ${money(p.salary)}</small>
     ${p.position ? '' : `<div class="condition">${readiness(p, state.load)}</div>`}
     ${playerPlan(p, state.tactics)}
   </article>`;
@@ -479,8 +532,8 @@ function renderDashboard() {
   return `<div class="shell"><header class="topbar"><div class="brand"><span class="brand-mark">P</span><span>PENNANT</span></div><span class="top-meta">SEASON ${String(state.season).padStart(2, '0')} <span class="divider">/</span> ${state.round} OF ${schedule.length} GAMES</span></header>
   <main><section class="hero"><div><p class="eyebrow">FRANCHISE CONTROL</p><h1>${mine.name}</h1><p>싱글 리그 · 8개 구단 · 홈과 원정 각 7경기 · 상위 4팀 포스트시즌</p></div><div class="hero-badge" style="--club:${mine.color}">${mine.short.slice(0, 1)}</div></section>
   <div class="summary-grid"><div class="summary"><span>구단주 목표 · 신뢰도 ${state.trust}</span><strong class="goal">${GOALS[state.goal].text}</strong></div><div class="summary"><span>현재 순위</span><strong>${ordinal(rank)} <small>/ 8</small></strong></div><div class="summary"><span>시즌 성적</span><strong>${rec.w}<small>승</small> ${rec.l}<small>패</small> ${rec.t}<small>무</small></strong></div><div class="summary"><span>다음 경기</span><strong>${next ? next.opponent.short : '시즌 종료'}</strong><small>${next ? `${next.home ? '홈' : '원정'} · ${state.round + 1}라운드` : '모든 일정 완료'}</small></div></div>
-  <div class="content-grid"><div>${renderTactics()}${renderLineup()}<section class="panel recent"><div class="panel-heading"><div><p class="eyebrow">RECENT GAMES</p><h2>경기 기록</h2></div></div>${state.results.length ? state.results.map(r => `<div class="recent-row"><span>${r.round}R</span><strong>${team(r.awayId).short} ${r.awayScore} : ${r.homeScore} ${team(r.homeId).short}</strong><em class="${r.winnerId === state.teamId ? 'win' : ''}">${r.winnerId === null ? '무' : r.winnerId === state.teamId ? '승' : '패'}</em></div>`).join('') : '<p class="empty">아직 치른 경기가 없습니다.</p>'}</section></div>
-  <div class="league-side">${roundPanel(next, rank)}${ratingsPanel()}${offseasonPanel()}<section class="panel"><div class="panel-heading"><div><p class="eyebrow">LEAGUE TABLE</p><h2>리그 순위</h2></div></div>${renderStandings()}</section>${seasonPanel()}</div></div></main><footer class="foot"><span>가상 구단과 가상 선수로 구성된 독립 작품</span><button data-action="reset">새 구단으로 시작</button></footer></div>`;
+  <div class="content-grid"><div>${marketPanel()}${renderTactics()}${renderLineup()}<section class="panel recent"><div class="panel-heading"><div><p class="eyebrow">RECENT GAMES</p><h2>경기 기록</h2></div></div>${state.results.length ? state.results.map(r => `<div class="recent-row"><span>${r.round}R</span><strong>${team(r.awayId).short} ${r.awayScore} : ${r.homeScore} ${team(r.homeId).short}</strong><em class="${r.winnerId === state.teamId ? 'win' : ''}">${r.winnerId === null ? '무' : r.winnerId === state.teamId ? '승' : '패'}</em></div>`).join('') : '<p class="empty">아직 치른 경기가 없습니다.</p>'}</section></div>
+  <div class="league-side">${roundPanel(next, rank)}${ratingsPanel()}${financePanel()}${offseasonPanel()}<section class="panel"><div class="panel-heading"><div><p class="eyebrow">LEAGUE TABLE</p><h2>리그 순위</h2></div></div>${renderStandings()}</section>${seasonPanel()}</div></div></main><footer class="foot"><span>가상 구단과 가상 선수로 구성된 독립 작품</span><button data-action="reset">새 구단으로 시작</button></footer></div>`;
 }
 
 const basesOnField = [[200, 254], [309, 171], [200, 91], [91, 171]];
@@ -743,6 +796,21 @@ document.getElementById('app').addEventListener('click', (e) => {
   if (action === 'tactic') { state.tactics[button.dataset.group] = button.dataset.value; persist(); render(); }
   if (action === 'next-season') startNextSeason();
   if (action === 'postseason') playPostseason();
+  if (action === 'acquire') {
+    const mine = team(state.teamId);
+    const target = [...state.market.freeAgents, ...teams.flatMap(c => [...c.hitters, ...c.pitchers])].find(p => p.id === button.dataset.id);
+    const group = groupOf(target);
+    const releaseId = state.marketRelease[group] ?? mine[group].reduce((a, b) => (playerOverall(a) <= playerOverall(b) ? a : b)).id;
+    const result = acquire(state.market, teams, mine, target.id, releaseId);
+    state.marketMessage = result.message;
+    if (result.ok) {
+      state.lineup = state.lineup.map(id => id === result.outId ? result.inId : id);
+      if (state.pitcherId === result.outId) state.pitcherId = result.inId;
+      delete state.tactics.orders?.[result.outId];
+      delete state.marketRelease[group];
+    }
+    persist(); render();
+  }
   if (action === 'play') playRound();
   if (action === 'step') advanceGame();
   const game = state.currentGame;
@@ -806,6 +874,7 @@ document.getElementById('app').addEventListener('change', (e) => {
     substitute(state.currentGame, team(state.teamId), e.target.dataset.subOut, e.target.value);
     persist(); render();
   }
+  if (e.target.dataset?.releaseGroup) { state.marketRelease[e.target.dataset.releaseGroup] = e.target.value; persist(); }
   if (e.target.name === 'starter') { state.pitcherId = e.target.value; persist(); render(); }
   if (e.target.id === 'live-pitcher') { stop(); changePitcher(state.currentGame, team(state.teamId), e.target.value); persist(); render(); }
 });
