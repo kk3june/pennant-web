@@ -19,36 +19,81 @@ export function resolvePlan(game, teamId, player, group, rival) {
   return { value: plan[group], source: '팀' };
 }
 
-function pickOutcome(hitter, pitcher, batting, pitching, random, scoring) {
-  const matchup = (hitter[pitcher.hand] - pitcher[hitter.hand]) * 0.00085;
-  const pressure = scoring ? (hitter.clutch - pitcher.composure) * 0.0009 : 0;
-  const contact = (hitter.contact - 60) * 0.0018;
-  const power = (hitter.power - 60) * 0.0008;
-  const stuff = (pitcher.stuff - 60) * 0.0016;
-  const control = (pitcher.control - 60) * 0.0008;
-  const battingEffects = {
-    balanced: [0, 0, 0, 0, 0],
-    contact: [0, 0.045, 0, -0.016, -0.12],
-    power: [0, -0.045, 0.012, 0.018, 0.12]
-  }[batting] ?? [0, 0, 0, 0, 0];
-  const pitchingEffects = {
-    balanced: [0, 0, 0, 0, 0],
-    attack: [0.014, -0.028, 0, 0.012, 0.12],
-    control: [-0.03, 0.018, 0, -0.006, -0.08]
-  }[pitching] ?? [0, 0, 0, 0, 0];
-  const effect = battingEffects.map((value, i) => value + pitchingEffects[i]);
+// 상성: 좌우 조합(같은 손이면 투수 유리), 좌우 상대 능력치, 정교-구위·선구안-제구·장타-변화구 대결로 정한다. 양수면 타자 우세.
+export function matchup(hitter, pitcher) {
+  const platoon = hitter.hand === pitcher.hand ? -4 : 4;
+  const split = (hitter[pitcher.hand] - pitcher[hitter.hand]) * 0.5;
+  const skill = (hitter.contact - pitcher.stuff) * 0.3 + (hitter.eye - pitcher.control) * 0.2 + (hitter.power - pitcher.breaking) * 0.15;
+  const score = Math.round(platoon + split + skill);
+  return { score, grade: score >= 8 ? '타자 우세' : score <= -8 ? '투수 우세' : '대등' };
+}
+
+const BATTING_EFFECTS = { balanced: {}, contact: { chase: -0.03, contact: 0.05, hit: 0.02, power: -0.05 }, power: { swing: 0.04, contact: -0.06, hit: -0.01, power: 0.06 } };
+const PITCHING_EFFECTS = { balanced: {}, attack: { zone: -0.03, contact: -0.05, power: 0.02 }, control: { zone: 0.06, contact: 0.03, hit: 0.02 } };
+
+// 공 하나마다 존 안/밖, 스윙, 컨택, 파울, 인플레이를 판정한다.
+// 투구 기록: B 볼, C 루킹 스트라이크, S 헛스윙, F 파울, X 인플레이
+export function simulateAtBat(hitter, pitcher, batting, pitching, random, scoring) {
+  const m = matchup(hitter, pitcher).score / 100;
+  const bat = BATTING_EFFECTS[batting] ?? {};
+  const pit = PITCHING_EFFECTS[pitching] ?? {};
+  let balls = 0, strikes = 0, pitches = '';
+  while (pitches.length < 20) {
+    const zone = 0.45 + (pitcher.control - 60) * 0.004 + (pit.zone ?? 0) + (balls === 3 ? 0.1 : 0) - (strikes === 2 && balls < 2 ? 0.1 : 0);
+    const inZone = random() < zone;
+    const swing = inZone
+      ? 0.68 + (strikes === 2 ? 0.18 : 0) + (bat.swing ?? 0)
+      : 0.3 - (hitter.eye - 60) * 0.006 + (pitcher.breaking - 60) * 0.003 + (strikes === 2 ? 0.12 : 0) + (bat.swing ?? 0) + (bat.chase ?? 0);
+    if (random() >= swing) {
+      if (inZone) { pitches += 'C'; strikes++; } else { pitches += 'B'; balls++; }
+    } else {
+      const contact = (inZone ? 0.79 : 0.52) + (hitter.contact - pitcher.stuff) * 0.004 + m * 0.15 + (bat.contact ?? 0) + (pit.contact ?? 0);
+      if (random() >= contact) { pitches += 'S'; strikes++; }
+      else if (random() < (inZone ? 0.4 : 0.52)) { pitches += 'F'; if (strikes < 2) strikes++; }
+      else {
+        pitches += 'X';
+        return { outcome: ballInPlay(hitter, pitcher, random, m, bat, pit, !inZone, scoring), pitches };
+      }
+    }
+    if (balls === 4) return { outcome: 'BB', pitches };
+    if (strikes === 3) return { outcome: 'K', pitches };
+  }
+  return { outcome: 'BB', pitches };
+}
+
+// 같은 상성으로 600타석을 고정 시드로 돌려 예상 타율(=투수 피안타율)·출루율·삼진율을 낸다.
+export function expectedLine(hitter, pitcher, batting = 'balanced', pitching = 'balanced') {
+  let seed = 20261215;
+  const random = () => {
+    seed = (seed + 0x6D2B79F5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const trials = 600;
+  let atBats = 0, hits = 0, onBase = 0, strikeouts = 0;
+  for (let i = 0; i < trials; i++) {
+    const { outcome } = simulateAtBat(hitter, pitcher, batting, pitching, random, false);
+    if (outcome === 'BB') { onBase++; continue; }
+    atBats++;
+    if (['1B', '2B', '3B', 'HR'].includes(outcome)) { hits++; onBase++; }
+    if (outcome === 'K') strikeouts++;
+  }
+  return { avg: hits / atBats, obp: onBase / trials, k: strikeouts / trials };
+}
+
+function ballInPlay(hitter, pitcher, random, m, bat, pit, chased, scoring) {
+  const pressure = scoring ? (hitter.clutch - pitcher.composure) * 0.002 : 0;
+  const hit = 0.375 + (hitter.contact - 60) * 0.0025 - (pitcher.stuff - 60) * 0.0015 + m * 0.12 - (chased ? 0.07 : 0) + pressure + (bat.hit ?? 0) + (pit.hit ?? 0);
+  if (random() >= hit) return random() < 0.54 ? 'GO' : 'FO';
+  const homer = Math.max(0.02, 0.115 + (hitter.power - 60) * 0.004 - (pitcher.stuff - 60) * 0.001 + (bat.power ?? 0) + (pit.power ?? 0));
+  const double = 0.2 + (hitter.power - 60) * 0.002;
   const n = random();
-  const walk = Math.max(0.035, 0.085 + (hitter.eye - 60) * 0.001 - control + effect[0]);
-  const single = Math.max(0.06, 0.17 + matchup + pressure + contact - stuff + effect[1]);
-  const double = Math.max(0.02, 0.055 + power * 0.5 + effect[2]);
-  const triple = 0.006;
-  const homer = Math.max(0.008, 0.027 + power - stuff * 0.2 + effect[3]);
-  if (n < walk) return 'BB';
-  if (n < walk + single) return '1B';
-  if (n < walk + single + double) return '2B';
-  if (n < walk + single + double + triple) return '3B';
-  if (n < walk + single + double + triple + homer) return 'HR';
-  return random() < 0.42 + (pitcher.breaking - hitter.eye) * 0.003 + effect[4] ? 'K' : random() < 0.54 ? 'GO' : 'FO';
+  if (n < homer) return 'HR';
+  if (n < homer + double) return '2B';
+  if (n < homer + double + 0.02) return '3B';
+  return '1B';
 }
 
 export function advanceRunners(bases, batterId, outcome) {
@@ -244,6 +289,8 @@ function finishAtBat(game, at, outcome, result, extra) {
   const line = game.batting[batter.id];
   const runs = result.runs ?? 0;
   game.pitcherFaced[pitcher.id]++;
+  game.pitchCount ??= {};
+  game.pitchCount[pitcher.id] = (game.pitchCount[pitcher.id] ?? 0) + (extra.pitches?.length ?? 0);
   game.outs = Math.min(3, game.outs + (result.outs ?? 0));
   game.bases = result.bases;
   if (result.ab) line.ab++;
@@ -336,14 +383,15 @@ export function stepGame(game, home, away) {
   const battingTactic = hitAndRun ? 'contact' : battingPlan.value;
   const battingSource = hitAndRun ? '작전' : battingPlan.source;
   const random = () => nextRandom(game);
-  let outcome = pickOutcome(batter, effectivePitcher, battingTactic, pitchingTactic, random, at.beforeBases[1] || at.beforeBases[2]);
+  const atBat = simulateAtBat(batter, effectivePitcher, battingTactic, pitchingTactic, random, at.beforeBases[1] || at.beforeBases[2]);
+  let outcome = atBat.outcome;
   let result;
   if (['K', 'GO', 'FO'].includes(outcome)) result = { outs: 1, ab: true, bases: [...game.bases], runs: 0 };
   else result = { ...advanceRunners(game.bases, batter.id, outcome), outs: 0, ab: outcome !== 'BB', hit: outcome !== 'BB' };
   let note = '';
   if (hitAndRun) ({ result, note } = applyHitAndRun(game, outcome, result, random, offense));
   else ({ outcome, result, note } = applyRunning(game, outcome, result, random, offense, batter));
-  const extra = { battingTactic, pitchingTactic, battingSource, pitchingSource };
+  const extra = { battingTactic, pitchingTactic, battingSource, pitchingSource, pitches: atBat.pitches, matchup: matchup(batter, pitcher).score };
   if (hitAndRun) extra.hitAndRun = true;
   if (note) extra.note = note;
   extra.hitX = 70 + Math.round(random() * 260);
@@ -371,7 +419,7 @@ export function bunt(game, home, away) {
   const runs = third ? 1 : 0;
   const n = nextRandom(game);
   const hitChance = Math.max(0.02, 0.05 + (at.batter.speed - 60) * 0.003);
-  const extra = { battingTactic: 'bunt', battingSource: '작전', pitchingTactic: 'balanced', pitchingSource: '작전', hitX: 200, hitY: 225 };
+  const extra = { battingTactic: 'bunt', battingSource: '작전', pitchingTactic: 'balanced', pitchingSource: '작전', pitches: 'X', hitX: 200, hitY: 225 };
   game.decisions.push({ afterEvent: game.events.length, teamId: offense.id, kind: 'bunt', value: at.batter.id });
   if (n < hitChance) return finishAtBat(game, at, 'BH', { bases: pushed, runs, outs: 0, ab: true, hit: true }, extra);
   if (n < chance) return finishAtBat(game, at, 'SAC', { bases: [null, first, second], runs, outs: 1 }, extra);

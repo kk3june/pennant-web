@@ -28,6 +28,7 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   click('tactic', { group: 'late', value: 'protect' });
   assert.match(root.innerHTML, /aria-pressed="true"><strong>장타/);
   let reachedDecision = false;
+  let playsTested = false;
   for (let round = 1; round <= 14; round++) {
     click('play');
     assert.match(root.innerHTML, new RegExp(`GAME ${round}`));
@@ -40,13 +41,16 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
       assert.match(root.innerHTML, /투구 제구<\/strong> \(개인\)/);
       click('step');
       assert.match(root.innerHTML, /field-ball ball-pitch/);
+      assert.match(root.innerHTML, /pitch-log/);
+      assert.match(root.innerHTML, /상성 · (타자 우세|투수 우세|대등)/);
+      assert.match(root.innerHTML, /예상 출루율 \.\d{3}/);
       click('speed', { value: '4' });
       assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).speed, 4);
       assert.match(root.innerHTML, /aria-pressed="true">4x/);
       const live = JSON.parse(storage.get('pennant-mvp-v1')).currentGame;
       assert.equal(live.events[0].pitcherId, 't0p1');
       assert.equal(live.events[0].pitchingTactic, 'control');
-      for (let i = 0; i < 75 && !root.innerHTML.includes('data-action="steal"'); i++) click('step');
+      for (let i = 0; i < 200 && !root.innerHTML.includes('2루 도루 지시'); i++) click('step');
       assert.match(root.innerHTML, /2루 도루 지시/);
       assert.match(root.innerHTML, /대타 · /);
       assert.match(root.innerHTML, /1루 대주자/);
@@ -60,16 +64,19 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
       const afterSteal = JSON.parse(storage.get('pennant-mvp-v1')).currentGame;
       assert.equal(afterSteal.decisions.at(-1).kind, 'steal');
     }
-    if (round === 2) {
+    if (round >= 2 && !playsTested) {
       for (let i = 0; i < 40 && !root.innerHTML.includes('data-action="ibb"'); i++) click('step');
       click('ibb');
       assert.match(root.innerHTML, /고의사구/);
-      for (let i = 0; i < 90 && !root.innerHTML.includes('data-action="hit-and-run"'); i++) click('step');
-      click('hit-and-run');
-      assert.match(root.innerHTML, /aria-pressed="true" class="selected">지시 취소/);
-      assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).currentGame.hitAndRun, 0);
-      click('bunt');
-      assert.match(root.innerHTML, /희생번트|번트 안타|번트 실패/);
+      for (let i = 0; i < 200 && !(root.innerHTML.includes('data-action="hit-and-run"') && root.innerHTML.includes('data-action="bunt"')); i++) click('step');
+      if (root.innerHTML.includes('data-action="bunt"')) {
+        click('hit-and-run');
+        assert.match(root.innerHTML, /aria-pressed="true" class="selected">지시 취소/);
+        assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).currentGame.hitAndRun, 0);
+        click('bunt');
+        assert.match(root.innerHTML, /희생번트|번트 안타|번트 실패/);
+        playsTested = true;
+      }
     }
     if (round > 1 && !reachedDecision) {
       click('decision');
@@ -89,6 +96,7 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   assert.match(root.innerHTML, /시즌 종료/);
   assert.match(root.innerHTML, /14 OF 14 GAMES/);
   assert.equal(reachedDecision, true);
+  assert.equal(playsTested, true);
   await import('./app.js?guest-reload');
   await new Promise(resolve => setImmediate(resolve));
   assert.match(root.innerHTML, /시즌 종료/);

@@ -241,3 +241,15 @@ table { border-collapse: collapse; width: 100%; }
 .rating-bar { height: 6px; border-radius: 3px; background: #22343a; overflow: hidden; }
 .rating-bar i { display: block; height: 100%; background: #e2ac68; }
 .rating-row strong { text-align: right; }
+.pitch-log { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.pitch-log small { width: 100%; color: #93a49c; font-size: 10px; }
+.pitch { padding: 3px 7px; border-radius: 10px; background: #2a3c40; color: #cfdad4; font-size: 10px; }
+.pitch-B { background: #23404a; color: #9fd3e6; }
+.pitch-C, .pitch-S { background: #4a2e2a; color: #f0b3a5; }
+.pitch-F { background: #3f3a28; color: #e9d29a; }
+.pitch-X { background: #2f4a35; color: #a9e2b6; }
+.matchup-line { color: #c7d3cd; font-size: 11px; }
+.matchup-line b { font-weight: 800; }
+.grade-hitter { color: #8fd3a5; }
+.grade-pitcher { color: #f09a8a; }
+.grade-even { color: #e9d29a; }

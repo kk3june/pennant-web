@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTeams, developPlayers, makeSchedule, teamRatings } from './data.js';
-import { advanceRunners, benchPlayers, changePitcher, changeTactic, createGame, finishGame, simulateGame, stealSecond, stepGame, substitute, bunt, buntChance, intentionalWalk, orderHitAndRun, steal, stealChance } from './sim.js';
+import { advanceRunners, benchPlayers, changePitcher, changeTactic, createGame, finishGame, simulateGame, stealSecond, stepGame, substitute, bunt, buntChance, intentionalWalk, orderHitAndRun, steal, stealChance, matchup, expectedLine, simulateAtBat } from './sim.js';
 
 test('일정은 모든 구단을 라운드마다 한 번씩 배치한다', () => {
   const schedule = makeSchedule();
@@ -298,4 +298,46 @@ test('팀 능력치는 선수 능력치에서 계산되고 타선을 바꾸면 �
   assert.equal(faster.pitching, base.pitching);
   club.pitchers.forEach(p => { p.stuff += 10; });
   assert.ok(teamRatings(club).pitching > base.pitching);
+});
+
+test('공 하나하나의 기록이 볼카운트 규칙과 결과에 맞는다', () => {
+  const teams = createTeams();
+  for (let seed = 1; seed <= 40; seed++) {
+    const game = simulateGame(teams[4], teams[5], { seed });
+    for (const e of game.events.filter(e => e.pitches && e.battingTactic !== 'bunt')) {
+      let balls = 0, strikes = 0;
+      for (const [i, code] of [...e.pitches].entries()) {
+        const last = i === e.pitches.length - 1;
+        if (code === 'B') balls++;
+        if (code === 'C' || code === 'S') strikes++;
+        if (code === 'F' && strikes < 2) strikes++;
+        if (!last) assert.ok(balls < 4 && strikes < 3 && code !== 'X');
+      }
+      const last = e.pitches.at(-1);
+      if (e.outcome === 'BB') assert.equal(balls, 4);
+      else if (e.outcome === 'K') assert.ok(strikes === 3 && (last === 'C' || last === 'S'));
+      else assert.equal(last, 'X');
+    }
+    const total = Object.values(game.pitchCount).reduce((a, b) => a + b, 0);
+    assert.equal(total, game.events.reduce((sum, e) => sum + (e.pitches?.length ?? 0), 0));
+  }
+});
+
+test('상성은 좌우 조합과 능력치로 정해지고 예상 출루율·피안타율을 바꾼다', () => {
+  const base = { contact: 60, power: 60, eye: 60, clutch: 60, speed: 60, steal: 60, left: 60, right: 60 };
+  const arm = { stuff: 60, control: 60, breaking: 60, composure: 60, stamina: 60, left: 60, right: 60 };
+  const lefty = { ...base, hand: 'left' };
+  assert.ok(matchup(lefty, { ...arm, hand: 'right' }).score > matchup(lefty, { ...arm, hand: 'left' }).score);
+  const strong = { ...base, hand: 'left', contact: 85, eye: 80, right: 85 };
+  const weak = { ...base, hand: 'right', contact: 40, eye: 40, right: 40 };
+  const ace = { ...arm, hand: 'right', stuff: 85, control: 80, right: 85 };
+  assert.equal(matchup(strong, { ...arm, hand: 'right' }).grade, '타자 우세');
+  assert.equal(matchup(weak, ace).grade, '투수 우세');
+  const good = expectedLine(strong, { ...arm, hand: 'right' });
+  const bad = expectedLine(weak, ace);
+  assert.ok(good.obp > bad.obp + 0.1 && good.avg > bad.avg + 0.08 && good.k < bad.k);
+  let n = 0;
+  const random = () => ((n = (n * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const outcomes = new Set(Array.from({ length: 400 }, () => simulateAtBat(strong, ace, 'balanced', 'balanced', random, false).outcome));
+  for (const outcome of ['BB', 'K', '1B', 'GO', 'FO']) assert.ok(outcomes.has(outcome));
 });
