@@ -33,7 +33,7 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
     if (after.teams[0].pitchers.some(p => p.id === agent.id)) {
       assert.ok(after.market.freeAgents.some(p => p.id === 't0p3'));
       assert.match(root.innerHTML, /영입 · /);
-    } else assert.match(root.innerHTML, /예산 초과|자금 부족/);
+    } else assert.match(root.innerHTML, /운영재정 초과|이적재정 부족/);
   }
   assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).pitcherId, 't0p2');
   assert.doesNotMatch(root.innerHTML, /비동기 컵/);

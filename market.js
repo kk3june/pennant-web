@@ -1,10 +1,8 @@
-import { PAYROLL_SHARE, playerOverall, salaryFor } from './data.js';
+import { PAYROLL_SHARE, fitPayroll, payroll, playerOverall, salaryFor } from './data.js';
+
+export { payroll };
 
 const round1 = value => Math.round(value * 10) / 10;
-
-export function payroll(club) {
-  return round1([...club.hitters, ...club.pitchers].reduce((sum, p) => sum + p.salary, 0));
-}
 
 export function groupOf(player) {
   return player.position ? 'hitters' : 'pitchers';
@@ -36,19 +34,19 @@ export function acquire(market, clubs, buyer, playerId, releaseId) {
   if (!release) return { ok: false, message: `${group === 'hitters' ? '타자' : '투수'}끼리만 맞바꿀 수 있습니다. 내보낼 선수를 고르세요.` };
   const cost = acquisitionCost(player, seller);
   const nextPayroll = round1(payroll(buyer) - release.salary + player.salary);
-  if (nextPayroll > buyer.finance.budget) return { ok: false, message: `연봉 예산 초과 · 영입 후 ${nextPayroll}억 / 예산 ${buyer.finance.budget}억` };
-  if (cost > buyer.finance.cash) return { ok: false, message: `자금 부족 · 필요 ${cost}억 / 보유 ${buyer.finance.cash}억` };
+  if (nextPayroll > buyer.finance.operating) return { ok: false, message: `운영재정 초과 · 영입 후 연봉 ${nextPayroll}억 / 예산 ${buyer.finance.operating}억` };
+  if (cost > buyer.finance.transfer) return { ok: false, message: `이적재정 부족 · 필요 ${cost}억 / 보유 ${buyer.finance.transfer}억` };
   if (seller && playerOverall(release) < playerOverall(player) - 10) return { ok: false, message: `${seller.short}가 거절했습니다. 내보낼 선수의 종합 능력이 ${playerOverall(player) - 10} 이상이어야 합니다.` };
   const slot = buyer[group].indexOf(release);
   if (seller) {
     seller[group][seller[group].indexOf(player)] = release;
-    seller.finance.cash = round1(seller.finance.cash + cost);
+    seller.finance.transfer = round1(seller.finance.transfer + cost);
   } else {
     market.freeAgents.splice(market.freeAgents.indexOf(player), 1);
     market.freeAgents.push(release);
   }
   buyer[group][slot] = player;
-  buyer.finance.cash = round1(buyer.finance.cash - cost);
+  buyer.finance.transfer = round1(buyer.finance.transfer - cost);
   market.log.unshift({ buyerId: buyer.id, sellerId: seller?.id ?? null, inName: player.name, outName: release.name, cost });
   return { ok: true, message: `${player.name} 영입 · ${release.name} ${seller ? `${seller.short}로 이적` : '방출'} · ${cost}억 지출`, inId: player.id, outId: release.id };
 }
@@ -61,7 +59,7 @@ export function cpuSignings(market, clubs, managedId) {
       const target = market.freeAgents
         .filter(p => groupOf(p) === group && playerOverall(p) > playerOverall(worst) + 3)
         .sort((a, b) => playerOverall(b) - playerOverall(a))
-        .find(p => payroll(club) - worst.salary + p.salary <= club.finance.budget && acquisitionCost(p, null) <= club.finance.cash);
+        .find(p => payroll(club) - worst.salary + p.salary <= club.finance.operating && acquisitionCost(p, null) <= club.finance.transfer);
       if (target) acquire(market, clubs, club, target.id, worst.id);
     }
   }
@@ -69,21 +67,20 @@ export function cpuSignings(market, clubs, managedId) {
 
 const POSTSEASON_BONUS = { 우승: 20, 준우승: 12, 결승: 12, '4강': 6 };
 
-// 시즌 결산: 수입(매출의 연봉 몫 + 순위·포스트시즌 보너스) - 총 연봉을 자금에 더하고, 성적에 따라 다음 시즌 매출이 움직인다.
+// 시즌 결산: 매출이 성적에 따라 움직이고, 운영재정은 새 매출로 다시 정한다(남은 예산은 넘어가지 않는다).
+// 이적재정에는 매출의 2%와 순위·포스트시즌 보너스를 배정한다.
 export function settleFinances(clubs, rankOf, finishOf, random) {
-  const report = {};
   for (const club of clubs) {
     const rank = rankOf(club.id);
-    const income = round1(club.finance.revenue * PAYROLL_SHARE * 1.05 + (9 - rank) * 1.5 + (POSTSEASON_BONUS[finishOf(club.id)] ?? 0));
-    const expense = payroll(club);
-    club.finance.cash = round1(club.finance.cash + income - expense);
+    club.finance.transfer = round1(club.finance.transfer + club.finance.revenue * 0.02 + (9 - rank) + (POSTSEASON_BONUS[finishOf(club.id)] ?? 0));
     club.finance.revenue = Math.round(club.finance.revenue * (1 + (random() - 0.5) * 0.06 + (rank <= 4 ? 0.02 : -0.01)));
-    club.finance.budget = Math.round(club.finance.revenue * PAYROLL_SHARE);
-    report[club.id] = { income, expense, balance: round1(income - expense) };
+    club.finance.operating = Math.round(club.finance.revenue * PAYROLL_SHARE);
   }
-  return report;
 }
 
 export function renewSalaries(clubs) {
-  for (const p of clubs.flatMap(c => [...c.hitters, ...c.pitchers])) p.salary = salaryFor(p);
+  for (const club of clubs) {
+    for (const p of [...club.hitters, ...club.pitchers]) p.salary = salaryFor(p);
+    fitPayroll(club);
+  }
 }

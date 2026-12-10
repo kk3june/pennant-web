@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CITY_FINANCE, PAYROLL_SHARE, createTeams, makeFreeAgents, playerOverall, rng } from './data.js';
-import { acquire, cpuSignings, payroll, settleFinances } from './market.js';
+import { acquire, cpuSignings, payroll, renewSalaries, settleFinances } from './market.js';
 
 test('구단 재정은 연고지 기준 범위 안에서 무작위로 정해진다', () => {
   for (const club of createTeams()) {
     const ref = CITY_FINANCE[club.city];
     assert.ok(club.finance.revenue >= ref.revenue[0] * 0.92 - 1 && club.finance.revenue <= ref.revenue[1] * 1.05 + 1);
-    assert.equal(club.finance.budget, Math.round(club.finance.revenue * PAYROLL_SHARE));
-    assert.ok(club.finance.cash > 0);
+    assert.equal(club.finance.operating, Math.round(club.finance.revenue * PAYROLL_SHARE));
+    assert.ok(club.finance.transfer > 0);
+    assert.ok(payroll(club) <= club.finance.operating);
     assert.ok([...club.hitters, ...club.pitchers].every(p => p.salary >= 0.3));
   }
   const teams = createTeams();
@@ -23,39 +24,39 @@ test('FA 영입은 예산과 자금을 지키고 내보낸 선수는 FA가 된�
   const market = { freeAgents: makeFreeAgents(1), log: [] };
   const agent = market.freeAgents.find(p => p.position);
   const release = buyer.hitters[12];
-  buyer.finance.budget = 999;
-  buyer.finance.cash = 100;
+  buyer.finance.operating = 999;
+  buyer.finance.transfer = 100;
   const before = payroll(buyer);
   const result = acquire(market, teams, buyer, agent.id, release.id);
   assert.equal(result.ok, true);
   assert.equal(buyer.hitters[12], agent);
   assert.ok(market.freeAgents.includes(release));
-  assert.equal(buyer.finance.cash, Math.round((100 - Math.round(agent.salary * 5) / 10) * 10) / 10);
+  assert.equal(buyer.finance.transfer, Math.round((100 - Math.round(agent.salary * 5) / 10) * 10) / 10);
   assert.equal(payroll(buyer), Math.round((before - release.salary + agent.salary) * 10) / 10);
   assert.equal(buyer.hitters.length, 13);
 
   const pitcher = market.freeAgents.find(p => !p.position);
   assert.equal(acquire(market, teams, buyer, pitcher.id, buyer.hitters[0].id).ok, false);
-  buyer.finance.budget = 1;
-  assert.match(acquire(market, teams, buyer, pitcher.id, buyer.pitchers[0].id).message, /예산 초과/);
-  buyer.finance.budget = 999;
-  buyer.finance.cash = 0;
-  assert.match(acquire(market, teams, buyer, pitcher.id, buyer.pitchers[0].id).message, /자금 부족/);
+  buyer.finance.operating = 1;
+  assert.match(acquire(market, teams, buyer, pitcher.id, buyer.pitchers[0].id).message, /운영재정 초과/);
+  buyer.finance.operating = 999;
+  buyer.finance.transfer = 0;
+  assert.match(acquire(market, teams, buyer, pitcher.id, buyer.pitchers[0].id).message, /이적재정 부족/);
 });
 
 test('트레이드는 내보낸 선수를 상대 구단에 주고 이적료를 넘기며, 격차가 크면 거절된다', () => {
   const teams = createTeams();
   const [buyer, seller] = teams;
-  buyer.finance.budget = 999;
-  buyer.finance.cash = 200;
+  buyer.finance.operating = 999;
+  buyer.finance.transfer = 200;
   const market = { freeAgents: [], log: [] };
   const target = seller.pitchers[0];
   const fair = buyer.pitchers.find(p => playerOverall(p) >= playerOverall(target) - 10);
-  const sellerCash = seller.finance.cash;
+  const sellerCash = seller.finance.transfer;
   const result = acquire(market, teams, buyer, target.id, fair.id);
   assert.equal(result.ok, true);
   assert.ok(buyer.pitchers.includes(target) && seller.pitchers.includes(fair));
-  assert.equal(seller.finance.cash, Math.round((sellerCash + Math.round(target.salary * 20) / 10) * 10) / 10);
+  assert.equal(seller.finance.transfer, Math.round((sellerCash + Math.round(target.salary * 20) / 10) * 10) / 10);
 
   const star = seller.hitters.reduce((a, b) => (playerOverall(a) > playerOverall(b) ? a : b));
   const weak = { ...buyer.hitters[12], contact: 30, power: 30, eye: 30, clutch: 30, speed: 30 };
@@ -65,7 +66,7 @@ test('트레이드는 내보낸 선수를 상대 구단에 주고 이적료를 �
 
 test('CPU 구단은 더 나은 FA를 예산 안에서 영입하고 시즌 결산은 자금과 예산을 갱신한다', () => {
   const teams = createTeams();
-  for (const club of teams) { club.finance.budget = 999; club.finance.cash = 200; }
+  for (const club of teams) { club.finance.operating = 999; club.finance.transfer = 200; }
   const market = { freeAgents: makeFreeAgents(3), log: [] };
   cpuSignings(market, teams, 0);
   assert.ok(market.log.length > 0);
@@ -73,10 +74,19 @@ test('CPU 구단은 더 나은 FA를 예산 안에서 영입하고 시즌 결산
   assert.ok(teams.every(c => c.hitters.length === 13 && c.pitchers.length === 4));
 
   const club = teams[3];
-  const cash = club.finance.cash;
-  const report = settleFinances(teams, id => id + 1, id => (id === 3 ? '우승' : '진출 실패'), rng(1));
-  assert.equal(report[3].expense, payroll(club));
-  assert.equal(club.finance.cash, Math.round((cash + report[3].balance) * 10) / 10);
-  assert.equal(club.finance.budget, Math.round(club.finance.revenue * PAYROLL_SHARE));
-  assert.ok(report[3].income > report[4].income - 30);
+  const funds = club.finance.transfer;
+  const revenue = club.finance.revenue;
+  settleFinances(teams, id => id + 1, id => (id === 3 ? '우승' : '진출 실패'), rng(1));
+  assert.equal(club.finance.transfer, Math.round((funds + revenue * 0.02 + 5 + 20) * 10) / 10);
+  assert.equal(club.finance.operating, Math.round(club.finance.revenue * PAYROLL_SHARE));
+});
+
+test('연봉 총액은 시즌을 넘겨도 운영재정을 넘지 않는다', () => {
+  const teams = createTeams();
+  for (const club of teams) club.finance.operating = 50;
+  renewSalaries(teams);
+  for (const club of teams) {
+    assert.ok(payroll(club) <= 50);
+    assert.ok([...club.hitters, ...club.pitchers].every(p => p.salary >= 0.3));
+  }
 });

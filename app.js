@@ -1,4 +1,4 @@
-import { TEAM_INFO, createTeams, developPlayers, makeFreeAgents, makeSchedule, playerOverall, rng, salaryFor, teamRatings } from './data.js';
+import { TEAM_INFO, createTeams, developPlayers, fitPayroll, makeFreeAgents, makeSchedule, playerOverall, rng, salaryFor, teamRatings } from './data.js';
 import { acquire, acquisitionCost, cpuSignings, groupOf, payroll, renewSalaries, settleFinances } from './market.js';
 import { DEFAULT_TACTICS, benchPlayers, substitute, fatigueLimit, nextPitcher, resolvePlan, changePitcher, changeTactic, createGame, finishGame, secondBaseStealChance, simulateGame, steal, stealChance, stepGame, bunt, buntChance, matchup, expectedLine, intentionalWalk, orderHitAndRun, hitAndRunAvailable } from './sim.js';
 
@@ -25,7 +25,8 @@ const defaultTeams = createTeams();
 for (const club of state.teams) {
   club.hitters.push(...defaultTeams[club.id].hitters.slice(club.hitters.length));
   for (const p of [...club.hitters, ...club.pitchers]) p.salary ??= salaryFor(p);
-  club.finance ??= defaultTeams[club.id].finance;
+  if (!club.finance || club.finance.cash !== undefined) club.finance = { ...defaultTeams[club.id].finance, ...(club.finance ? { revenue: club.finance.revenue, operating: club.finance.budget, transfer: club.finance.cash } : {}) };
+  fitPayroll(club);
 }
 state.market ??= { season: state.season, freeAgents: makeFreeAgents(state.season), log: [] };
 state.marketRelease ??= {};
@@ -176,8 +177,7 @@ function startNextSeason() {
   const ps = state.postseason;
   state.history.unshift({ season: state.season, rank: rows.findIndex(t => t.id === state.teamId) + 1,
     champion: ps.champion, finish: postseasonFinish(state.teamId), goal: ps.goal.id, achieved: ps.goal.achieved, ...state.standings[state.teamId] });
-  const finance = settleFinances(teams, id => rows.findIndex(t => t.id === id) + 1, postseasonFinish, rng(8800 + state.season));
-  state.history[0].balance = finance[state.teamId].balance;
+  settleFinances(teams, id => rows.findIndex(t => t.id === id) + 1, postseasonFinish, rng(8800 + state.season));
   state.season++;
   const changes = developPlayers(teams, state.stats, state.season, 7000 + state.season * 131, { boostTeamId: ps.goal.achieved ? state.teamId : null });
   state.postseason = null;
@@ -186,7 +186,7 @@ function startNextSeason() {
     state.lineup = state.lineup.map(id => id === change.id ? change.replacedBy : id);
     delete state.tactics.orders?.[change.id];
   }
-  state.offseason = { season: state.season, changes: changes.filter(c => c.teamId === state.teamId), finance: finance[state.teamId] };
+  state.offseason = { season: state.season, changes: changes.filter(c => c.teamId === state.teamId) };
   renewSalaries(teams);
   state.market = { season: state.season, freeAgents: makeFreeAgents(state.season), log: [] };
   cpuSignings(state.market, teams, state.teamId);
@@ -282,12 +282,10 @@ function financePanel() {
   const mine = team(state.teamId);
   const pay = payroll(mine);
   const f = mine.finance;
-  const last = state.offseason?.season === state.season ? state.offseason.finance : null;
   return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">FINANCE</p><h2>구단 재정</h2></div></div>
-    <div class="rating-row finance-row"><span>매출</span><div></div><strong>${money(f.revenue)}</strong></div>
-    <div class="rating-row finance-row"><span>예산</span><div class="rating-bar"><i style="width:${Math.min(100, pay / f.budget * 100)}%;${pay > f.budget ? 'background:#f09a8a' : ''}"></i></div><strong>${money(f.budget)}</strong><small>총 연봉 ${money(pay)} · ${pay > f.budget ? '예산 초과 · 영입하려면 연봉을 줄여야 합니다' : `여유 ${money(Math.round((f.budget - pay) * 10) / 10)}`}</small></div>
-    <div class="rating-row finance-row"><span>자금</span><div></div><strong>${money(f.cash)}</strong>${last ? `<small>지난 시즌 수지 ${last.balance >= 0 ? '+' : ''}${money(last.balance)} (수입 ${money(last.income)} · 연봉 ${money(last.expense)})</small>` : ''}</div>
-    <p class="card-note">${mine.city} 연고 구단의 실제 재정 규모를 기준으로 범위 안에서 무작위로 정했습니다. 연봉 예산은 매출의 14%입니다.</p></section>`;
+    <div class="rating-row finance-row"><span>운영</span><div class="rating-bar"><i style="width:${Math.min(100, pay / f.operating * 100)}%"></i></div><strong>${money(f.operating)}</strong><small>연봉 총액 ${money(pay)} · 여유 ${money(Math.round((f.operating - pay) * 10) / 10)}</small></div>
+    <div class="rating-row finance-row"><span>이적</span><div></div><strong>${money(f.transfer)}</strong><small>계약금·이적료 전용</small></div>
+    <p class="card-note">운영재정은 연봉 예산으로, 연봉 총액이 넘을 수 없습니다. 이적재정은 영입 비용에만 쓰고 트레이드로 받은 이적료가 여기에 들어옵니다.</p></section>`;
 }
 
 function marketRow(p, seller) {

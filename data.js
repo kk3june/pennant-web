@@ -67,6 +67,7 @@ export function createTeams() {
   for (const club of clubs) {
     for (const p of [...club.hitters, ...club.pitchers]) p.salary = salaryFor(p);
     club.finance = createFinance(club.city, money);
+    fitPayroll(club);
   }
   return clubs;
 }
@@ -161,8 +162,6 @@ export function teamRatings(club, lineup = club.hitters.slice(0, 9).map(p => p.i
   return { batting: Math.round(batting), pitching: Math.round(pitching), running: Math.round(running), overall: Math.round(overall) };
 }
 
-// 연고지 재정 기준(억원): 각 도시 실제 KBO 구단의 2025 사업연도 감사보고서 보도 수치(매출, 영업손익).
-// 서울은 연고 구단 세 곳의 범위를 쓴다. 수원·서울 상단 값은 농구·e스포츠를 함께 운영하는 통합 법인 매출이라 하한을 낮춰 잡는다.
 export const CITY_FINANCE = {
   서울: { revenue: [507.8, 967.6], profit: [-24.9, 87.1] },
   부산: { revenue: [810.8, 810.8], profit: [165.6, 165.6] },
@@ -176,16 +175,33 @@ export const CITY_FINANCE = {
 
 export const PAYROLL_SHARE = 0.14;
 
-// 기준 범위에서 매출은 -8%~+5%, 영업손익은 ±20억 안에서 무작위로 정한다.
+// 운영재정(operating)은 연봉 예산, 이적재정(transfer)은 계약금·이적료 전용 자금이다.
 export function createFinance(city, random) {
   const ref = CITY_FINANCE[city];
   const revenue = Math.round(ref.revenue[0] * 0.92 + random() * (ref.revenue[1] * 1.05 - ref.revenue[0] * 0.92));
   const profit = ref.profit[0] + random() * (ref.profit[1] - ref.profit[0]) + (random() * 40 - 20);
   return {
     revenue,
-    budget: Math.round(revenue * PAYROLL_SHARE),
-    cash: Math.round(25 + Math.max(-20, Math.min(170, profit)) * 0.4 + random() * 10)
+    operating: Math.round(revenue * PAYROLL_SHARE),
+    transfer: Math.round(25 + Math.max(-20, Math.min(170, profit)) * 0.4 + random() * 10)
   };
+}
+
+export function payroll(club) {
+  return Math.round([...club.hitters, ...club.pitchers].reduce((sum, p) => sum + p.salary, 0) * 10) / 10;
+}
+
+// 연봉 총액이 운영재정을 넘으면 연봉을 비율대로 깎아 예산 안에 맞춘다.
+export function fitPayroll(club) {
+  const players = [...club.hitters, ...club.pitchers];
+  const total = payroll(club);
+  if (total <= club.finance.operating) return;
+  const ratio = club.finance.operating / total;
+  for (const p of players) p.salary = Math.max(0.3, Math.floor(p.salary * ratio * 10) / 10);
+  while (payroll(club) > club.finance.operating) {
+    const top = players.reduce((a, b) => (a.salary >= b.salary ? a : b));
+    top.salary = Math.round((top.salary - 0.1) * 10) / 10;
+  }
 }
 
 export function playerOverall(p) {
