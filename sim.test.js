@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTeams, developPlayers, makeSchedule } from './data.js';
+import { createTeams, developPlayers, makeSchedule, teamRatings } from './data.js';
 import { advanceRunners, benchPlayers, changePitcher, changeTactic, createGame, finishGame, simulateGame, stealSecond, stepGame, substitute, bunt, buntChance, intentionalWalk, orderHitAndRun, steal, stealChance } from './sim.js';
 
 test('일정은 모든 구단을 라운드마다 한 번씩 배치한다', () => {
@@ -284,4 +284,18 @@ test('땅볼 병살, 희생플라이, 주력에 따른 추가 진루가 기록�
   }
   assert.ok(seen.DP > 100 && seen.SF > 20);
   assert.ok(seen.firstToThird && seen.firstToSecond);
+});
+
+test('팀 능력치는 선수 능력치에서 계산되고 타선을 바꾸면 달라진다', () => {
+  const [club] = createTeams();
+  const base = teamRatings(club);
+  for (const key of ['overall', 'batting', 'pitching', 'running']) assert.ok(base[key] >= 30 && base[key] <= 99);
+  const runner = club.hitters.find(p => p.bench === '대주자');
+  const lineup = club.hitters.slice(0, 9).map(p => p.id);
+  const slowest = lineup.reduce((a, b) => (club.hitters.find(p => p.id === a).speed < club.hitters.find(p => p.id === b).speed ? a : b));
+  const faster = teamRatings(club, lineup.map(id => id === slowest ? runner.id : id));
+  assert.ok(faster.running > base.running);
+  assert.equal(faster.pitching, base.pitching);
+  club.pitchers.forEach(p => { p.stuff += 10; });
+  assert.ok(teamRatings(club).pitching > base.pitching);
 });

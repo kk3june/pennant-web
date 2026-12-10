@@ -1,4 +1,4 @@
-import { TEAM_INFO, createTeams, developPlayers, makeSchedule } from './data.js';
+import { TEAM_INFO, createTeams, developPlayers, makeSchedule, teamRatings } from './data.js';
 import { DEFAULT_TACTICS, benchPlayers, substitute, fatigueLimit, nextPitcher, resolvePlan, changePitcher, changeTactic, createGame, finishGame, secondBaseStealChance, simulateGame, steal, stealChance, stepGame, bunt, buntChance, intentionalWalk, orderHitAndRun, hitAndRunAvailable } from './sim.js';
 
 const schedule = makeSchedule();
@@ -259,6 +259,23 @@ function advanceGame(mode = 'step') {
   render(mode !== 'finish');
 }
 
+function ratingsOf(club) {
+  return teamRatings(club, club.id === state.teamId && state.lineup.length ? state.lineup : undefined);
+}
+
+function ratingsPanel() {
+  const mine = team(state.teamId);
+  const all = teams.map(club => ({ id: club.id, ...ratingsOf(club) }));
+  const labels = [['overall', '종합'], ['batting', '타격'], ['pitching', '투수'], ['running', '주루']];
+  const rows = labels.map(([key, name]) => {
+    const value = all[mine.id][key];
+    const rank = all.filter(r => r[key] > value).length + 1;
+    const avg = Math.round(all.reduce((sum, r) => sum + r[key], 0) / all.length);
+    return `<div class="rating-row"><span>${name}</span><div class="rating-bar"><i style="width:${value}%"></i></div><strong>${value}</strong><small>리그 ${rank}위 · 평균 ${avg}</small></div>`;
+  }).join('');
+  return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">TEAM RATING</p><h2>팀 능력치</h2></div></div>${rows}<p class="card-note">타격은 정교·장타·선구안, 투수는 구위·제구·변화구·위기관리, 주루는 주력·도루로 계산합니다. 오늘의 타순 기준입니다.</p></section>`;
+}
+
 function rankRows() {
   return teams.map(t => ({ ...t, ...state.standings[t.id] })).sort((a, b) => (b.w - a.w) || (a.l - b.l) || ((b.runs - b.allowed) - (a.runs - a.allowed)));
 }
@@ -271,12 +288,12 @@ function nextOpponent() {
 function renderPicker() {
   return `<div class="shell pick-shell"><header class="topbar"><div class="brand"><span class="brand-mark">P</span><span>PENNANT</span></div><span class="top-meta">FICTIONAL BASEBALL LEAGUE</span></header>
   <section class="pick-hero"><p class="eyebrow">YOUR CLUB. YOUR CALL.</p><h1>야구의 다음 장면을<br><em>직접 결정하세요.</em></h1><p>컴퓨터가 운영하는 7개 구단과 홈·원정 14경기를 치러 리그 우승에 도전하세요.</p><button class="primary guest-start" data-action="guest-start">게스트로 바로 시작 →</button></section>
-  <section class="pick-grid">${teams.map(t => `<button class="club-card" data-action="select" data-id="${t.id}" style="--club:${t.color}"><span class="club-icon">${t.short.slice(0, 1)}</span><span class="club-city">${t.city}</span><strong>${t.short}</strong><span class="club-arrow">구단 선택 ↗</span></button>`).join('')}</section>
+  <section class="pick-grid">${teams.map(t => `<button class="club-card" data-action="select" data-id="${t.id}" style="--club:${t.color}"><span class="club-icon">${t.short.slice(0, 1)}</span><span class="club-city">${t.city}</span><strong>${t.short}</strong><span class="club-rating">종합 ${teamRatings(t).overall} · 타격 ${teamRatings(t).batting} · 투수 ${teamRatings(t).pitching}</span><span class="club-arrow">구단 선택 ↗</span></button>`).join('')}</section>
   <footer class="foot">PENNANT · 브라우저에서 바로 시작하는 가상 야구 리그</footer></div>`;
 }
 
 function renderStandings() {
-  return `<div class="table-wrap"><table class="standings"><thead><tr><th>#</th><th>구단</th><th>승</th><th>패</th><th>무</th><th>득실</th></tr></thead><tbody>${rankRows().map((row, i) => `<tr class="${row.id === state.teamId ? 'mine' : ''}"><td>${i + 1}</td><td><span class="team-dot" style="background:${row.color}"></span>${row.short}</td><td>${row.w}</td><td>${row.l}</td><td>${row.t}</td><td>${row.runs - row.allowed > 0 ? '+' : ''}${row.runs - row.allowed}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="table-wrap"><table class="standings"><thead><tr><th>#</th><th>구단</th><th>승</th><th>패</th><th>무</th><th>득실</th><th>종합</th></tr></thead><tbody>${rankRows().map((row, i) => `<tr class="${row.id === state.teamId ? 'mine' : ''}"><td>${i + 1}</td><td><span class="team-dot" style="background:${row.color}"></span>${row.short}</td><td>${row.w}</td><td>${row.l}</td><td>${row.t}</td><td>${row.runs - row.allowed > 0 ? '+' : ''}${row.runs - row.allowed}</td><td>${ratingsOf(row).overall}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 function playerPlan(player, plan) {
@@ -420,7 +437,7 @@ function roundPanel(next, rank) {
     <p class="eyebrow">${state.round + 1}라운드 · ${next.home ? '홈' : '원정'}</p>
     <div class="matchup">${[mine, opponent].map(club => `<div>
       <span class="match-icon" style="--club:${club.color}">${club.short.slice(0, 1)}</span>
-      <strong>${club.short}</strong><span>${starterFor(club).name} · ${handLabel(starterFor(club))}</span>
+      <strong>${club.short}</strong><span>${starterFor(club).name} · ${handLabel(starterFor(club))}</span><span>종합 ${ratingsOf(club).overall} · 타격 ${ratingsOf(club).batting} · 투수 ${ratingsOf(club).pitching}</span>
     </div>`).join('<span class="versus">VS</span>')}</div>
     <p class="condition">상대 선발 · 구위 ${pitcher.stuff} / 제구 ${pitcher.control} / 변화구 ${pitcher.breaking}</p>
     <p class="condition">내 선발 · ${readiness(starterFor(mine), state.load)}</p>
@@ -463,7 +480,7 @@ function renderDashboard() {
   <main><section class="hero"><div><p class="eyebrow">FRANCHISE CONTROL</p><h1>${mine.name}</h1><p>싱글 리그 · 8개 구단 · 홈과 원정 각 7경기 · 상위 4팀 포스트시즌</p></div><div class="hero-badge" style="--club:${mine.color}">${mine.short.slice(0, 1)}</div></section>
   <div class="summary-grid"><div class="summary"><span>구단주 목표 · 신뢰도 ${state.trust}</span><strong class="goal">${GOALS[state.goal].text}</strong></div><div class="summary"><span>현재 순위</span><strong>${ordinal(rank)} <small>/ 8</small></strong></div><div class="summary"><span>시즌 성적</span><strong>${rec.w}<small>승</small> ${rec.l}<small>패</small> ${rec.t}<small>무</small></strong></div><div class="summary"><span>다음 경기</span><strong>${next ? next.opponent.short : '시즌 종료'}</strong><small>${next ? `${next.home ? '홈' : '원정'} · ${state.round + 1}라운드` : '모든 일정 완료'}</small></div></div>
   <div class="content-grid"><div>${renderTactics()}${renderLineup()}<section class="panel recent"><div class="panel-heading"><div><p class="eyebrow">RECENT GAMES</p><h2>경기 기록</h2></div></div>${state.results.length ? state.results.map(r => `<div class="recent-row"><span>${r.round}R</span><strong>${team(r.awayId).short} ${r.awayScore} : ${r.homeScore} ${team(r.homeId).short}</strong><em class="${r.winnerId === state.teamId ? 'win' : ''}">${r.winnerId === null ? '무' : r.winnerId === state.teamId ? '승' : '패'}</em></div>`).join('') : '<p class="empty">아직 치른 경기가 없습니다.</p>'}</section></div>
-  <div class="league-side">${roundPanel(next, rank)}${offseasonPanel()}<section class="panel"><div class="panel-heading"><div><p class="eyebrow">LEAGUE TABLE</p><h2>리그 순위</h2></div></div>${renderStandings()}</section>${seasonPanel()}</div></div></main><footer class="foot"><span>가상 구단과 가상 선수로 구성된 독립 작품</span><button data-action="reset">새 구단으로 시작</button></footer></div>`;
+  <div class="league-side">${roundPanel(next, rank)}${ratingsPanel()}${offseasonPanel()}<section class="panel"><div class="panel-heading"><div><p class="eyebrow">LEAGUE TABLE</p><h2>리그 순위</h2></div></div>${renderStandings()}</section>${seasonPanel()}</div></div></main><footer class="foot"><span>가상 구단과 가상 선수로 구성된 독립 작품</span><button data-action="reset">새 구단으로 시작</button></footer></div>`;
 }
 
 const basesOnField = [[200, 254], [309, 171], [200, 91], [91, 171]];

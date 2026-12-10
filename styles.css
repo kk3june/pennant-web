@@ -234,3 +234,10 @@ table { border-collapse: collapse; width: 100%; }
 .speed-controls span { margin-right: auto; }
 .speed-controls button { min-width: 44px; min-height: 30px; border: 1px solid #4d605e; border-radius: 5px; background: #26373b; color: #e0e6de; font-size: 11px; font-weight: 700; }
 .speed-controls button.selected { border-color: #e2ac68; background: #4a3b27; color: #f2ca92; }
+.club-rating { margin-top: 8px; color: #b7c4be; font-size: 11px; }
+.matchup > div > span:last-child { color: #9fada9; font-size: 11px; }
+.rating-row { display: grid; grid-template-columns: 34px 1fr 30px; align-items: center; gap: 4px 10px; padding: 8px 0; border-top: 1px solid #2b3b3f; font-size: 12px; }
+.rating-row small { grid-column: 2 / 4; color: #93a49c; font-size: 10px; }
+.rating-bar { height: 6px; border-radius: 3px; background: #22343a; overflow: hidden; }
+.rating-bar i { display: block; height: 100%; background: #e2ac68; }
+.rating-row strong { text-align: right; }

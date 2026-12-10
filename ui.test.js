@@ -11,10 +11,12 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   await import('./app.js');
   const click = (action, extras = {}) => listeners.click({ target: { closest() { return { dataset: { action, ...extras }, disabled: false }; } } });
   assert.match(root.innerHTML, /구단 선택/);
+  assert.match(root.innerHTML, /종합 \d+ · 타격 \d+ · 투수 \d+/);
   click('guest-start');
   assert.match(root.innerHTML, /오늘의 타순/);
   assert.match(root.innerHTML, /\d+세/);
   assert.match(root.innerHTML, /전술 보드/);
+  assert.match(root.innerHTML, /팀 능력치/);
   assert.equal(root.innerHTML.match(/class="player-card /g).length, 17);
   assert.match(root.innerHTML, /후보 선수/);
   listeners.change({ target: { dataset: { bench: 't0h11' }, value: '8' } });

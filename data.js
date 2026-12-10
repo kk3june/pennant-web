@@ -143,3 +143,15 @@ export function makeSchedule(teamCount = 8) {
   }
   return [...firstHalf, ...firstHalf.map(round => round.map(([home, away]) => [away, home]))];
 }
+
+const average = list => list.reduce((sum, value) => sum + value, 0) / list.length;
+
+// 선수 능력치로 팀 능력치를 계산한다. lineup을 주면 그 9명을 타선으로 본다.
+export function teamRatings(club, lineup = club.hitters.slice(0, 9).map(p => p.id)) {
+  const hitters = lineup.map(id => club.hitters.find(p => p.id === id)).filter(Boolean);
+  const batting = average(hitters.map(p => p.contact * 0.4 + p.power * 0.35 + p.eye * 0.25));
+  const pitching = average(club.pitchers.map(p => p.stuff * 0.4 + p.control * 0.3 + p.breaking * 0.2 + p.composure * 0.1));
+  const running = average(hitters.map(p => p.speed * 0.6 + p.steal * 0.4));
+  const overall = batting * 0.45 + pitching * 0.4 + running * 0.15;
+  return { batting: Math.round(batting), pitching: Math.round(pitching), running: Math.round(running), overall: Math.round(overall) };
+}
