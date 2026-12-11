@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CITY_FINANCE, PAYROLL_SHARE, createTeams, makeFreeAgents, playerOverall, rng } from './data.js';
+import { CITY_FINANCE, PAYROLL_SHARE, createTeams, makeFreeAgents, playerOverall, rng, salaryFor } from './data.js';
 import { acquire, cpuSignings, payroll, renewSalaries, settleFinances } from './market.js';
 
 test('구단 재정은 연고지 기준 범위 안에서 무작위로 정해진다', () => {
   for (const club of createTeams()) {
     const ref = CITY_FINANCE[club.city];
     assert.ok(club.finance.revenue >= ref.revenue[0] * 0.92 - 1 && club.finance.revenue <= ref.revenue[1] * 1.05 + 1);
-    assert.equal(club.finance.operating, Math.round(club.finance.revenue * PAYROLL_SHARE));
+    assert.ok(club.finance.operating >= Math.round(club.finance.revenue * PAYROLL_SHARE));
     assert.ok(club.finance.transfer > 0);
     assert.ok(payroll(club) <= club.finance.operating);
     assert.ok([...club.hitters, ...club.pitchers].every(p => p.salary >= 0.3));
@@ -81,12 +81,18 @@ test('CPU 구단은 더 나은 FA를 예산 안에서 영입하고 시즌 결산
   assert.equal(club.finance.operating, Math.round(club.finance.revenue * PAYROLL_SHARE));
 });
 
-test('연봉 총액은 시즌을 넘겨도 운영재정을 넘지 않는다', () => {
+test('연봉 총액이 운영재정을 넘으면 연봉은 그대로 두고 운영재정을 1~20% 올린다', () => {
   const teams = createTeams();
   for (const club of teams) club.finance.operating = 50;
-  renewSalaries(teams);
+  renewSalaries(teams, rng(7));
   for (const club of teams) {
-    assert.ok(payroll(club) <= 50);
-    assert.ok([...club.hitters, ...club.pitchers].every(p => p.salary >= 0.3));
+    const total = payroll(club);
+    assert.ok([...club.hitters, ...club.pitchers].every(p => p.salary === salaryFor(p)));
+    assert.ok(club.finance.operating > total);
+    assert.ok(club.finance.operating >= total * 1.01 && club.finance.operating <= Math.ceil(total * 1.2));
   }
+  const rich = createTeams()[1];
+  rich.finance.operating = 999;
+  renewSalaries([rich], rng(7));
+  assert.equal(rich.finance.operating, 999);
 });

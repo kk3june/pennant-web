@@ -78,9 +78,9 @@ export function settleFinances(clubs, rankOf, finishOf, random) {
   }
 }
 
-export function renewSalaries(clubs) {
+export function renewSalaries(clubs, random) {
   for (const club of clubs) {
     for (const p of [...club.hitters, ...club.pitchers]) p.salary = salaryFor(p);
-    fitPayroll(club);
+    fitPayroll(club, random);
   }
 }

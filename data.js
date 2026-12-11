@@ -67,7 +67,7 @@ export function createTeams() {
   for (const club of clubs) {
     for (const p of [...club.hitters, ...club.pitchers]) p.salary = salaryFor(p);
     club.finance = createFinance(club.city, money);
-    fitPayroll(club);
+    fitPayroll(club, money);
   }
   return clubs;
 }
@@ -191,17 +191,10 @@ export function payroll(club) {
   return Math.round([...club.hitters, ...club.pitchers].reduce((sum, p) => sum + p.salary, 0) * 10) / 10;
 }
 
-// 연봉 총액이 운영재정을 넘으면 연봉을 비율대로 깎아 예산 안에 맞춘다.
-export function fitPayroll(club) {
-  const players = [...club.hitters, ...club.pitchers];
+// 연봉 총액이 운영재정을 넘으면 운영재정을 연봉 총액보다 1~20% 높게 올린다.
+export function fitPayroll(club, random) {
   const total = payroll(club);
-  if (total <= club.finance.operating) return;
-  const ratio = club.finance.operating / total;
-  for (const p of players) p.salary = Math.max(0.3, Math.floor(p.salary * ratio * 10) / 10);
-  while (payroll(club) > club.finance.operating) {
-    const top = players.reduce((a, b) => (a.salary >= b.salary ? a : b));
-    top.salary = Math.round((top.salary - 0.1) * 10) / 10;
-  }
+  if (total > club.finance.operating) club.finance.operating = Math.ceil(total * (1.01 + random() * 0.19));
 }
 
 export function playerOverall(p) {
