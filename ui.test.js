@@ -148,6 +148,16 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   assert.equal(fresh.postseason, null);
   assert.ok(fresh.goal);
   assert.equal(fresh.round, 0);
+  assert.match(root.innerHTML, /연봉 협상/);
+  assert.match(root.innerHTML, /data-action="play" disabled/);
+  const firstPending = fresh.teams[0].hitters.find(p => p.contract?.status === 'pending');
+  click('offer', { id: firstPending.id, kind: 'accept' });
+  assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).teams[0].hitters.find(p => p.id === firstPending.id).morale, '만족');
+  click('offer-all', { kind: 'compromise' });
+  const negotiated = JSON.parse(storage.get('pennant-mvp-v1'));
+  assert.ok(negotiated.teams[0].hitters.every(p => p.contract?.status !== 'pending'));
+  const pay = [...negotiated.teams[0].hitters, ...negotiated.teams[0].pitchers].reduce((sum, p) => sum + p.salary, 0);
   click('play');
-  assert.match(root.innerHTML, /SEASON 02/);
+  if (pay <= negotiated.teams[0].finance.operating) assert.match(root.innerHTML, /SEASON 02/);
+  else assert.match(root.innerHTML, /운영재정 .*을 넘습니다/);
 });

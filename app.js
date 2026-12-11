@@ -1,5 +1,6 @@
 import { TEAM_INFO, createTeams, developPlayers, fitPayroll, makeFreeAgents, makeSchedule, playerOverall, rng, salaryFor, teamRatings } from './data.js';
-import { acquire, acquisitionCost, cpuSignings, groupOf, payroll, renewSalaries, settleFinances } from './market.js';
+import { acquire, acquisitionCost, cpuSignings, groupOf, payroll, renewSalaries, sellPlayer, settleFinances } from './market.js';
+import { negotiate, offersFor, pendingContracts, startNegotiation, talk } from './contract.js';
 import { DEFAULT_TACTICS, benchPlayers, substitute, fatigueLimit, nextPitcher, resolvePlan, changePitcher, changeTactic, createGame, finishGame, secondBaseStealChance, simulateGame, steal, stealChance, stepGame, bunt, buntChance, matchup, expectedLine, intentionalWalk, orderHitAndRun, hitAndRunAvailable } from './sim.js';
 
 const schedule = makeSchedule();
@@ -189,7 +190,8 @@ function startNextSeason() {
     delete state.tactics.orders?.[change.id];
   }
   state.offseason = { season: state.season, changes: changes.filter(c => c.teamId === state.teamId) };
-  renewSalaries(teams);
+  renewSalaries(teams.filter(c => c.id !== state.teamId));
+  startNegotiation(team(state.teamId), state.stats);
   state.market = { season: state.season, freeAgents: makeFreeAgents(state.season), log: [] };
   cpuSignings(state.market, teams, state.teamId);
   state.marketMessage = '';
@@ -204,8 +206,17 @@ function startNextSeason() {
   render();
 }
 
+function seasonBlocker() {
+  if (state.round !== 0) return '';
+  const mine = team(state.teamId);
+  const pending = pendingContracts(mine).length;
+  if (pending) return `연봉 협상이 남은 선수 ${pending}명`;
+  if (payroll(mine) > mine.finance.operating) return `연봉 총액 ${money(payroll(mine))}이 운영재정 ${money(mine.finance.operating)}을 넘습니다`;
+  return '';
+}
+
 function playRound() {
-  if (state.round >= schedule.length || state.currentGame) return;
+  if (state.round >= schedule.length || state.currentGame || seasonBlocker()) return;
   const roundPairs = schedule[state.round];
   for (const [homeId, awayId] of roundPairs) {
     const isMine = homeId === state.teamId || awayId === state.teamId;
@@ -288,6 +299,44 @@ function financePanel() {
     <div class="rating-row finance-row"><span>운영</span><div class="rating-bar"><i style="width:${Math.min(100, pay / f.operating * 100)}%"></i></div><strong>${money(f.operating)}</strong><small>연봉 총액 ${money(pay)} · 여유 ${money(Math.round((f.operating - pay) * 10) / 10)}</small></div>
     <div class="rating-row finance-row"><span>이적</span><div></div><strong>${money(f.transfer)}</strong><small>계약금·이적료 전용</small></div>
     <p class="card-note">운영재정은 연봉 예산으로, 연봉 총액이 넘을 수 없습니다. 이적재정은 영입 비용에만 쓰고 트레이드로 받은 이적료가 여기에 들어옵니다.</p></section>`;
+}
+
+const MORALE_CLASS = { 만족: 'happy', 보통: 'ok', 불만: 'unhappy' };
+
+function moraleBadge(p) {
+  const morale = p.morale ?? '보통';
+  return `${morale === '보통' ? '' : `<span class="morale morale-${MORALE_CLASS[morale]}">${morale}</span>`}${p.transferRequest ? '<span class="morale morale-unhappy">이적 요청</span>' : ''}`;
+}
+
+function negotiationPanel() {
+  const mine = team(state.teamId);
+  const players = [...mine.hitters, ...mine.pitchers].filter(p => p.contract);
+  if (state.round !== 0 || !players.length) return '';
+  const pending = pendingContracts(mine);
+  const projected = Math.round(players.reduce((sum, p) => sum + (p.contract.status === 'pending' ? p.contract.previous : p.salary), 0) * 10) / 10
+    + Math.round([...mine.hitters, ...mine.pitchers].filter(p => !p.contract).reduce((sum, p) => sum + p.salary, 0) * 10) / 10;
+  const row = p => {
+    const offer = offersFor(p);
+    const done = p.contract.status === 'done';
+    return `<div class="market-row"><div><strong>${p.name} ${moraleBadge(p)}</strong><small>${p.position ?? '투수'} · ${p.age}세 · 종합 ${playerOverall(p)} · 기존 ${money(p.contract.previous)} → 요구 ${money(p.contract.demand)}</small></div>
+      ${done ? `<span>계약 ${money(p.contract.offer)}</span>` : `<span class="offer-buttons">${[['accept', '수용'], ['compromise', '절충'], ['freeze', '동결']].map(([kind, label]) => `<button data-action="offer" data-id="${p.id}" data-kind="${kind}">${label} ${money(offer[kind])}</button>`).join('')}</span>`}</div>`;
+  };
+  return `<section class="panel market-panel"><div class="panel-heading"><div><p class="eyebrow">CONTRACTS</p><h2>연봉 협상</h2></div><span class="subtle">남은 선수 ${pending.length}명</span></div>
+    <p class="condition">예상 연봉 총액 ${money(Math.round(projected * 10) / 10)} / 운영재정 ${money(mine.finance.operating)} (미협상 선수는 기존 연봉 기준)</p>
+    ${pending.length ? `<div class="offer-buttons bulk">${[['accept', '남은 선수 모두 수용'], ['compromise', '모두 절충'], ['freeze', '모두 동결']].map(([kind, label]) => `<button data-action="offer-all" data-kind="${kind}">${label}</button>`).join('')}</div>` : ''}
+    ${[...pending, ...players.filter(p => p.contract.status === 'done')].map(row).join('')}
+    <p class="card-note">요구 연봉은 능력과 지난 시즌 활약으로 정해집니다. 요구의 100% 이상이면 만족, 90% 이상이면 보통, 그보다 낮으면 불만이 됩니다. 불만인 선수는 경기력이 떨어지고, 불만이 이어지면 이적을 요청합니다. 협상을 마치고 연봉 총액이 운영재정 안이어야 시즌을 시작할 수 있습니다.</p></section>`;
+}
+
+function moralePanel() {
+  const mine = team(state.teamId);
+  const troubled = [...mine.hitters, ...mine.pitchers].filter(p => p.morale === '불만' || p.transferRequest);
+  if (!troubled.length || state.currentGame) return '';
+  return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">SQUAD MORALE</p><h2>선수단 분위기</h2></div></div>
+    ${state.moraleMessage ? `<p class="pause-hint">${state.moraleMessage}</p>` : ''}
+    ${troubled.map(p => `<div class="market-row"><div><strong>${p.name} ${moraleBadge(p)}</strong><small>종합 ${playerOverall(p)} · 연봉 ${money(p.salary)} · 경기력 ${p.transferRequest ? -8 : -5}</small></div>
+      <span class="offer-buttons"><button data-action="talk" data-id="${p.id}" ${p.talked ? 'disabled' : ''}>${p.talked ? '면담 완료' : '면담'}</button><button data-action="sell" data-id="${p.id}">이적 허용</button></span></div>`).join('')}
+    <p class="card-note">면담은 시즌마다 한 번 할 수 있고, 성공하면 보통 상태로 돌아옵니다. 이적을 허용하면 이적료를 받고 상대 구단의 선수 한 명이 합류합니다.</p></section>`;
 }
 
 function marketRow(p, seller) {
@@ -404,7 +453,7 @@ function playerCard(p, index, mine, bench = false) {
   return `<article class="player-card ${starter ? 'starter' : ''}" style="--club:${mine.color}">
     <header>
       <svg viewBox="0 0 42 40" aria-hidden="true">${playerSprite(19, 35, mine.color, p.position ? 'batter' : 'pitcher')}</svg>
-      <div><small>${role} · ${handLabel(p)} · ${p.age}세${p.rookie ? ' · 신인' : ''}</small><strong>${p.name} <small>#${number}</small></strong></div>
+      <div><small>${role} · ${handLabel(p)} · ${p.age}세${p.rookie ? ' · 신인' : ''}</small><strong>${p.name} <small>#${number}</small></strong>${moraleBadge(p)}</div>
       ${bench ? benchControl(p, mine) : p.position ? `<div class="lineup-controls">
         <button title="위로" data-action="move" data-from="${index}" data-to="${index - 1}" ${index === 0 ? 'disabled' : ''}>↑</button>
         <button title="아래로" data-action="move" data-from="${index}" data-to="${index + 1}" ${index === 8 ? 'disabled' : ''}>↓</button>
@@ -494,7 +543,8 @@ function roundPanel(next, rank) {
     </div>`).join('<span class="versus">VS</span>')}</div>
     <p class="condition">상대 선발 · 구위 ${pitcher.stuff} / 제구 ${pitcher.control} / 변화구 ${pitcher.breaking}</p>
     <p class="condition">내 선발 · ${readiness(starterFor(mine), state.load)}</p>
-    <button class="primary" data-action="play">경기 시작 →</button>
+    ${seasonBlocker() ? `<p class="pause-hint">${seasonBlocker()} · 해결해야 시즌을 시작할 수 있습니다.</p>` : ''}
+    <button class="primary" data-action="play" ${seasonBlocker() ? 'disabled' : ''}>경기 시작 →</button>
     <p class="card-note">상대한 타자 수만큼 피로가 쌓이고 매 경기 후 9타자분을 회복합니다.</p>
   </section>`;
 }
@@ -532,7 +582,7 @@ function renderDashboard() {
   return `<div class="shell"><header class="topbar"><div class="brand"><span class="brand-mark">P</span><span>PENNANT</span></div><span class="top-meta">SEASON ${String(state.season).padStart(2, '0')} <span class="divider">/</span> ${state.round} OF ${schedule.length} GAMES</span></header>
   <main><section class="hero"><div><p class="eyebrow">FRANCHISE CONTROL</p><h1>${mine.name}</h1><p>싱글 리그 · 8개 구단 · 홈과 원정 각 7경기 · 상위 4팀 포스트시즌</p></div><div class="hero-badge" style="--club:${mine.color}">${mine.short.slice(0, 1)}</div></section>
   <div class="summary-grid"><div class="summary"><span>구단주 목표 · 신뢰도 ${state.trust}</span><strong class="goal">${GOALS[state.goal].text}</strong></div><div class="summary"><span>현재 순위</span><strong>${ordinal(rank)} <small>/ 8</small></strong></div><div class="summary"><span>시즌 성적</span><strong>${rec.w}<small>승</small> ${rec.l}<small>패</small> ${rec.t}<small>무</small></strong></div><div class="summary"><span>다음 경기</span><strong>${next ? next.opponent.short : '시즌 종료'}</strong><small>${next ? `${next.home ? '홈' : '원정'} · ${state.round + 1}라운드` : '모든 일정 완료'}</small></div></div>
-  <div class="content-grid"><div>${marketPanel()}${renderTactics()}${renderLineup()}<section class="panel recent"><div class="panel-heading"><div><p class="eyebrow">RECENT GAMES</p><h2>경기 기록</h2></div></div>${state.results.length ? state.results.map(r => `<div class="recent-row"><span>${r.round}R</span><strong>${team(r.awayId).short} ${r.awayScore} : ${r.homeScore} ${team(r.homeId).short}</strong><em class="${r.winnerId === state.teamId ? 'win' : ''}">${r.winnerId === null ? '무' : r.winnerId === state.teamId ? '승' : '패'}</em></div>`).join('') : '<p class="empty">아직 치른 경기가 없습니다.</p>'}</section></div>
+  <div class="content-grid"><div>${negotiationPanel()}${moralePanel()}${marketPanel()}${renderTactics()}${renderLineup()}<section class="panel recent"><div class="panel-heading"><div><p class="eyebrow">RECENT GAMES</p><h2>경기 기록</h2></div></div>${state.results.length ? state.results.map(r => `<div class="recent-row"><span>${r.round}R</span><strong>${team(r.awayId).short} ${r.awayScore} : ${r.homeScore} ${team(r.homeId).short}</strong><em class="${r.winnerId === state.teamId ? 'win' : ''}">${r.winnerId === null ? '무' : r.winnerId === state.teamId ? '승' : '패'}</em></div>`).join('') : '<p class="empty">아직 치른 경기가 없습니다.</p>'}</section></div>
   <div class="league-side">${roundPanel(next, rank)}${ratingsPanel()}${financePanel()}${offseasonPanel()}<section class="panel"><div class="panel-heading"><div><p class="eyebrow">LEAGUE TABLE</p><h2>리그 순위</h2></div></div>${renderStandings()}</section>${seasonPanel()}</div></div></main><footer class="foot"><span>가상 구단과 가상 선수로 구성된 독립 작품</span><button data-action="reset">새 구단으로 시작</button></footer></div>`;
 }
 
@@ -796,6 +846,29 @@ document.getElementById('app').addEventListener('click', (e) => {
   if (action === 'tactic') { state.tactics[button.dataset.group] = button.dataset.value; persist(); render(); }
   if (action === 'next-season') startNextSeason();
   if (action === 'postseason') playPostseason();
+  if (action === 'offer' || action === 'offer-all') {
+    const mine = team(state.teamId);
+    const targets = action === 'offer' ? pendingContracts(mine).filter(p => p.id === button.dataset.id) : pendingContracts(mine);
+    const random = rng(6100 + state.season * 31 + pendingContracts(mine).length);
+    for (const p of targets) negotiate(p, button.dataset.kind, random);
+    persist(); render();
+  }
+  if (action === 'talk') {
+    const p = [...team(state.teamId).hitters, ...team(state.teamId).pitchers].find(x => x.id === button.dataset.id);
+    const result = talk(p, rng(6500 + state.season * 31 + state.round * 7 + p.name.length));
+    state.moraleMessage = result === null ? '' : result ? `${p.name}이(가) 마음을 돌렸습니다.` : `${p.name}이(가) 여전히 불만입니다.`;
+    persist(); render();
+  }
+  if (action === 'sell') {
+    const result = sellPlayer(state.market, teams, team(state.teamId), button.dataset.id);
+    state.moraleMessage = result.message;
+    if (result.ok) {
+      state.lineup = state.lineup.map(id => id === result.outId ? result.inId : id);
+      if (state.pitcherId === result.outId) state.pitcherId = result.inId;
+      delete state.tactics.orders?.[result.outId];
+    }
+    persist(); render();
+  }
   if (action === 'acquire') {
     const mine = team(state.teamId);
     const target = [...state.market.freeAgents, ...teams.flatMap(c => [...c.hitters, ...c.pitchers])].find(p => p.id === button.dataset.id);

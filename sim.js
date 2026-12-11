@@ -20,6 +20,11 @@ export function resolvePlan(game, teamId, player, group, rival) {
 }
 
 // 상성: 좌우 조합(같은 손이면 투수 유리), 좌우 상대 능력치, 정교-구위·선구안-제구·장타-변화구 대결로 정한다. 양수면 타자 우세.
+// 선수 사기: 만족 +2, 불만 -5, 이적 요청 중이면 추가 -3.
+export function moraleShift(p) {
+  return ({ 만족: 2, 불만: -5 }[p.morale] ?? 0) - (p.transferRequest ? 3 : 0);
+}
+
 export function matchup(hitter, pitcher) {
   const platoon = hitter.hand === pitcher.hand ? -4 : 4;
   const split = (hitter[pitcher.hand] - pitcher[hitter.hand]) * 0.5;
@@ -377,13 +382,16 @@ export function stepGame(game, home, away) {
   const hitAndRun = game.hitAndRun === offense.id && Boolean(game.bases[0]) && !game.bases[1];
   game.hitAndRun = null;
   const fatigue = Math.max(0, game.pitcherFaced[pitcher.id] - fatigueLimit(pitcher, game.load));
-  const effectivePitcher = { ...pitcher, stuff: pitcher.stuff - fatigue * 1.3, control: pitcher.control - fatigue * 0.8 };
+  const arm = moraleShift(pitcher);
+  const effectivePitcher = { ...pitcher, stuff: pitcher.stuff - fatigue * 1.3 + arm, control: pitcher.control - fatigue * 0.8 + arm };
+  const bat = moraleShift(batter);
+  const effectiveBatter = bat ? { ...batter, contact: batter.contact + bat, power: batter.power + bat, eye: batter.eye + bat } : batter;
   const battingPlan = resolvePlan(game, offense.id, batter, 'batting', pitcher);
   const { value: pitchingTactic, source: pitchingSource } = resolvePlan(game, defense.id, pitcher, 'pitching', batter);
   const battingTactic = hitAndRun ? 'contact' : battingPlan.value;
   const battingSource = hitAndRun ? '작전' : battingPlan.source;
   const random = () => nextRandom(game);
-  const atBat = simulateAtBat(batter, effectivePitcher, battingTactic, pitchingTactic, random, at.beforeBases[1] || at.beforeBases[2]);
+  const atBat = simulateAtBat(effectiveBatter, effectivePitcher, battingTactic, pitchingTactic, random, at.beforeBases[1] || at.beforeBases[2]);
   let outcome = atBat.outcome;
   let result;
   if (['K', 'GO', 'FO'].includes(outcome)) result = { outs: 1, ab: true, bases: [...game.bases], runs: 0 };
