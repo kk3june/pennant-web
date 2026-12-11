@@ -76,23 +76,26 @@ test('CPU 구단은 더 나은 FA를 예산 안에서 영입하고 시즌 결산
   const club = teams[3];
   const funds = club.finance.transfer;
   const revenue = club.finance.revenue;
+  const operating = club.finance.operating;
   settleFinances(teams, id => id + 1, id => (id === 3 ? '우승' : '진출 실패'), rng(1));
   assert.equal(club.finance.transfer, Math.round((funds + revenue * 0.02 + 5 + 20) * 10) / 10);
-  assert.equal(club.finance.operating, Math.round(club.finance.revenue * PAYROLL_SHARE));
+  assert.equal(club.finance.operating, Math.round(operating * club.finance.revenue / revenue));
 });
 
-test('연봉 총액이 운영재정을 넘으면 연봉은 그대로 두고 운영재정을 1~20% 올린다', () => {
+test('운영재정 보정은 처음 시작할 때만 하고 시즌 재계약에서는 하지 않는다', () => {
+  for (const club of createTeams()) {
+    const total = payroll(club);
+    assert.ok(club.finance.operating > total);
+    if (club.finance.operating > Math.round(club.finance.revenue * PAYROLL_SHARE)) {
+      assert.ok(club.finance.operating >= total * 1.01 && club.finance.operating <= Math.ceil(total * 1.2));
+    }
+  }
+  assert.ok(createTeams().some(club => club.finance.operating > Math.round(club.finance.revenue * PAYROLL_SHARE)));
   const teams = createTeams();
   for (const club of teams) club.finance.operating = 50;
-  renewSalaries(teams, rng(7));
+  renewSalaries(teams);
   for (const club of teams) {
-    const total = payroll(club);
+    assert.equal(club.finance.operating, 50);
     assert.ok([...club.hitters, ...club.pitchers].every(p => p.salary === salaryFor(p)));
-    assert.ok(club.finance.operating > total);
-    assert.ok(club.finance.operating >= total * 1.01 && club.finance.operating <= Math.ceil(total * 1.2));
   }
-  const rich = createTeams()[1];
-  rich.finance.operating = 999;
-  renewSalaries([rich], rng(7));
-  assert.equal(rich.finance.operating, 999);
 });

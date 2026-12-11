@@ -1,4 +1,4 @@
-import { PAYROLL_SHARE, fitPayroll, payroll, playerOverall, salaryFor } from './data.js';
+import { payroll, playerOverall, salaryFor } from './data.js';
 
 export { payroll };
 
@@ -67,20 +67,18 @@ export function cpuSignings(market, clubs, managedId) {
 
 const POSTSEASON_BONUS = { 우승: 20, 준우승: 12, 결승: 12, '4강': 6 };
 
-// 시즌 결산: 매출이 성적에 따라 움직이고, 운영재정은 새 매출로 다시 정한다(남은 예산은 넘어가지 않는다).
+// 시즌 결산: 매출이 성적에 따라 움직이고, 운영재정은 매출 변동률만큼 오르내린다(남은 예산은 넘어가지 않는다).
 // 이적재정에는 매출의 2%와 순위·포스트시즌 보너스를 배정한다.
 export function settleFinances(clubs, rankOf, finishOf, random) {
   for (const club of clubs) {
     const rank = rankOf(club.id);
     club.finance.transfer = round1(club.finance.transfer + club.finance.revenue * 0.02 + (9 - rank) + (POSTSEASON_BONUS[finishOf(club.id)] ?? 0));
-    club.finance.revenue = Math.round(club.finance.revenue * (1 + (random() - 0.5) * 0.06 + (rank <= 4 ? 0.02 : -0.01)));
-    club.finance.operating = Math.round(club.finance.revenue * PAYROLL_SHARE);
+    const revenue = Math.round(club.finance.revenue * (1 + (random() - 0.5) * 0.06 + (rank <= 4 ? 0.02 : -0.01)));
+    club.finance.operating = Math.round(club.finance.operating * revenue / club.finance.revenue);
+    club.finance.revenue = revenue;
   }
 }
 
-export function renewSalaries(clubs, random) {
-  for (const club of clubs) {
-    for (const p of [...club.hitters, ...club.pitchers]) p.salary = salaryFor(p);
-    fitPayroll(club, random);
-  }
+export function renewSalaries(clubs) {
+  for (const p of clubs.flatMap(c => [...c.hitters, ...c.pitchers])) p.salary = salaryFor(p);
 }

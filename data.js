@@ -191,7 +191,7 @@ export function payroll(club) {
   return Math.round([...club.hitters, ...club.pitchers].reduce((sum, p) => sum + p.salary, 0) * 10) / 10;
 }
 
-// 연봉 총액이 운영재정을 넘으면 운영재정을 연봉 총액보다 1~20% 높게 올린다.
+// 게임을 처음 만들 때만 쓴다: 연봉 총액이 운영재정을 넘으면 운영재정을 연봉 총액보다 1~20% 높게 올린다.
 export function fitPayroll(club, random) {
   const total = payroll(club);
   if (total > club.finance.operating) club.finance.operating = Math.ceil(total * (1.01 + random() * 0.19));

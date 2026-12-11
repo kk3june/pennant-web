@@ -25,8 +25,10 @@ const defaultTeams = createTeams();
 for (const club of state.teams) {
   club.hitters.push(...defaultTeams[club.id].hitters.slice(club.hitters.length));
   for (const p of [...club.hitters, ...club.pitchers]) p.salary ??= salaryFor(p);
-  if (!club.finance || club.finance.cash !== undefined) club.finance = { ...defaultTeams[club.id].finance, ...(club.finance ? { revenue: club.finance.revenue, operating: club.finance.budget, transfer: club.finance.cash } : {}) };
-  fitPayroll(club, rng(4500 + club.id));
+  if (!club.finance || club.finance.cash !== undefined) {
+    club.finance = { ...defaultTeams[club.id].finance, ...(club.finance ? { revenue: club.finance.revenue, operating: club.finance.budget, transfer: club.finance.cash } : {}) };
+    fitPayroll(club, rng(4500 + club.id));
+  }
 }
 state.market ??= { season: state.season, freeAgents: makeFreeAgents(state.season), log: [] };
 state.marketRelease ??= {};
@@ -187,7 +189,7 @@ function startNextSeason() {
     delete state.tactics.orders?.[change.id];
   }
   state.offseason = { season: state.season, changes: changes.filter(c => c.teamId === state.teamId) };
-  renewSalaries(teams, rng(8900 + state.season));
+  renewSalaries(teams);
   state.market = { season: state.season, freeAgents: makeFreeAgents(state.season), log: [] };
   cpuSignings(state.market, teams, state.teamId);
   state.marketMessage = '';
@@ -285,7 +287,7 @@ function financePanel() {
   return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">FINANCE</p><h2>구단 재정</h2></div></div>
     <div class="rating-row finance-row"><span>운영</span><div class="rating-bar"><i style="width:${Math.min(100, pay / f.operating * 100)}%"></i></div><strong>${money(f.operating)}</strong><small>연봉 총액 ${money(pay)} · 여유 ${money(Math.round((f.operating - pay) * 10) / 10)}</small></div>
     <div class="rating-row finance-row"><span>이적</span><div></div><strong>${money(f.transfer)}</strong><small>계약금·이적료 전용</small></div>
-    <p class="card-note">운영재정은 연봉 예산으로, 연봉 총액이 넘을 수 없습니다. 재계약으로 연봉 총액이 넘으면 운영재정이 1~20% 상향됩니다. 이적재정은 영입 비용에만 쓰고 트레이드로 받은 이적료가 여기에 들어옵니다.</p></section>`;
+    <p class="card-note">운영재정은 연봉 예산으로, 연봉 총액이 넘을 수 없습니다. 이적재정은 영입 비용에만 쓰고 트레이드로 받은 이적료가 여기에 들어옵니다.</p></section>`;
 }
 
 function marketRow(p, seller) {
