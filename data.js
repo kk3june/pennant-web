@@ -1,12 +1,21 @@
+// 연고지 구단의 컨셉 색을 참고한 가상 구단. kit는 기본 유니폼, alt는 상의 색이 비슷한 팀을 만났을 때 원정에서 입는 보조 유니폼.
 export const TEAM_INFO = [
-  { name: '서울 스톰', short: '스톰', city: '서울', color: '#e56a47' },
-  { name: '부산 웨이브', short: '웨이브', city: '부산', color: '#5caac9' },
-  { name: '인천 파이럿', short: '파이럿', city: '인천', color: '#e3ad50' },
-  { name: '대전 코멧', short: '코멧', city: '대전', color: '#9a86d6' },
-  { name: '광주 파이어', short: '파이어', city: '광주', color: '#df7276' },
-  { name: '대구 크라운', short: '크라운', city: '대구', color: '#b3bb65' },
-  { name: '수원 블레이드', short: '블레이드', city: '수원', color: '#889acc' },
-  { name: '창원 오로라', short: '오로라', city: '창원', color: '#7bc4a5' }
+  { name: '서울 유니콘즈', short: '유니콘즈', city: '서울', color: '#d6336c',
+    kit: { jersey: '#9e1b46', cap: '#1c1c1f', trim: '#f2f2ee', pants: '#f2f2ee' }, alt: { jersey: '#f2f2ee', cap: '#9e1b46', trim: '#1c1c1f', pants: '#f2f2ee' } },
+  { name: '부산 타이탄스', short: '타이탄스', city: '부산', color: '#3d6fd6',
+    kit: { jersey: '#f2f3ef', cap: '#142c63', trim: '#d6252f', pants: '#f2f3ef' }, alt: { jersey: '#142c63', cap: '#142c63', trim: '#d6252f', pants: '#b8bec4' } },
+  { name: '인천 드래곤즈', short: '드래곤즈', city: '인천', color: '#e0383e',
+    kit: { jersey: '#c8102e', cap: '#1b1b1b', trim: '#f2c14e', pants: '#f2f2ee' }, alt: { jersey: '#f2f2ee', cap: '#c8102e', trim: '#f2c14e', pants: '#f2f2ee' } },
+  { name: '대전 호크스', short: '호크스', city: '대전', color: '#f37321',
+    kit: { jersey: '#f26a1b', cap: '#1d2a44', trim: '#f2f2ee', pants: '#f2f2ee' }, alt: { jersey: '#1d2a44', cap: '#f26a1b', trim: '#f26a1b', pants: '#b8bec4' } },
+  { name: '광주 재규어스', short: '재규어스', city: '광주', color: '#ff4d4d',
+    kit: { jersey: '#222225', cap: '#e4002b', trim: '#e4002b', pants: '#f2f2ee' }, alt: { jersey: '#e4002b', cap: '#222225', trim: '#222225', pants: '#f2f2ee' } },
+  { name: '대구 버팔로스', short: '버팔로스', city: '대구', color: '#2f80ed',
+    kit: { jersey: '#0b5cc4', cap: '#0b5cc4', trim: '#f2f2ee', pants: '#f2f2ee' }, alt: { jersey: '#f2f2ee', cap: '#0b5cc4', trim: '#0b5cc4', pants: '#f2f2ee' } },
+  { name: '수원 가디언스', short: '가디언스', city: '수원', color: '#c5ccd3',
+    kit: { jersey: '#8b9096', cap: '#151515', trim: '#e2142d', pants: '#151515' }, alt: { jersey: '#151515', cap: '#e2142d', trim: '#e2142d', pants: '#8b9096' } },
+  { name: '창원 랩터스', short: '랩터스', city: '창원', color: '#d9b25a',
+    kit: { jersey: '#1f3366', cap: '#c9a24a', trim: '#c9a24a', pants: '#f2f2ee' }, alt: { jersey: '#f2f2ee', cap: '#1f3366', trim: '#c9a24a', pants: '#f2f2ee' } }
 ];
 
 const surnames = ['강', '권', '김', '남', '문', '박', '백', '서', '송', '신', '안', '오', '유', '윤', '이', '임', '장', '정', '조', '최', '하', '한'];

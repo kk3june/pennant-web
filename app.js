@@ -25,6 +25,7 @@ let timer = null;
 state.teams ??= createTeams();
 const defaultTeams = createTeams();
 for (const club of state.teams) {
+  Object.assign(club, { name: TEAM_INFO[club.id].name, short: TEAM_INFO[club.id].short, color: TEAM_INFO[club.id].color, kit: TEAM_INFO[club.id].kit, alt: TEAM_INFO[club.id].alt });
   club.hitters.push(...defaultTeams[club.id].hitters.slice(club.hitters.length));
   for (const p of [...club.hitters, ...club.pitchers]) p.salary ??= salaryFor(p);
   if (!club.finance || club.finance.cash !== undefined) {
@@ -553,7 +554,7 @@ function playerCard(p, index, mine, bench = false) {
   const role = bench ? `후보 · ${p.bench ?? p.position}` : p.position ? `${index + 1}번 · ${p.position}` : starter ? '선발' : '불펜';
   return `<article class="player-card ${starter ? 'starter' : ''}" style="--club:${mine.color}">
     <header>
-      <svg viewBox="0 0 42 40" aria-hidden="true">${playerSprite(19, 35, mine.color, p.position ? 'batter' : 'pitcher')}</svg>
+      <svg viewBox="0 0 42 40" aria-hidden="true">${playerSprite(19, 35, mine.id, p.position ? 'batter' : 'pitcher')}</svg>
       <div><small>${role} · ${handLabel(p)} · ${p.age}세${p.rookie ? ' · 신인' : ''}</small><strong>${p.name} <small>#${number}</small></strong>${moraleBadge(p)}</div>
       ${bench ? benchControl(p, mine) : p.position ? `<div class="lineup-controls">
         <button title="위로" data-action="move" data-from="${index}" data-to="${index - 1}" ${index === 0 ? 'disabled' : ''}>↑</button>
@@ -831,15 +832,33 @@ function defensivePlay(event) {
   return play;
 }
 
-function playerSprite(x, y, color, role, path = '', action = '') {
+// 구단마다 고유 유니폼을 입는다. 두 팀 상의 색이 비슷하면 원정팀만 보조 유니폼으로 갈아입는다.
+function colorDistance(a, b) {
+  const rgb = hex => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const [x, y] = [rgb(a), rgb(b)];
+  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+}
+
+function uniform(teamId, game) {
+  const club = team(teamId);
+  const kit = club.kit ?? TEAM_INFO[teamId].kit;
+  if (!game || teamId === game.homeId) return kit;
+  const home = team(game.homeId).kit ?? TEAM_INFO[game.homeId].kit;
+  return colorDistance(kit.jersey, home.jersey) < 110 ? (club.alt ?? TEAM_INFO[teamId].alt) : kit;
+}
+
+function playerSprite(x, y, kit, role, path = '', action = '') {
+  if (typeof kit === 'number') kit = uniform(kit);
   const position = path ? `class="sprite-route" style="offset-path:path('${path}')"` : `transform="translate(${x} ${y})"`;
-  return `<g data-role="${role}" ${position} color="${color}">
+  return `<g data-role="${role}" ${position} color="${kit.jersey}">
     <ellipse cy="2" rx="8" ry="3" fill="#102a21" opacity=".57"/>
     <g class="pixel-player ${action}">
       <path d="M-5 0v-4h2v-4h-3v-6h-2v-5h3v-6h3v-2h7v2h3v5h-2v5h3v5h-4v6h3v4h-7v-5h-3v5z" fill="#163039"/>
       <path d="M-5-19h10v5H-5z" fill="#efb989"/>
-      <path d="M-5-24h10v5H-5zm10 4h4v2H5zM-5-14H5v8H-5zm-2 1h2v5h-2zm12 0h3v5H5z" fill="currentColor"/>
-      <path d="M-4-6h9v2H3v3H0v-3h-1v3h-3z" fill="#f0e4cb"/>
+      <path d="M-5-24h10v5H-5zm10 4h4v2H5z" fill="${kit.cap}"/>
+      <path d="M-5-14H5v8H-5zm-2 1h2v5h-2zm12 0h3v5H5z" fill="${kit.jersey}"/>
+      <path d="M-5-12h10v1H-5zm-2 3h2v1h-2zm12 0h3v1H5z" fill="${kit.trim}"/>
+      <path d="M-4-6h9v2H3v3H0v-3h-1v3h-3z" fill="${kit.pants}"/>
       ${role === 'batter' ? '<path d="M8-13h2v-4h2v-4h2v-4h2v6h-2v4h-2v4h-4z" fill="#e8bf82"/>' : ''}
     </g></g>`;
 }
@@ -852,8 +871,10 @@ function runnerPath(from, to) {
 function renderField(game, event, animate) {
   const bases = event?.bases ?? game.bases;
   const offenseId = event?.offenseId ?? (game.half === 'top' ? game.awayId : game.homeId);
-  const attack = team(offenseId).color;
-  const defense = team(offenseId === game.homeId ? game.awayId : game.homeId).color;
+  const defenseId = offenseId === game.homeId ? game.awayId : game.homeId;
+  const attackColor = team(offenseId).color;
+  const attack = uniform(offenseId, game);
+  const defense = uniform(defenseId, game);
   const isSteal = event?.outcome === 'SB' || event?.outcome === 'CS';
   const inPlay = ['1B', '2B', '3B', 'HR', 'GO', 'DP', 'FO', 'SF', 'SAC', 'BH', 'BF'].includes(event?.outcome);
   const hit = ['1B', '2B', '3B', 'HR', 'BH', 'BF'].includes(event?.outcome);
@@ -901,7 +922,7 @@ function renderField(game, event, animate) {
       ${moving ? `<circle class="field-ball ball-pitch" r="3.5" style="offset-path:path('M200 150 L200 247')"/>${contact}${throwBall}` : ''}
     </svg>
     <div class="field-caption">${caption}</div>
-    ${moving ? scoringEffect(event, attack) : ''}
+    ${moving ? scoringEffect(event, attackColor) : ''}
     ${event ? `<strong aria-hidden="true" class="field-result ${moving ? 'field-result-pop' : ''}" data-outcome="${event.outcome}">${labels[event.outcome]}${event.runs ? ` · +${event.runs}점` : ''}</strong>` : ''}
   </div>`;
 }
