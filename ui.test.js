@@ -120,11 +120,24 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
     }
     click('skip');
     assert.match(root.innerHTML, /BOX SCORE/);
+    assert.match(root.innerHTML, /사기 변화/);
     assert.match(root.innerHTML, /적용된 전술/);
     click('continue');
   }
   assert.match(root.innerHTML, /시즌 종료/);
   assert.match(root.innerHTML, /14 OF 14 GAMES/);
+  click('view', { view: 'squad' });
+  {
+    const saved = JSON.parse(storage.get('pennant-mvp-v1'));
+    const players = [...saved.teams[0].hitters, ...saved.teams[0].pitchers];
+    assert.ok(players.every(p => p.apps?.length === 5));
+    assert.ok(players.some(p => p.mood !== 55));
+    const target = players.find(p => !p.promise);
+    click('promise', { id: target.id });
+    assert.ok(JSON.parse(storage.get('pennant-mvp-v1')).teams[0].hitters.concat(JSON.parse(storage.get('pennant-mvp-v1')).teams[0].pitchers).find(p => p.id === target.id).promise);
+    assert.match(root.innerHTML, /라커룸 리더/);
+  }
+  click('view', { view: 'home' });
   assert.equal(reachedDecision, true);
   assert.equal(playsTested, true);
   await import('./app.js?guest-reload');
@@ -169,7 +182,8 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   assert.match(root.innerHTML, /data-action="play" disabled/);
   const firstPending = fresh.teams[0].hitters.find(p => p.contract?.status === 'pending');
   click('offer', { id: firstPending.id, kind: 'accept' });
-  assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).teams[0].hitters.find(p => p.id === firstPending.id).morale, '만족');
+  const accepted = JSON.parse(storage.get('pennant-mvp-v1')).teams[0].hitters.find(p => p.id === firstPending.id);
+  assert.equal(accepted.mood, Math.min(100, (firstPending.mood ?? 55) + 15));
   click('offer-all', { kind: 'compromise' });
   const negotiated = JSON.parse(storage.get('pennant-mvp-v1'));
   assert.ok(negotiated.teams[0].hitters.every(p => p.contract?.status !== 'pending'));

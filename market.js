@@ -98,9 +98,7 @@ export function sellPlayer(market, clubs, seller, playerId) {
   seller[group][seller[group].indexOf(player)] = back;
   buyer.finance.transfer = round1(buyer.finance.transfer - fee);
   seller.finance.transfer = round1(seller.finance.transfer + fee);
-  delete player.transferRequest;
-  player.morale = '보통';
-  back.morale = '보통';
+  for (const p of [player, back]) { delete p.transferRequest; delete p.promise; delete p.brokenPromise; delete p.apps; p.mood = 55; }
   delete back.contract;
   market.log.unshift({ buyerId: buyer.id, sellerId: seller.id, inName: player.name, outName: back.name, cost: fee });
   return { ok: true, message: `${player.name} → ${buyer.short} 이적 · ${back.name} 합류 · 이적료 ${fee}억`, inId: back.id, outId: player.id };

@@ -1,4 +1,5 @@
 import { salaryFor } from './data.js';
+import { changeMood, isUnhappy, moodOf } from './morale.js';
 
 const round1 = value => Math.round(value * 10) / 10;
 
@@ -27,29 +28,30 @@ export function pendingContracts(club) {
   return [...club.hitters, ...club.pitchers].filter(p => p.contract?.status === 'pending');
 }
 
-// 제안이 요구의 100% 이상이면 만족, 90% 이상이면 보통, 그보다 낮으면 불만.
-// 불만인데 이미 불만이었거나 35% 확률에 걸리면 이적을 요청한다.
+// 제안이 요구의 100% 이상이면 사기 +15, 90% 이상이면 그대로, 그보다 낮으면 -20.
+// 그 결과 사기가 나쁨(40 미만)인데 이미 나빴거나 35% 확률에 걸리면 이적을 요청한다.
 export function negotiate(p, kind, random) {
   if (p.contract?.status !== 'pending') return false;
   const offer = offersFor(p)[kind];
   if (offer === undefined) return false;
-  const before = p.morale ?? '보통';
+  const wasUnhappy = isUnhappy(p);
   const ratio = offer / p.contract.demand;
   p.salary = offer;
-  p.morale = ratio >= 1 ? '만족' : ratio >= 0.9 ? '보통' : '불만';
-  if (p.morale === '불만' && (before === '불만' || random() < 0.35)) p.transferRequest = true;
-  if (p.morale === '만족') p.transferRequest = false;
+  changeMood(p, ratio >= 1 ? 15 : ratio >= 0.9 ? 0 : -20);
+  if (isUnhappy(p) && (wasUnhappy || random() < 0.35)) p.transferRequest = true;
+  if (ratio >= 1) p.transferRequest = false;
   p.contract = { ...p.contract, status: 'done', offer };
   return true;
 }
 
-// 면담은 시즌마다 한 번. 이적 요청 중이면 설득이 더 어렵다.
+// 면담(달래기)은 시즌마다 한 번. 이적 요청 중이면 설득이 더 어렵다.
 export function talk(p, random) {
-  if (p.talked || (p.morale !== '불만' && !p.transferRequest)) return null;
+  if (p.talked || (!isUnhappy(p) && !p.transferRequest)) return null;
   p.talked = true;
   if (random() < (p.transferRequest ? 0.3 : 0.5)) {
-    p.morale = '보통';
+    p.mood = Math.max(moodOf(p), 50);
     p.transferRequest = false;
+    delete p.brokenPromise;
     return true;
   }
   return false;

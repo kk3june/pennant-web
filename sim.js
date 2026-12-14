@@ -20,9 +20,10 @@ export function resolvePlan(game, teamId, player, group, rival) {
 }
 
 // 상성: 좌우 조합(같은 손이면 투수 유리), 좌우 상대 능력치, 정교-구위·선구안-제구·장타-변화구 대결로 정한다. 양수면 타자 우세.
-// 선수 사기: 만족 +2, 불만 -5, 이적 요청 중이면 추가 -3.
+// 선수 사기(0~100, 기본 55)에 따른 능력치 보정: -6~+4, 이적 요청 중이면 추가 -3.
 export function moraleShift(p) {
-  return ({ 만족: 2, 불만: -5 }[p.morale] ?? 0) - (p.transferRequest ? 3 : 0);
+  const mood = p.mood ?? 55;
+  return Math.max(-6, Math.min(4, Math.round((mood - 55) / 9))) - (p.transferRequest ? 3 : 0);
 }
 
 export function matchup(hitter, pitcher) {
