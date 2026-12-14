@@ -118,6 +118,20 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
       assert.match(root.innerHTML, /sprite-route/);
       const afterSteal = JSON.parse(storage.get('pennant-mvp-v1')).currentGame;
       assert.equal(afterSteal.decisions.at(-1).kind, 'steal');
+      {
+        let effect = false;
+        for (let i = 0; i < 200 && !effect; i++) {
+          if (JSON.parse(storage.get('pennant-mvp-v1')).currentGame.finished) break;
+          click('step');
+          const last = JSON.parse(storage.get('pennant-mvp-v1')).currentGame.events.at(-1);
+          if (last.runs) {
+            assert.match(root.innerHTML, last.outcome === 'HR' ? /class="fx-homer"/ : /class="fx-run"/);
+            assert.match(root.innerHTML, /class="score-bump"/);
+            effect = true;
+          } else assert.doesNotMatch(root.innerHTML, /fx-homer|fx-run/);
+        }
+        assert.ok(effect);
+      }
     }
     if (round >= 2 && !playsTested) {
       for (let i = 0; i < 40 && !root.innerHTML.includes('data-action="ibb"'); i++) click('step');
