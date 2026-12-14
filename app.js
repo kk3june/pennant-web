@@ -171,6 +171,7 @@ function playPostseason() {
     if (isMine) {
       state.currentGame = createGame(team(homeId), team(awayId), options);
       state.currentGame.postseason = ps.stage;
+      state.gameHidden = false;
     } else recordPostseason(simulateGame(team(homeId), team(awayId), options));
   }
   if (!state.currentGame) advancePostseason();
@@ -233,7 +234,7 @@ function playRound() {
       tactics: isMine ? { [state.teamId]: state.tactics } : {},
       managedTeamId: isMine ? state.teamId : null
     };
-    if (isMine) state.currentGame = createGame(team(homeId), team(awayId), options);
+    if (isMine) { state.currentGame = createGame(team(homeId), team(awayId), options); state.gameHidden = false; }
     else updateStandings(simulateGame(team(homeId), team(awayId), options));
   }
   state.round++;
@@ -416,10 +417,23 @@ function nextOpponent() {
   return pair ? { opponent: team(pair[0] === state.teamId ? pair[1] : pair[0]), home: pair[0] === state.teamId } : null;
 }
 
+function brandButton() {
+  return `<button class="brand" data-action="nav" data-to="${state.teamId === null ? 'intro' : 'home'}" aria-label="${state.teamId === null ? '처음 화면' : '홈'}"><span class="brand-mark">P</span><span>PENNANT</span></button>`;
+}
+
+function backButton() {
+  return `<button class="back-button" data-action="back" aria-label="뒤로가기">← 뒤로</button>`;
+}
+
 function renderPicker() {
-  return `<div class="shell pick-shell"><header class="topbar"><div class="brand"><span class="brand-mark">P</span><span>PENNANT</span></div><span class="top-meta">FICTIONAL BASEBALL LEAGUE</span></header>
-  <section class="pick-hero"><p class="eyebrow">YOUR CLUB. YOUR CALL.</p><h1>야구의 다음 장면을<br><em>직접 결정하세요.</em></h1><p>컴퓨터가 운영하는 7개 구단과 홈·원정 14경기를 치러 리그 우승에 도전하세요.</p><button class="primary guest-start" data-action="guest-start">게스트로 바로 시작 →</button></section>
+  if (state.pickStep === 'clubs') {
+    return `<div class="shell pick-shell"><header class="topbar"><div class="top-left">${brandButton()}</div><span class="top-meta">FICTIONAL BASEBALL LEAGUE</span></header>
+  <section class="pick-hero pick-step"><button class="back-button" data-action="nav" data-to="intro">← 처음으로</button><p class="eyebrow">STEP 1 · CHOOSE YOUR CLUB</p><h1>운영할 구단을 고르세요</h1><p>8개 가상 구단 중 하나를 맡아 14경기 정규시즌과 포스트시즌에 도전합니다. 팀 능력치는 선수 능력치로 계산한 값입니다.</p></section>
   <section class="pick-grid">${teams.map(t => `<button class="club-card" data-action="select" data-id="${t.id}" style="--club:${t.color}"><span class="club-icon">${t.short.slice(0, 1)}</span><span class="club-city">${t.city}</span><strong>${t.short}</strong><span class="club-rating">종합 ${teamRatings(t).overall} · 타격 ${teamRatings(t).batting} · 투수 ${teamRatings(t).pitching}</span><span class="club-arrow">구단 선택 ↗</span></button>`).join('')}</section>
+  <footer class="foot">PENNANT · 브라우저에서 바로 시작하는 가상 야구 리그</footer></div>`;
+  }
+  return `<div class="shell pick-shell"><header class="topbar"><div class="top-left">${brandButton()}</div><span class="top-meta">FICTIONAL BASEBALL LEAGUE</span></header>
+  <section class="pick-hero"><p class="eyebrow">YOUR CLUB. YOUR CALL.</p><h1>야구의 다음 장면을<br><em>직접 결정하세요.</em></h1><p>컴퓨터가 운영하는 7개 구단과 홈·원정 14경기를 치러 리그 우승에 도전하세요.</p><button class="primary guest-start" data-action="guest-start">게스트로 바로 시작 →</button></section>
   <footer class="foot">PENNANT · 브라우저에서 바로 시작하는 가상 야구 리그</footer></div>`;
 }
 
@@ -561,6 +575,13 @@ function postseasonPanel(rank) {
 }
 
 function roundPanel(next, rank) {
+  if (state.currentGame) {
+    const game = state.currentGame;
+    return `<section class="panel next-card"><p class="eyebrow">${game.postseason ? '포스트시즌' : `${state.round}라운드`} · 진행 중</p>
+      <h2>${team(game.awayId).short} ${game.score[game.awayId]} : ${game.score[game.homeId]} ${team(game.homeId).short}</h2>
+      <p class="condition">${game.finished ? '경기가 끝났습니다. 결과를 확인하세요.' : `${game.inning}회 ${game.half === 'top' ? '초' : '말'} · ${game.outs}아웃`}</p>
+      <button class="primary" data-action="nav" data-to="game">경기로 돌아가기 →</button></section>`;
+  }
   if (!next) return postseasonPanel(rank);
   const mine = team(state.teamId);
   const opponent = next.opponent;
@@ -681,9 +702,10 @@ function renderDashboard() {
   const view = VIEWS.some(([id]) => id === state.view) ? state.view : 'home';
   const badges = { contracts: pendingContracts(mine).length, squad: squadMorale(mine).unhappy + squadMorale(mine).requests, home: inboxItems().length };
   const nav = `<nav class="side-nav" aria-label="구단 메뉴">${VIEWS.map(([id, label]) => `<button data-action="view" data-view="${id}" class="${view === id ? 'selected' : ''}" aria-current="${view === id ? 'page' : 'false'}">${label}${badges[id] ? `<span class="nav-badge">${badges[id]}</span>` : ''}</button>`).join('')}</nav>`;
-  return `<div class="shell"><header class="topbar"><div class="brand"><span class="brand-mark">P</span><span>PENNANT</span></div><span class="top-meta">SEASON ${String(state.season).padStart(2, '0')} <span class="divider">/</span> ${state.round} OF ${schedule.length} GAMES</span></header>
+  return `<div class="shell"><header class="topbar"><div class="top-left">${brandButton()}${view !== 'home' ? backButton() : ''}</div><span class="top-meta">SEASON ${String(state.season).padStart(2, '0')} <span class="divider">/</span> ${state.round} OF ${schedule.length} GAMES</span></header>
   <div class="manager">${nav}<main>
   <section class="club-strip" style="--club:${mine.color}"><span class="match-icon">${mine.short.slice(0, 1)}</span><div><h1>${mine.name}</h1><p>${ordinal(rank)} · ${rec.w}승 ${rec.l}패 ${rec.t}무 · 목표 ${GOALS[state.goal].text} · 사기 ${squadMorale(mine).label}</p></div><span class="next-chip">${next ? `다음 · ${next.home ? '홈' : '원정'} ${next.opponent.short}` : '정규시즌 종료'}</span></section>
+  ${state.currentGame ? `<button class="live-banner" data-action="nav" data-to="game"><span>${state.currentGame.finished ? '경기 종료 · 결과 확인' : '경기 진행 중'} · ${team(state.currentGame.awayId).short} ${state.currentGame.score[state.currentGame.awayId]} : ${state.currentGame.score[state.currentGame.homeId]} ${team(state.currentGame.homeId).short}</span><strong>경기로 돌아가기 →</strong></button>` : ''}
   ${renderView(view, next, rank)}</main></div><footer class="foot"><span>가상 구단과 가상 선수로 구성된 독립 작품</span><button data-action="reset">새 구단으로 시작</button></footer></div>`;
 }
 
@@ -934,22 +956,70 @@ function renderGame(animate) {
   const nextSituation = !ended && nextBatter ? `다음 · ${game.inning}회 ${game.half === 'top' ? '초' : '말'} · ${game.outs}아웃 · ${nextBatter.name} 타석` : '';
   const mine = team(state.teamId);
   const progress = ended ? 100 : Math.min(98, Math.round(((game.inning - 1 + (game.half === 'bottom' ? 0.5 : 0)) / 9) * 100));
-  return `<div class="shell"><header class="topbar"><div class="brand"><span class="brand-mark">P</span><span>PENNANT</span></div><span class="top-meta">SEASON ${String(state.season).padStart(2, '0')} <span class="divider">/</span> ${game.postseason ? `POSTSEASON ${game.postseason === 'semi' ? 'SEMIFINAL' : 'FINAL'}` : `GAME ${state.round}`}</span></header>
+  return `<div class="shell"><header class="topbar"><div class="top-left">${brandButton()}<button class="back-button" data-action="nav" data-to="home">← 구단 화면</button></div><span class="top-meta">SEASON ${String(state.season).padStart(2, '0')} <span class="divider">/</span> ${game.postseason ? `POSTSEASON ${game.postseason === 'semi' ? 'SEMIFINAL' : 'FINAL'}` : `GAME ${state.round}`}</span></header>
     <main><div class="game-top"><div><p class="eyebrow">LIVE MATCH CENTER</p><h1>${team(game.awayId).short} <span>vs</span> ${team(game.homeId).short}</h1></div><span class="game-status">${ended ? 'FINAL' : 'IN PROGRESS'}</span></div>
     <div class="game-grid"><section class="panel watch-panel">${renderLineScore(game, event)}${renderField(game, event, animate)}<div class="play-call"><span>${event ? event.runnerName ?? `${event.batterName} · ${event.pitcherName} 상대` : '플레이 버튼을 눌러 경기를 관전하세요.'}</span><strong>${event ? `${labels[event.outcome]}${event.runs ? ` · ${event.runs}득점` : ''}` : 'PLAY BALL'}</strong>${event?.note ? `<span>${event.hitAndRun ? '히트앤드런 · ' : ''}${event.note}</span>` : ''}${pitchLog(event)}${nextSituation ? `<span>${nextSituation}</span>` : ''}</div><div class="watch-controls"><button data-action="step" ${ended ? 'disabled' : ''}>다음 타석 ›</button><button data-action="auto" ${ended ? 'disabled' : ''}>${timer ? '일시정지' : '자동 관전 ▶'}</button><button data-action="decision" ${ended ? 'disabled' : ''}>승부처로 ›</button><button data-action="skip" ${ended ? 'disabled' : ''}>결과 바로 보기 »</button></div><div class="speed-controls" role="group" aria-label="자동 관전 속도"><span>자동 관전 속도</span>${SPEEDS.map(v => `<button data-action="speed" data-value="${v}" class="${state.speed === v ? 'selected' : ''}" aria-pressed="${state.speed === v}">${v}x</button>`).join('')}</div><div class="progress"><div style="width:${progress}%"></div></div></section>
     <aside class="panel game-side">${renderLiveControls(game)}<p class="eyebrow">MATCH FEED</p><h2>주요 장면</h2><div class="feed">${game.events.filter(e => e.runs || e.runnerName).slice(-7).reverse().map(e => `<div class="feed-item"><small>${e.inning}회 ${e.half === 'top' ? '초' : '말'}</small><strong>${e.runnerName ?? e.batterName} ${labels[e.outcome]}</strong><span>${e.runs ? `${e.runs}득점` : ''}</span></div>`).join('') || '<p class="empty">경기가 시작되면 주요 장면이 여기에 표시됩니다.</p>'}</div>${ended ? `<div class="result-callout"><span>${game.winnerId === null ? '무승부' : game.winnerId === mine.id ? '승리' : '패배'}</span><strong>${team(game.awayId).short} ${game.score[game.awayId]} : ${game.score[game.homeId]} ${team(game.homeId).short}</strong></div><button class="primary" data-action="continue">${game.postseason ? '포스트시즌으로 →' : state.round === schedule.length ? '시즌 결과 보기 →' : '다음 경기 준비 →'}</button>` : ''}</aside></div>${ended ? `${moraleChangesPanel(game)}${renderTacticReview(game)}${renderBoxScore(game)}` : ''}</main><footer class="foot">경기 장면과 기록표는 동일한 시뮬레이션 결과를 사용합니다.</footer></div>`;
 }
 
-function render(animate = false) {
-  document.getElementById('app').innerHTML = state.teamId === null ? renderPicker() : state.currentGame ? renderGame(animate) : renderDashboard();
+// 화면 경로: intro·clubs(구단 선택 전), game(경기), 그 밖에는 구단 메뉴 이름. 주소 해시와 브라우저 기록에 맞춘다.
+let currentRoute = null;
+let navDepth = 0;
+let fromHistory = false;
+
+function routeOf() {
+  if (state.teamId === null) return state.pickStep === 'clubs' ? 'clubs' : 'intro';
+  if (state.currentGame && !state.gameHidden) return 'game';
+  return VIEWS.some(([id]) => id === state.view) ? state.view : 'home';
 }
+
+function applyRoute(route) {
+  if (state.teamId === null) { state.pickStep = route === 'clubs' ? 'clubs' : 'intro'; return; }
+  if (route === 'game') { if (state.currentGame) state.gameHidden = false; return; }
+  if (!VIEWS.some(([id]) => id === route)) route = 'home';
+  if (state.currentGame) { stop(); state.gameHidden = true; }
+  state.view = route;
+}
+
+function navigate(route) {
+  applyRoute(route);
+  persist();
+  render();
+  window.scrollTo?.(0, 0);
+}
+
+function syncHistory() {
+  const route = routeOf();
+  if (route === currentRoute) return;
+  const history = window.history;
+  if (currentRoute === null || fromHistory) history?.replaceState?.(null, '', `#${route}`);
+  else { history?.pushState?.(null, '', `#${route}`); navDepth++; }
+  currentRoute = route;
+}
+
+function render(animate = false) {
+  document.getElementById('app').innerHTML = state.teamId === null ? renderPicker() : state.currentGame && !state.gameHidden ? renderGame(animate) : renderDashboard();
+  syncHistory();
+}
+
+window.addEventListener?.('popstate', () => {
+  const route = (window.location?.hash ?? '').replace('#', '');
+  navDepth = Math.max(0, navDepth - 1);
+  fromHistory = true;
+  applyRoute(route);
+  persist();
+  render();
+  fromHistory = false;
+});
 
 document.getElementById('app').addEventListener('click', (e) => {
   const button = e.target.closest('[data-action]');
   if (!button || button.disabled) return;
   const action = button.dataset.action;
   if (action === 'select') selectTeam(Number(button.dataset.id));
-  if (action === 'guest-start') selectTeam(0);
+  if (action === 'guest-start') navigate('clubs');
+  if (action === 'nav') navigate(button.dataset.to);
+  if (action === 'back') { if (navDepth > 0 && window.history?.back) window.history.back(); else navigate('home'); }
   if (action === 'move') {
     const from = Number(button.dataset.from), to = Number(button.dataset.to);
     [state.lineup[from], state.lineup[to]] = [state.lineup[to], state.lineup[from]];
@@ -958,7 +1028,7 @@ document.getElementById('app').addEventListener('click', (e) => {
   if (action === 'tactic') { state.tactics[button.dataset.group] = button.dataset.value; persist(); render(); }
   if (action === 'next-season') startNextSeason();
   if (action === 'postseason') playPostseason();
-  if (action === 'view') { state.view = button.dataset.view; persist(); render(); window.scrollTo?.(0, 0); }
+  if (action === 'view') navigate(button.dataset.view);
   if (action === 'offer' || action === 'offer-all') {
     const mine = team(state.teamId);
     const targets = action === 'offer' ? pendingContracts(mine).filter(p => p.id === button.dataset.id) : pendingContracts(mine);
@@ -1034,7 +1104,7 @@ document.getElementById('app').addEventListener('click', (e) => {
     else { startAuto(); render(); }
   }
   if (action === 'live-tactic') { stop(); changeTactic(state.currentGame, state.teamId, button.dataset.group, button.dataset.value); persist(); render(); }
-  if (action === 'continue') { stop(); state.currentGame = null; state.view = 'home'; persist(); render(); }
+  if (action === 'continue') { stop(); state.currentGame = null; state.gameHidden = false; state.view = 'home'; persist(); render(); }
   if (action === 'reset' && window.confirm('현재 구단과 지난 시즌 기록을 모두 지우고 새로 시작할까요?')) {
     stop();
     localStorage.setItem(key, JSON.stringify({ ...freshLeague(), cup: state.cup }));

@@ -300,3 +300,11 @@ button.primary:disabled { opacity: .45; cursor: not-allowed; }
 }
 .mood-score { font-size: 28px; color: #f2ca92; }
 .role-line { display: block; margin-top: 3px; color: #c7a879 !important; }
+.top-left { display: flex; align-items: center; gap: 14px; }
+button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
+.back-button { min-height: 32px; padding: 0 12px; border: 1px solid #455559; border-radius: 16px; background: transparent; color: #d9e2db; font-size: 12px; font-weight: 700; }
+.back-button:hover { background: #22343a; }
+.pick-step .back-button { margin-bottom: 22px; }
+.live-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 14px 20px; border: 1px solid #b78d5d; border-radius: 10px; background: #2c2a22; color: #f2ca92; font-size: 13px; text-align: left; }
+@media (max-width: 540px) { .top-left { gap: 8px; } .back-button { padding: 0 9px; font-size: 11px; } .brand span:last-child { display: none; } }
+.recent-row .morale { width: auto; }
