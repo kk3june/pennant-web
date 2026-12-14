@@ -13,17 +13,26 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   assert.match(root.innerHTML, /구단 선택/);
   assert.match(root.innerHTML, /종합 \d+ · 타격 \d+ · 투수 \d+/);
   click('guest-start');
+  assert.match(root.innerHTML, /할 일/);
+  assert.match(root.innerHTML, /이적시장이 열려 있습니다/);
+  assert.match(root.innerHTML, /data-action="play"/);
+  assert.doesNotMatch(root.innerHTML, /오늘의 타순/);
+  click('view', { view: 'squad' });
+  assert.match(root.innerHTML, /aria-current="page">라커룸/);
   assert.match(root.innerHTML, /오늘의 타순/);
   assert.match(root.innerHTML, /\d+세/);
-  assert.match(root.innerHTML, /전술 보드/);
+  assert.match(root.innerHTML, /선수단 사기 · /);
+  assert.equal(root.innerHTML.match(/title="사기 /g).length >= 17, true);
   assert.match(root.innerHTML, /팀 능력치/);
   assert.equal(root.innerHTML.match(/class="player-card /g).length, 17);
   assert.match(root.innerHTML, /후보 선수/);
   listeners.change({ target: { dataset: { bench: 't0h11' }, value: '8' } });
   assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).lineup[8], 't0h11');
   listeners.change({ target: { name: 'starter', value: 't0p2' } });
-  assert.match(root.innerHTML, /이적시장/);
+  click('view', { view: 'market' });
+  assert.match(root.innerHTML, /TRANSFER MARKET/);
   assert.match(root.innerHTML, /구단 재정/);
+  assert.doesNotMatch(root.innerHTML, /오늘의 타순/);
   {
     const saved = JSON.parse(storage.get('pennant-mvp-v1'));
     const agent = saved.market.freeAgents.filter(p => !p.position).sort((a, b) => a.salary - b.salary)[0];
@@ -37,6 +46,14 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   }
   assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).pitcherId, 't0p2');
   assert.doesNotMatch(root.innerHTML, /비동기 컵/);
+  click('view', { view: 'contracts' });
+  assert.match(root.innerHTML, /선수 계약/);
+  click('view', { view: 'league' });
+  assert.match(root.innerHTML, /리그 순위/);
+  click('view', { view: 'club' });
+  assert.match(root.innerHTML, /구단주 목표/);
+  click('view', { view: 'tactics' });
+  assert.match(root.innerHTML, /전술 보드/);
   click('tactic', { group: 'batting', value: 'power' });
   click('tactic', { group: 'late', value: 'protect' });
   assert.match(root.innerHTML, /aria-pressed="true"><strong>장타/);

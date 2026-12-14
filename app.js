@@ -195,6 +195,7 @@ function startNextSeason() {
   state.market = { season: state.season, freeAgents: makeFreeAgents(state.season), log: [] };
   cpuSignings(state.market, teams, state.teamId);
   state.marketMessage = '';
+  state.view = 'home';
   state.round = 0;
   state.trackedFrom = 1;
   state.load = {};
@@ -303,9 +304,26 @@ function financePanel() {
 
 const MORALE_CLASS = { 만족: 'happy', 보통: 'ok', 불만: 'unhappy' };
 
+const MORALE_ICON = { 만족: '▲', 보통: '●', 불만: '▼' };
+
 function moraleBadge(p) {
   const morale = p.morale ?? '보통';
-  return `${morale === '보통' ? '' : `<span class="morale morale-${MORALE_CLASS[morale]}">${morale}</span>`}${p.transferRequest ? '<span class="morale morale-unhappy">이적 요청</span>' : ''}`;
+  return `<span class="morale morale-${MORALE_CLASS[morale]}" title="사기 ${morale}">${MORALE_ICON[morale]} ${morale}</span>${p.transferRequest ? '<span class="morale morale-unhappy">이적 요청</span>' : ''}`;
+}
+
+function squadMorale(club) {
+  const players = [...club.hitters, ...club.pitchers];
+  const count = level => players.filter(p => (p.morale ?? '보통') === level).length;
+  const score = (count('만족') - count('불만') - players.filter(p => p.transferRequest).length) / players.length;
+  return { happy: count('만족'), ok: count('보통'), unhappy: count('불만'), requests: players.filter(p => p.transferRequest).length,
+    label: score >= 0.25 ? '좋음' : score <= -0.25 ? '나쁨' : '보통' };
+}
+
+function moraleSummary() {
+  const m = squadMorale(team(state.teamId));
+  return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">DRESSING ROOM</p><h2>선수단 사기 · ${m.label}</h2></div></div>
+    <div class="morale-grid"><div><span class="morale morale-happy">▲ 만족</span><strong>${m.happy}</strong></div><div><span class="morale morale-ok">● 보통</span><strong>${m.ok}</strong></div><div><span class="morale morale-unhappy">▼ 불만</span><strong>${m.unhappy}</strong></div><div><span class="morale morale-unhappy">이적 요청</span><strong>${m.requests}</strong></div></div>
+    <p class="card-note">사기는 연봉 협상 결과로 정해집니다. 만족이면 경기력 +2, 불만이면 -5, 이적 요청 중이면 추가로 -3입니다.</p></section>`;
 }
 
 function negotiationPanel() {
@@ -543,7 +561,7 @@ function roundPanel(next, rank) {
     </div>`).join('<span class="versus">VS</span>')}</div>
     <p class="condition">상대 선발 · 구위 ${pitcher.stuff} / 제구 ${pitcher.control} / 변화구 ${pitcher.breaking}</p>
     <p class="condition">내 선발 · ${readiness(starterFor(mine), state.load)}</p>
-    ${seasonBlocker() ? `<p class="pause-hint">${seasonBlocker()} · 해결해야 시즌을 시작할 수 있습니다.</p>` : ''}
+    ${seasonBlocker() ? `<p class="pause-hint">${seasonBlocker()} · 해결해야 시즌을 시작할 수 있습니다. <button class="link-button" data-action="view" data-view="${pendingContracts(team(state.teamId)).length ? 'contracts' : 'market'}">해결하러 가기 ›</button></p>` : ''}
     <button class="primary" data-action="play" ${seasonBlocker() ? 'disabled' : ''}>경기 시작 →</button>
     <p class="card-note">상대한 타자 수만큼 피로가 쌓이고 매 경기 후 9타자분을 회복합니다.</p>
   </section>`;
@@ -574,16 +592,82 @@ function offseasonPanel() {
   </section>`;
 }
 
+const VIEWS = [
+  ['home', '홈'], ['squad', '라커룸'], ['tactics', '전술'], ['contracts', '연봉 협상'],
+  ['market', '이적시장'], ['league', '리그'], ['club', '구단']
+];
+
+function inboxItems() {
+  const mine = team(state.teamId);
+  const items = [];
+  const pending = pendingContracts(mine).length;
+  const m = squadMorale(mine);
+  if (pending) items.push(['contracts', `연봉 협상이 남은 선수 ${pending}명`, '협상을 마쳐야 시즌 첫 경기를 시작할 수 있습니다.']);
+  if (state.round === 0 && payroll(mine) > mine.finance.operating) items.push(['market', '연봉 총액이 운영재정을 넘었습니다', `연봉 총액 ${money(payroll(mine))} / 운영재정 ${money(mine.finance.operating)}`]);
+  if (m.requests) items.push(['squad', `이적을 요청한 선수 ${m.requests}명`, '면담으로 설득하거나 이적을 허용하세요.']);
+  else if (m.unhappy) items.push(['squad', `불만인 선수 ${m.unhappy}명`, '불만인 선수는 경기력이 떨어집니다.']);
+  if (state.round === 0 && !state.currentGame) items.push(['market', '이적시장이 열려 있습니다', '시즌 첫 경기 전까지 FA 영입과 트레이드를 할 수 있습니다.']);
+  if (state.offseason?.season === state.season && state.round === 0) items.push(['club', `시즌 ${state.season} 선수단 변화`, '성장·하락한 선수와 은퇴·신인을 확인하세요.']);
+  return items;
+}
+
+function inboxPanel() {
+  const items = inboxItems();
+  return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">INBOX</p><h2>할 일</h2></div></div>
+    ${items.map(([view, title, note]) => `<button class="inbox-item" data-action="view" data-view="${view}"><strong>${title}</strong><small>${note}</small><span>${VIEWS.find(v => v[0] === view)[1]} ›</span></button>`).join('') || '<p class="empty">처리할 일이 없습니다. 다음 경기를 준비하세요.</p>'}</section>`;
+}
+
+function recentPanel() {
+  return `<section class="panel recent"><div class="panel-heading"><div><p class="eyebrow">RECENT GAMES</p><h2>경기 기록</h2></div></div>${state.results.length ? state.results.map(r => `<div class="recent-row"><span>${r.round}R</span><strong>${team(r.awayId).short} ${r.awayScore} : ${r.homeScore} ${team(r.homeId).short}</strong><em class="${r.winnerId === state.teamId ? 'win' : ''}">${r.winnerId === null ? '무' : r.winnerId === state.teamId ? '승' : '패'}</em></div>`).join('') : '<p class="empty">아직 치른 경기가 없습니다.</p>'}</section>`;
+}
+
+function standingsPanel() {
+  return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">LEAGUE TABLE</p><h2>리그 순위</h2></div></div>${renderStandings()}</section>`;
+}
+
+function contractsOverview() {
+  const mine = team(state.teamId);
+  const rows = [...mine.hitters, ...mine.pitchers].sort((a, b) => b.salary - a.salary);
+  return `<section class="panel market-panel"><div class="panel-heading"><div><p class="eyebrow">PAYROLL</p><h2>선수 계약</h2></div><span class="subtle">연봉 순</span></div>
+    ${rows.map(p => `<div class="market-row"><div><strong>${p.name} ${moraleBadge(p)}</strong><small>${p.position ?? '투수'} · ${p.age}세 · 종합 ${playerOverall(p)}</small></div><span>${money(p.salary)}</span></div>`).join('')}
+    <p class="card-note">연봉 협상은 시즌이 끝난 뒤 새 시즌 첫 경기 전에 열립니다.</p></section>`;
+}
+
+function closedMarket() {
+  const log = state.market.log.slice(0, 8).map(l => `<div class="recent-row"><strong>${team(l.buyerId).short} · ${l.inName} 영입</strong>${l.outName} ${l.sellerId === null ? '방출' : `→ ${team(l.sellerId).short}`}</div>`).join('');
+  return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">TRANSFER MARKET</p><h2>이적시장 마감</h2></div></div>
+    <p class="empty">이적시장은 시즌이 끝난 뒤 새 시즌 첫 경기 전까지 열립니다.</p>${log ? `<h3>이번 시즌 이적</h3>${log}` : ''}</section>`;
+}
+
+function goalPanel() {
+  return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">BOARD</p><h2>구단주 목표</h2></div></div>
+    <div class="rating-row finance-row"><span>목표</span><div></div><strong>${GOALS[state.goal].text}</strong></div>
+    <div class="rating-row"><span>신뢰</span><div class="rating-bar"><i style="width:${state.trust}%"></i></div><strong>${state.trust}</strong></div>
+    <p class="card-note">목표를 달성하면 신뢰도가 오르고 다음 오프시즌에 27세 이하 선수의 성장 폭이 커집니다.</p></section>`;
+}
+
+function renderView(view, next, rank) {
+  if (view === 'squad') return `<div class="content-grid"><div>${moralePanel()}${renderLineup()}</div><div class="league-side">${moraleSummary()}${ratingsPanel()}</div></div>`;
+  if (view === 'tactics') return `<div class="content-grid"><div>${renderTactics()}</div><div class="league-side">${ratingsPanel()}</div></div>`;
+  if (view === 'contracts') return `<div class="content-grid"><div>${negotiationPanel() || contractsOverview()}</div><div class="league-side">${financePanel()}${moraleSummary()}</div></div>`;
+  if (view === 'market') return `<div class="content-grid"><div>${marketPanel() || closedMarket()}</div><div class="league-side">${financePanel()}</div></div>`;
+  if (view === 'league') return `<div class="content-grid"><div>${standingsPanel()}${recentPanel()}</div><div class="league-side">${seasonPanel()}</div></div>`;
+  if (view === 'club') return `<div class="content-grid"><div>${goalPanel()}${offseasonPanel()}</div><div class="league-side">${financePanel()}${ratingsPanel()}</div></div>`;
+  return `<div class="content-grid"><div>${inboxPanel()}${recentPanel()}</div><div class="league-side">${roundPanel(next, rank)}${standingsPanel()}</div></div>`;
+}
+
 function renderDashboard() {
   const mine = team(state.teamId);
   const next = nextOpponent();
   const rank = rankRows().findIndex(t => t.id === mine.id) + 1;
   const rec = state.standings[mine.id];
+  const view = VIEWS.some(([id]) => id === state.view) ? state.view : 'home';
+  const badges = { contracts: pendingContracts(mine).length, squad: squadMorale(mine).unhappy + squadMorale(mine).requests, home: inboxItems().length };
+  const nav = `<nav class="side-nav" aria-label="구단 메뉴">${VIEWS.map(([id, label]) => `<button data-action="view" data-view="${id}" class="${view === id ? 'selected' : ''}" aria-current="${view === id ? 'page' : 'false'}">${label}${badges[id] ? `<span class="nav-badge">${badges[id]}</span>` : ''}</button>`).join('')}</nav>`;
   return `<div class="shell"><header class="topbar"><div class="brand"><span class="brand-mark">P</span><span>PENNANT</span></div><span class="top-meta">SEASON ${String(state.season).padStart(2, '0')} <span class="divider">/</span> ${state.round} OF ${schedule.length} GAMES</span></header>
-  <main><section class="hero"><div><p class="eyebrow">FRANCHISE CONTROL</p><h1>${mine.name}</h1><p>싱글 리그 · 8개 구단 · 홈과 원정 각 7경기 · 상위 4팀 포스트시즌</p></div><div class="hero-badge" style="--club:${mine.color}">${mine.short.slice(0, 1)}</div></section>
-  <div class="summary-grid"><div class="summary"><span>구단주 목표 · 신뢰도 ${state.trust}</span><strong class="goal">${GOALS[state.goal].text}</strong></div><div class="summary"><span>현재 순위</span><strong>${ordinal(rank)} <small>/ 8</small></strong></div><div class="summary"><span>시즌 성적</span><strong>${rec.w}<small>승</small> ${rec.l}<small>패</small> ${rec.t}<small>무</small></strong></div><div class="summary"><span>다음 경기</span><strong>${next ? next.opponent.short : '시즌 종료'}</strong><small>${next ? `${next.home ? '홈' : '원정'} · ${state.round + 1}라운드` : '모든 일정 완료'}</small></div></div>
-  <div class="content-grid"><div>${negotiationPanel()}${moralePanel()}${marketPanel()}${renderTactics()}${renderLineup()}<section class="panel recent"><div class="panel-heading"><div><p class="eyebrow">RECENT GAMES</p><h2>경기 기록</h2></div></div>${state.results.length ? state.results.map(r => `<div class="recent-row"><span>${r.round}R</span><strong>${team(r.awayId).short} ${r.awayScore} : ${r.homeScore} ${team(r.homeId).short}</strong><em class="${r.winnerId === state.teamId ? 'win' : ''}">${r.winnerId === null ? '무' : r.winnerId === state.teamId ? '승' : '패'}</em></div>`).join('') : '<p class="empty">아직 치른 경기가 없습니다.</p>'}</section></div>
-  <div class="league-side">${roundPanel(next, rank)}${ratingsPanel()}${financePanel()}${offseasonPanel()}<section class="panel"><div class="panel-heading"><div><p class="eyebrow">LEAGUE TABLE</p><h2>리그 순위</h2></div></div>${renderStandings()}</section>${seasonPanel()}</div></div></main><footer class="foot"><span>가상 구단과 가상 선수로 구성된 독립 작품</span><button data-action="reset">새 구단으로 시작</button></footer></div>`;
+  <div class="manager">${nav}<main>
+  <section class="club-strip" style="--club:${mine.color}"><span class="match-icon">${mine.short.slice(0, 1)}</span><div><h1>${mine.name}</h1><p>${ordinal(rank)} · ${rec.w}승 ${rec.l}패 ${rec.t}무 · 목표 ${GOALS[state.goal].text} · 사기 ${squadMorale(mine).label}</p></div><span class="next-chip">${next ? `다음 · ${next.home ? '홈' : '원정'} ${next.opponent.short}` : '정규시즌 종료'}</span></section>
+  ${renderView(view, next, rank)}</main></div><footer class="foot"><span>가상 구단과 가상 선수로 구성된 독립 작품</span><button data-action="reset">새 구단으로 시작</button></footer></div>`;
 }
 
 const basesOnField = [[200, 254], [309, 171], [200, 91], [91, 171]];
@@ -806,7 +890,7 @@ function renderLiveControls(game) {
   const next = resolvePlan(game, mine.id, player, batting ? 'batting' : 'pitching', rival);
   const instruction = tacticOptions[batting ? 0 : 1].choices.find(([value]) => value === next.value)[1];
   return `<div class="live-controls"><h3>벤치 지시</h3>${game.pauseReason ? `<div class="pause-hint">${game.pauseReason}</div>` : ''}${renderPlays(game, batting)}${renderSubstitutes(game, mine, batting, player)}
-    <div class="next-order"><strong>${player.name} · ${batting ? '타격' : '투구'} ${batting && game.hitAndRun === mine.id ? '히트앤드런' : instruction}</strong> (${batting && game.hitAndRun === mine.id ? '작전' : next.source})
+    <div class="next-order"><strong>${player.name} ${moraleBadge(player)} · ${batting ? '타격' : '투구'} ${batting && game.hitAndRun === mine.id ? '히트앤드런' : instruction}</strong> (${batting && game.hitAndRun === mine.id ? '작전' : next.source})
     <p>상대 ${rival.name} · ${handLabel(rival)} · 상성 능력치 ${player[rival.hand]} 대 ${rival[player.hand]}</p>
     ${batting ? matchupLine(player, rival, next.value, (game.tactics[other.id] ?? DEFAULT_TACTICS).pitching) : matchupLine(rival, player, (game.tactics[other.id] ?? DEFAULT_TACTICS).batting, next.value)}
     ${playerPlan(player, plan)}</div><label for="live-pitcher">마운드 · ${game.pitchCount?.[current] ?? 0}구 · ${game.pitcherFaced[current]}타자 상대 / 피로 기준 ${Math.max(0, fatigueLimit(mine.pitchers.find(p => p.id === current), game.load))}타자</label><select id="live-pitcher">${mine.pitchers.map(p => `<option value="${p.id}" ${p.id === current ? 'selected' : ''} ${game.removedPitchers[mine.id].includes(p.id) ? 'disabled' : ''}>${p.name} · 구위 ${p.stuff} / 제구 ${p.control}${game.removedPitchers[mine.id].includes(p.id) ? ' · 교체됨' : ' · ' + readiness(p, game.load)}</option>`).join('')}</select>${tacticOptions.map(group => `<div class="live-tactic"><span>${group.title}</span><div>${group.choices.map(([value, label]) => `<button data-action="live-tactic" data-group="${group.group}" data-value="${value}" class="${plan[group.group] === value ? 'selected' : ''}" aria-pressed="${plan[group.group] === value}">${label}</button>`).join('')}</div></div>`).join('')}<p>변경한 지시는 다음 타석부터 적용됩니다.</p></div>`;
@@ -846,6 +930,7 @@ document.getElementById('app').addEventListener('click', (e) => {
   if (action === 'tactic') { state.tactics[button.dataset.group] = button.dataset.value; persist(); render(); }
   if (action === 'next-season') startNextSeason();
   if (action === 'postseason') playPostseason();
+  if (action === 'view') { state.view = button.dataset.view; persist(); render(); window.scrollTo?.(0, 0); }
   if (action === 'offer' || action === 'offer-all') {
     const mine = team(state.teamId);
     const targets = action === 'offer' ? pendingContracts(mine).filter(p => p.id === button.dataset.id) : pendingContracts(mine);
@@ -916,7 +1001,7 @@ document.getElementById('app').addEventListener('click', (e) => {
     else { startAuto(); render(); }
   }
   if (action === 'live-tactic') { stop(); changeTactic(state.currentGame, state.teamId, button.dataset.group, button.dataset.value); persist(); render(); }
-  if (action === 'continue') { stop(); state.currentGame = null; persist(); render(); }
+  if (action === 'continue') { stop(); state.currentGame = null; state.view = 'home'; persist(); render(); }
   if (action === 'reset' && window.confirm('현재 구단과 지난 시즌 기록을 모두 지우고 새로 시작할까요?')) {
     stop();
     localStorage.setItem(key, JSON.stringify({ ...freshLeague(), cup: state.cup }));
