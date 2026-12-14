@@ -220,7 +220,7 @@ table { border-collapse: collapse; width: 100%; }
   .content-grid, .content-grid > .league-side { display: contents; }
   .league-side .next-card { order: -1; }
   main:has(.league-side) { display: flex; flex-direction: column; gap: 14px; }
-  main:has(.league-side) .hero, main:has(.league-side) .summary-grid { order: -2; }
+  main:has(.league-side) .hero, main:has(.league-side) .summary-grid, .club-strip, .live-banner { order: -2; }
 }
 .offseason-panel h3 { margin: 14px 0 6px; font-size: 12px; color: #efc28a; }
 .bench-select { display: grid; gap: 4px; }
@@ -308,3 +308,48 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .live-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 14px 20px; border: 1px solid #b78d5d; border-radius: 10px; background: #2c2a22; color: #f2ca92; font-size: 13px; text-align: left; }
 @media (max-width: 540px) { .top-left { gap: 8px; } .back-button { padding: 0 9px; font-size: 11px; } .brand span:last-child { display: none; } }
 .recent-row .morale { width: auto; }
+.orders-toggle { margin-top: 10px; }
+.orders-toggle summary { cursor: pointer; padding: 6px 0; color: #c7a879; font-size: 12px; font-weight: 700; list-style: none; }
+.orders-toggle summary::-webkit-details-marker { display: none; }
+.orders-toggle summary::before { content: '▸ '; }
+.orders-toggle[open] summary::before { content: '▾ '; }
+.orders-toggle .orders { margin-top: 4px; }
+.club-strip p b { color: #f2ca92; }
+@media (max-width: 540px) {
+  .shell { padding: 0 12px; }
+  .panel { padding: 16px; border-radius: 12px; }
+  .panel-heading { margin-bottom: 12px; }
+  .panel-heading h2 { font-size: 18px; }
+  .manager { gap: 10px; padding-top: 8px; }
+  .manager main { gap: 12px; }
+  .side-nav { margin: 0 -12px; padding: 8px 12px; gap: 6px; }
+  .side-nav button { min-height: 38px; font-size: 13px; }
+  .club-strip { flex-wrap: nowrap; gap: 12px; padding: 12px 14px; }
+  .club-strip .match-icon { width: 40px; height: 40px; font-size: 18px; border-radius: 10px; flex: none; }
+  .club-strip h1 { font-size: 19px; }
+  .club-strip p { font-size: 11px; }
+  .club-strip .strip-goal, .club-strip .next-chip { display: none; }
+  .live-banner { padding: 12px 14px; font-size: 12px; }
+  .market-row { grid-template-columns: 1fr auto auto; gap: 8px; }
+  .market-row button { min-width: 52px; }
+  .market-row:has(.offer-buttons) { grid-template-columns: 1fr; }
+  .market-row:has(.offer-buttons) .offer-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+  .offer-buttons button { min-height: 38px; font-size: 12px; }
+  .offer-buttons.bulk { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .market-row button { min-height: 38px; }
+  .market-panel .orders, .player-card .orders { grid-template-columns: 1fr; }
+  .lineup-controls button { width: 36px; height: 36px; }
+  .tactic-choices { gap: 5px; }
+  .tactic-choice { min-height: 58px; padding: 8px 6px; }
+  .tactic-choice small { font-size: 10px; }
+  .morale-grid strong { font-size: 20px; }
+  .inbox-item { padding: 14px 0; }
+  .matchup { margin: 18px 0; }
+  .foot { flex-wrap: wrap; gap: 10px; }
+  .watch-panel { padding: 0; }
+  .speed-controls { padding: 0 12px 12px; gap: 5px; }
+  .speed-controls span { white-space: nowrap; font-size: 10px; }
+  .speed-controls button { min-width: 0; flex: 1; }
+  .game-side .result-callout + .primary { margin-bottom: 18px; }
+}
+.game-side .primary + .eyebrow { margin-top: 26px; }
