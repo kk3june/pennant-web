@@ -27,6 +27,12 @@ test('화면 이동이 브라우저 기록에 남고 뒤로가기로 이전 화�
   assert.equal(location.hash, '#intro');
   assert.match(root.innerHTML, /게스트로 바로 시작/);
   click('guest-start');
+  click('preview', { id: '2' });
+  assert.equal(location.hash, '#club-2');
+  history.back();
+  assert.equal(location.hash, '#clubs');
+  assert.match(root.innerHTML, /운영할 구단을 고르세요/);
+  click('preview', { id: '2' });
   click('select', { id: '2' });
   assert.equal(location.hash, '#home');
   click('view', { view: 'squad' });

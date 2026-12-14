@@ -19,6 +19,15 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   click('nav', { to: 'intro' });
   assert.match(root.innerHTML, /게스트로 바로 시작/);
   click('guest-start');
+  click('preview', { id: '0' });
+  assert.match(root.innerHTML, /서울 스톰/);
+  assert.match(root.innerHTML, /주요 선수/);
+  assert.match(root.innerHTML, /구단 재정/);
+  assert.match(root.innerHTML, /난이도 <b>(쉬움|보통|어려움)<\/b>/);
+  assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).teamId, null);
+  click('nav', { to: 'clubs' });
+  assert.match(root.innerHTML, /운영할 구단을 고르세요/);
+  click('preview', { id: '0' });
   click('select', { id: '0' });
   assert.match(root.innerHTML, /할 일/);
   assert.match(root.innerHTML, /이적시장이 열려 있습니다/);
