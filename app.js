@@ -63,10 +63,20 @@ state.goal ??= nextGoal(state.history[0]);
 state.trust ??= 50;
 state.speed ??= 1;
 const SPEEDS = [0.5, 1, 2, 4];
-function startAuto() { stop(); timer = setInterval(() => advanceGame(), Math.round(1050 / state.speed)); }
+// 자동 관전 간격: 1배속 기준 한 타석 3.4초 + 공 하나당 0.75초(평균 약 6초).
+function autoDelay() {
+  const pitches = state.currentGame?.events.at(-1)?.pitches?.length ?? 1;
+  return Math.round((3400 + pitches * 750) / state.speed);
+}
+
+function startAuto() {
+  stop();
+  const tick = () => { timer = setTimeout(() => { advanceGame(); if (timer) tick(); }, autoDelay()); };
+  tick();
+}
 
 function persist() { localStorage.setItem(key, JSON.stringify(state)); }
-function stop() { if (timer) clearInterval(timer); timer = null; }
+function stop() { if (timer) clearTimeout(timer); timer = null; }
 function team(id) { return teams[id]; }
 function ordinal(n) { return `${n}위`; }
 function selectTeam(id) {
