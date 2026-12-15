@@ -9,11 +9,12 @@ import { onChange, onClick } from './ui/actions.js';
 import { dialogKind, renderDialog, renderStorageNotice } from './ui/dialog.js';
 import { ui } from './ui/hooks.js';
 import { onPopState, syncHistory } from './ui/routes.js';
+import { closeSheet, sheetOpen } from './ui/sheet.js';
 import { autoOn, matchAnimationSpeed, revealing, shownNow } from './ui/watch.js';
 
 function screen(animate) {
   if (state.teamId === null) return renderPicker();
-  if (state.currentGame && !state.gameHidden) return renderGame(animate, autoOn(), shownNow());
+  if (state.currentGame && !state.gameHidden) return renderGame(animate, autoOn(), shownNow(), sheetOpen());
   return renderDashboard();
 }
 
@@ -33,6 +34,7 @@ window.addEventListener?.('popstate', onPopState);
 render();
 
 document.addEventListener?.('keydown', (e) => {
+  if (e.key === 'Escape' && sheetOpen()) { e.preventDefault(); closeSheet(); render(); return; }
   const inGame = Boolean(state.teamId !== null && state.currentGame && !state.gameHidden && (!state.currentGame.finished || revealing()));
   const action = shortcutFor(e, { inGame, dialogOpen: Boolean(dialogKind()) });
   if (!action) return;

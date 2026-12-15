@@ -4,7 +4,7 @@ import { era, innings, labels, money } from '../format.js';
 import { ratingsOf } from '../league.js';
 import { payroll } from '../market.js';
 import { isUnhappy, leaders, moodLabel, moodOf, moodTone, squadMood } from '../morale.js';
-import { PITCH_TYPES, fatigueLimit, repertoire } from '../sim.js';
+import { DEFAULT_TACTICS, PITCH_TYPES, fatigueLimit, repertoire } from '../sim.js';
 import { schedule, state, team, teams } from '../store.js';
 import { TRAITS, traitOf, traitShift } from '../traits.js';
 
@@ -130,23 +130,52 @@ export function readiness(p, load) {
   return `${load?.[p.id] ? '회복 중' : '정상'} · ${limit}타자 초과 시 구위 저하`;
 }
 
+// side: offense(공격 때 쓰는 지시), defense(수비 때), both(경기 운영). 앞 두 개(batting, pitching)는 선수 개인 지시와 같은 목록이다.
 export const tacticOptions = [
-  { group: 'batting', title: '타격 방침', choices: [
+  { group: 'batting', side: 'offense', title: '타격 방침', choices: [
     ['balanced', '균형', '기본 타격 확률'],
     ['contact', '정교', '안타↑ · 홈런↓ · 삼진↓'],
     ['power', '장타', '장타↑ · 안타↓ · 삼진↑']
   ] },
-  { group: 'pitching', title: '투구 방침', choices: [
+  { group: 'pitching', side: 'defense', title: '투구 방침', choices: [
     ['balanced', '균형', '기본 투구 확률'],
     ['attack', '공격', '삼진↑ · 볼넷·홈런↑'],
     ['control', '제구', '볼넷↓ · 피안타↑ · 삼진↓']
   ] },
-  { group: 'late', title: '7회 이후 운영', choices: [
+  { group: 'late', side: 'both', title: '7회 이후 운영', choices: [
     ['balanced', '기본', '기존 방침 유지'],
     ['chase', '역전 우선', '뒤질 때 장타·공격 투구'],
     ['protect', '리드 수비', '앞설 때 정교·제구 중심']
+  ] },
+  { group: 'approach', side: 'offense', title: '타석 적극성', choices: [
+    ['balanced', '보통', '기본 스윙'],
+    ['aggressive', '적극 공략', '빠른 카운트 승부 · 제구형 투수에 강함 · 볼넷↓'],
+    ['patient', '기다리기', '볼넷↑ · 제구 나쁜 투수에 강함 · 제구형에 루킹 삼진']
+  ] },
+  { group: 'running', side: 'offense', title: '주루', choices: [
+    ['balanced', '보통', '주력대로 진루'],
+    ['aggressive', '적극 주루', '한 베이스 더 · 외야 송구가 좋으면 아웃 위험'],
+    ['conservative', '안전 주루', '추가 진루 시도↓ · 주루사↓']
+  ] },
+  { group: 'infield', side: 'defense', title: '내야 수비 위치', choices: [
+    ['normal', '정상', '기본 위치'],
+    ['in', '전진 수비', '3루 주자 땅볼 득점 차단 · 내야 안타↑'],
+    ['dp', '병살 대형', '1루 주자 때 병살↑ · 사이로 빠지는 안타↑']
+  ] },
+  { group: 'shift', side: 'defense', title: '수비 시프트', choices: [
+    ['none', '정상', '시프트 없음'],
+    ['power', '거포 시프트', '장타 70 이상 타자만 당겨치는 쪽으로'],
+    ['all', '전면 시프트', '모든 타자 · 밀어치는 교타자에게 약함']
   ] }
 ];
+
+export const TACTIC_SIDES = [['offense', '공격'], ['defense', '수비'], ['both', '경기 운영']];
+
+// 전술 선택 버튼 묶음. action: tactic(경기 전) 또는 live-tactic(경기 중), plan: 지금 값, compact: 설명 생략
+export function tacticGroup(group, plan, action, compact = false) {
+  const current = plan[group.group] ?? DEFAULT_TACTICS[group.group];
+  return `<div class="tactic-group"><h3>${group.title}</h3><div class="tactic-choices">${group.choices.map(([value, label, note]) => `<button class="tactic-choice ${current === value ? 'selected' : ''}" data-action="${action}" data-group="${group.group}" data-value="${value}" aria-pressed="${current === value}"><strong>${label}</strong>${compact ? '' : `<small>${note}</small>`}</button>`).join('')}</div></div>`;
+}
 
 export const dateOf = number => gameDate(state.season, number, schedule.length);
 

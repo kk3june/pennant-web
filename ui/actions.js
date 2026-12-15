@@ -11,6 +11,7 @@ import { persist, setSeasonLength, setStorageNotice, state, team, teams } from '
 import { closeDialog, confirmImport, dismissDialog, exportLeague, importLeague, openDialog } from './dialog.js';
 import { ui } from './hooks.js';
 import { goBack, navigate } from './routes.js';
+import { closeSheet, openSheet, resetSheet, sheetOpen } from './sheet.js';
 import { advanceGame, autoOn, nextPitch, revealResult, startAuto, stop } from './watch.js';
 
 const save = (animate = false) => { persist(); ui.render(animate); };
@@ -60,12 +61,17 @@ function negotiateOffers(button) {
 }
 
 // 경기 중 벤치 작전(도루·번트·고의사구): 성공하면 결과를 보여 준다.
+// 하단 작전 바에서 바로 지시했으면(시트가 닫혀 있으면) 자동 관전을 이어 간다.
 function benchPlay(run) {
   const game = state.currentGame;
+  const wasAuto = autoOn();
   if (!game || !run(game)) return;
   stop();
   game.pauseReason = '';
   reportGame();
+  // 작전 시트에서 지시했으면 시트를 닫아 결과 장면을 보여 준다.
+  if (sheetOpen()) closeSheet();
+  else if (wasAuto) startAuto();
   save(true);
 }
 
@@ -126,7 +132,8 @@ export const ACTIONS = {
   // 경기 관전
   step: () => advanceGame(),
   pitch: () => nextPitch(),
-  decision: () => { stop(); advanceGame('decision'); },
+  // 승부처에서 멈추면 작전 시트를 바로 띄운다.
+  decision: () => { stop(); advanceGame('decision'); if (state.currentGame?.pauseReason) { openSheet(); ui.render(); } },
   skip: () => { stop(); advanceGame('finish'); },
   auto: () => { if (autoOn()) stop(); else startAuto(); ui.render(); },
   speed: b => { state.speed = Number(b.dataset.value); if (autoOn()) startAuto(); save(); },
@@ -141,8 +148,16 @@ export const ACTIONS = {
     orderHitAndRun(game, team(state.teamId), game.hitAndRun !== state.teamId);
     save();
   },
-  'live-tactic': b => { stop(); changeTactic(state.currentGame, state.teamId, b.dataset.group, b.dataset.value); save(); },
-  continue: () => { stop(); state.currentGame = null; state.gameHidden = false; state.view = 'home'; save(); },
+  'live-tactic': b => {
+    const wasAuto = autoOn();
+    stop();
+    changeTactic(state.currentGame, state.teamId, b.dataset.group, b.dataset.value);
+    if (wasAuto && !sheetOpen()) startAuto();
+    save();
+  },
+  'sheet-open': () => { openSheet(); ui.render(); },
+  'sheet-close': () => { closeSheet(); ui.render(); },
+  continue: () => { stop(); resetSheet(); state.currentGame = null; state.gameHidden = false; state.view = 'home'; save(); },
   // 기록·확인 창
   export: () => exportLeague(),
   reset: () => { stop(); openDialog({ kind: 'reset', returnFocus: '[data-action="reset"]' }); },

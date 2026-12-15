@@ -4,7 +4,7 @@ import { FIELD_POSITIONS, LINEUP_POSITIONS, POSITION_NAMES, alignDefense, fieldV
 import { money } from '../format.js';
 import { concerns, expectedRole, isUnhappy, leaders, playShare } from '../morale.js';
 import { state, team } from '../store.js';
-import { handLabel, moraleBadge, pitchNames, playerPlan, readiness, seasonLine, tacticOptions, traitBadge } from './common.js';
+import { TACTIC_SIDES, handLabel, moraleBadge, pitchNames, playerPlan, readiness, seasonLine, tacticGroup, tacticOptions, traitBadge } from './common.js';
 import { playerSprite } from './field.js';
 
 export function moralePanel() {
@@ -84,6 +84,6 @@ export function renderLineup() {
 }
 
 export function renderTactics() {
-  return `<section class="panel tactics-panel"><div class="panel-heading"><div><p class="eyebrow">GAME PLAN</p><h2>전술 보드</h2></div><span class="subtle">경기 시작 전 설정</span></div>${tacticOptions.map(group => `<div class="tactic-group"><h3>${group.title}</h3><div class="tactic-choices">${group.choices.map(([value, label, note]) => `<button class="tactic-choice ${state.tactics[group.group] === value ? 'selected' : ''}" data-action="tactic" data-group="${group.group}" data-value="${value}" aria-pressed="${state.tactics[group.group] === value}"><strong>${label}</strong><small>${note}</small></button>`).join('')}</div></div>`).join('')}<p class="tactic-note">지시 우선순위 · 득점권 개인 지시 → 후반 운영 → 좌우 상성 → 평소 개인 지시 → 팀 방침</p>
-    <p class="tactic-note">좌우 상대 능력치는 상대 투수의 투구 손과 타자의 타석 방향에 따라 단타 확률에 반영됩니다. 선구안은 볼넷과 삼진, 변화구는 탈삼진에 영향을 줍니다. 2·3루에 주자가 있으면 타자의 찬스와 투수의 위기관리가 안타 확률을 바꿉니다. 도루 성공률은 주력과 도루 기술로 결정됩니다.</p></section>`;
+  return `<section class="panel tactics-panel"><div class="panel-heading"><div><p class="eyebrow">GAME PLAN</p><h2>전술 보드</h2></div><span class="subtle">경기 시작 전 설정 · 경기 중에도 작전 창에서 바꿀 수 있습니다</span></div>${TACTIC_SIDES.map(([side, title]) => `<h3 class="tactic-side">${title}</h3>${tacticOptions.filter(group => group.side === side).map(group => tacticGroup(group, state.tactics, 'tactic')).join('')}`).join('')}<p class="tactic-note">지시 우선순위 · 득점권 개인 지시 → 후반 운영 → 좌우 상성 → 평소 개인 지시 → 팀 방침</p>
+    <p class="tactic-note">좌우 상대 능력치는 상대 투수의 투구 손과 타자의 타석 방향에 따라 단타 확률에 반영됩니다. 선구안은 볼넷과 삼진, 변화구는 탈삼진에 영향을 줍니다. 2·3루에 주자가 있으면 타자의 찬스와 투수의 위기관리가 안타 확률을 바꿉니다. 도루 성공률은 주력과 도루 기술로 결정됩니다. 타자는 장타력이 정교함보다 높을수록 당겨 치고, 시프트는 당겨 친 땅볼을 잡아내지만 반대쪽 땅볼은 빈자리로 빠집니다. 적극 주루는 공을 잡은 외야수의 수비 숙련도가 높을수록 아웃 위험이 커집니다.</p></section>`;
 }

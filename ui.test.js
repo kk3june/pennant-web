@@ -108,6 +108,17 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
       assert.match(root.innerHTML, /LIVE MATCH CENTER/);
       assert.match(root.innerHTML, /data-role="batter"/);
       click('live-tactic', { group: 'pitching', value: 'attack' });
+      // 모바일 작전 바와 작전 시트: 열고 닫고, 시트에서 수비 전술을 바로 바꾼다.
+      assert.match(root.innerHTML, /class="bench-dock/);
+      assert.doesNotMatch(root.innerHTML, /bench-sheet open/);
+      click('sheet-open');
+      assert.match(root.innerHTML, /bench-sheet open/);
+      assert.match(root.innerHTML, /타구 성향 · /);
+      click('live-tactic', { group: 'shift', value: 'all' });
+      assert.match(root.innerHTML, /bench-sheet open/);
+      assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).currentGame.tactics[0].shift, 'all');
+      click('sheet-close');
+      assert.doesNotMatch(root.innerHTML, /bench-sheet open/);
       listeners.change({ target: { id: 'live-pitcher', value: 't0p1' } });
       listeners.change({ target: { dataset: { player: 't0p1', order: 'normal' }, value: 'control' } });
       assert.match(root.innerHTML, /투구 제구<\/strong> \(개인\)/);
