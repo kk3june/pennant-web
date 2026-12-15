@@ -581,3 +581,20 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
   .lineup-controls label { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; }
   .lineup-controls input[type="radio"] { width: 18px; height: 18px; }
 }
+/* 이적 매물과 제안 */
+.listing-panel { margin-top: 20px; }
+.listed-player { margin: 10px 0 14px; padding: 4px 12px 10px; border: 1px solid #4a5c5c; border-radius: 10px; background: #172429; }
+.listed-player > .market-row:first-child { border-top: 0; }
+.listed-player .empty { margin: 4px 0 0; font-size: 11px; }
+.offer-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px dashed #34474b; font-size: 13px; }
+.offer-row b { color: #f1c386; }
+.offer-row small { display: block; margin-top: 2px; color: #93a49c; font-size: 11px; }
+.offer-row .offer-buttons button { min-height: 36px; padding: 0 10px; border: 0; border-radius: 5px; background: #e2ac68; color: #202627; font-weight: 800; }
+.offer-row .offer-buttons button[data-action="offer-counter"] { background: #3a4f53; color: #f1c386; }
+.offer-row .offer-buttons button[data-action="offer-reject"] { background: transparent; border: 1px solid #4d605e; color: #cdd8d2; }
+.offer-row .offer-buttons button:disabled { opacity: .45; }
+@media (max-width: 540px) {
+  .offer-row { grid-template-columns: 1fr; gap: 6px; }
+  .offer-row .offer-buttons { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 6px; }
+  .offer-row .offer-buttons button { min-height: 40px; }
+}

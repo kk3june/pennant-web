@@ -5,7 +5,7 @@ import { schedule, state, team } from '../store.js';
 import { goalPanel, offseasonPanel } from './club.js';
 import { VIEWS, backButton, brandButton, calendarMeta, financePanel, importControl, moraleSummary, nextOpponent, ratingsPanel, seasonLengthPanel, squadMorale } from './common.js';
 import { calendarPanel, inboxItems, inboxPanel, monthReportPanel, roundPanel } from './home.js';
-import { closedMarket, contractsOverview, marketPanel, negotiationPanel } from './office.js';
+import { closedMarket, contractsOverview, listingPanel, marketPanel, negotiationPanel } from './office.js';
 import { moralePanel, renderLineup, renderTactics } from './squad.js';
 import { monthlyPanel, recentPanel, seasonPanel, standingsPanel } from './standings.js';
 import { trainingPanel } from './training.js';
@@ -16,7 +16,7 @@ export function renderView(view, next, rank) {
   if (view === 'tactics') return `<div class="content-grid"><div>${renderTactics()}</div><div class="league-side">${ratingsPanel()}</div></div>`;
   if (view === 'contracts') return `<div class="content-grid"><div>${negotiationPanel() || contractsOverview()}</div><div class="league-side">${financePanel()}${moraleSummary()}</div></div>`;
   if (view === 'training') return `<div class="training-view">${trainingPanel()}</div>`;
-  if (view === 'market') return `<div class="content-grid"><div>${marketPanel() || closedMarket()}</div><div class="league-side">${financePanel()}</div></div>`;
+  if (view === 'market') return `<div class="content-grid"><div>${marketPanel() || closedMarket()}${listingPanel()}</div><div class="league-side">${financePanel()}</div></div>`;
   if (view === 'league') return `<div class="content-grid"><div>${standingsPanel()}${monthlyPanel()}${recentPanel()}</div><div class="league-side">${seasonPanel()}</div></div>`;
   if (view === 'club') return `<div class="content-grid"><div>${goalPanel()}${offseasonPanel()}${seasonLengthPanel()}</div><div class="league-side">${financePanel()}${ratingsPanel()}</div></div>`;
   return `<div class="content-grid"><div>${monthReportPanel()}${inboxPanel()}${recentPanel()}</div><div class="league-side">${roundPanel(next, rank)}${calendarPanel()}${standingsPanel()}</div></div>`;

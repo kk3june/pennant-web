@@ -10,7 +10,7 @@ export function groupOf(player) {
 }
 
 // 값은 연봉의 배수. signing: FA 계약금, trade: 선수를 주고받는 트레이드의 이적료, buy: 선수 없이 현금으로 사 올 때,
-// core: 상대 핵심 선수(그룹 종합 능력 상위)를 현금으로 살 때 더 붙는 배수, sell: CPU 구단에 현금으로 팔 때, severance: 방출 위약금
+// core: 상대 핵심 선수(그룹 종합 능력 상위)를 현금으로 살 때 더 붙는 배수, sell: 매물 시세(제안은 이 값의 50~110%), severance: 방출 위약금
 export const PRICE = { signing: 0.5, trade: 2, buy: 3, core: 1.5, sell: 2, severance: 0.5 };
 const CORE_RANK = { hitters: 3, pitchers: 2 };
 
@@ -48,7 +48,7 @@ export function findPlayer(market, clubs, playerId) {
 
 // 구단을 옮긴 선수는 사기 관련 기록을 새로 시작한다.
 function freshStart(p) {
-  for (const key of ['transferRequest', 'promise', 'brokenPromise', 'apps', 'talked', 'contract']) delete p[key];
+  for (const key of ['listed', 'transferRequest', 'promise', 'brokenPromise', 'apps', 'talked', 'contract']) delete p[key];
   p.mood = 55;
 }
 
@@ -109,34 +109,6 @@ export function buyPlayer(market, clubs, buyer, playerId) {
   return { ok: true, message: `${player.name} 영입 · ${seller ? `${seller.short}에 이적료` : '계약금'} ${cost}억 지출`, inId: player.id };
 }
 
-// 이 선수를 현금으로 사 갈 CPU 구단: 자리와 돈이 있고, 그 그룹의 가장 약한 선수보다 나아야 산다. 이적재정이 가장 많은 구단부터.
-export function cashBuyerFor(clubs, seller, player) {
-  const group = groupOf(player);
-  const fee = salePrice(player);
-  return clubs.filter(c => c !== seller && hasRoom(c, group) && c.finance.transfer >= fee && payroll(c) + player.salary <= c.finance.operating)
-    .filter(c => playerOverall(player) >= Math.min(...c[group].map(playerOverall)) + 2)
-    .sort((a, b) => b.finance.transfer - a.finance.transfer)[0] ?? null;
-}
-
-// 현금 판매: 선수를 받지 않고 이적료만 받는다.
-export function sellForCash(market, clubs, seller, playerId) {
-  const player = [...seller.hitters, ...seller.pitchers].find(p => p.id === playerId);
-  if (!player) return { ok: false, message: '팔 수 없는 선수입니다.' };
-  const group = groupOf(player);
-  if (lockedThisWindow(market, player)) return { ok: false, message: `${player.name}은(는) 이번 이적시장에 영입해 다음 시즌까지 팔 수 없습니다.` };
-  if (!canLose(seller, group)) return { ok: false, message: `${GROUP_NAMES[group]}가 최소 인원이라 더 내보낼 수 없습니다.` };
-  const buyer = cashBuyerFor(clubs, seller, player);
-  const fee = salePrice(player);
-  if (!buyer) return { ok: false, message: `${player.name}을(를) ${fee}억에 사 갈 구단이 없습니다.` };
-  remove(seller[group], player);
-  buyer[group].push(player);
-  buyer.finance.transfer = round1(buyer.finance.transfer - fee);
-  seller.finance.transfer = round1(seller.finance.transfer + fee);
-  freshStart(player);
-  market.log.unshift({ kind: 'buy', buyerId: buyer.id, sellerId: seller.id, inName: player.name, outName: null, cost: fee });
-  return { ok: true, message: `${player.name} → ${buyer.short} 이적 · 이적료 ${fee}억`, outId: player.id };
-}
-
 // 방출: 연봉의 절반을 위약금으로 이적재정에서 내고, 선수는 FA가 된다.
 export function releasePlayer(market, club, playerId) {
   const player = [...club.hitters, ...club.pitchers].find(p => p.id === playerId);
@@ -149,6 +121,7 @@ export function releasePlayer(market, club, playerId) {
   club.finance.transfer = round1(club.finance.transfer - cost);
   freshStart(player);
   market.freeAgents.push(player);
+  if (market.offers) market.offers = market.offers.filter(o => o.playerId !== player.id);
   market.log.unshift({ kind: 'release', buyerId: club.id, sellerId: null, inName: null, outName: player.name, cost });
   return { ok: true, message: `${player.name} 방출 · 위약금 ${cost}억`, outId: player.id };
 }
@@ -190,26 +163,4 @@ export function settleFinances(clubs, rankOf, finishOf, random) {
 
 export function renewSalaries(clubs) {
   for (const p of clubs.flatMap(c => [...c.hitters, ...c.pitchers])) p.salary = salaryFor(p);
-}
-
-// 이적 허용: 이적재정과 운영재정에 여유가 있는 CPU 구단이 같은 그룹의 가장 약한 선수를 내주고 이적료(연봉의 2배)를 낸다.
-export function sellPlayer(market, clubs, seller, playerId) {
-  const player = [...seller.hitters, ...seller.pitchers].find(p => p.id === playerId);
-  if (!player) return { ok: false, message: '내보낼 수 없는 선수입니다.' };
-  const group = groupOf(player);
-  if (lockedThisWindow(market, player)) return { ok: false, message: `${player.name}은(는) 이번 이적시장에 영입해 다음 시즌까지 내보낼 수 없습니다.` };
-  const fee = acquisitionCost(player, seller);
-  const buyers = clubs.filter(c => c !== seller).map(c => ({ c, back: c[group].reduce((a, b) => (playerOverall(a) <= playerOverall(b) ? a : b)) }))
-    .filter(({ c, back }) => c.finance.transfer >= fee && payroll(c) - back.salary + player.salary <= c.finance.operating)
-    .sort((a, b) => b.c.finance.transfer - a.c.finance.transfer);
-  if (!buyers.length) return { ok: false, message: `${player.name}을(를) 데려갈 구단이 없습니다. 이적료 ${fee}억을 낼 수 있는 구단이 없습니다.` };
-  const { c: buyer, back } = buyers[0];
-  buyer[group][buyer[group].indexOf(back)] = player;
-  seller[group][seller[group].indexOf(player)] = back;
-  buyer.finance.transfer = round1(buyer.finance.transfer - fee);
-  seller.finance.transfer = round1(seller.finance.transfer + fee);
-  freshStart(player);
-  freshStart(back);
-  market.log.unshift({ kind: 'trade', buyerId: buyer.id, sellerId: seller.id, inName: player.name, outName: back.name, cost: fee });
-  return { ok: true, message: `${player.name} → ${buyer.short} 이적 · ${back.name} 합류 · 이적료 ${fee}억`, inId: back.id, outId: player.id };
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTeams, makeFreeAgents, playerOverall } from './data.js';
-import { PRICE, cpuSignings, buyPlayer, buyPrice, cashBuyerFor, releasePlayer, salePrice, sellForCash, severance } from './market.js';
+import { PRICE, cpuSignings, buyPlayer, buyPrice, lockedThisWindow, releasePlayer, severance } from './market.js';
 import { ROSTER, ROTATION_SIZE, canLose, hasRoom, rosterProblem, rotationOf } from './roster.js';
 import { createGame, nextPitcher } from './sim.js';
 
@@ -67,26 +67,12 @@ test('방출은 위약금을 내고 FA로 보내며, 현금 판매는 필요한 
   assert.ok(market.freeAgents.includes(cut) && !mine.hitters.includes(cut));
   assert.equal(mine.finance.transfer, Math.round((funds - severance(cut)) * 10) / 10);
 
-  const star = mine.hitters.reduce((a, b) => (playerOverall(a) >= playerOverall(b) ? a : b));
-  const buyer = cashBuyerFor(teams, mine, star);
-  assert.ok(buyer, '좋은 선수는 사 갈 구단이 있다');
-  const before = mine.finance.transfer;
-  const r = sellForCash(market, teams, mine, star.id);
-  assert.equal(r.ok, true, r.message);
-  assert.ok(buyer.hitters.includes(star) && !mine.hitters.includes(star));
-  assert.equal(mine.finance.transfer, Math.round((before + salePrice(star)) * 10) / 10);
-
-  // 약한 선수는 아무도 원하지 않는다.
-  const weak = mine.hitters.reduce((a, b) => (playerOverall(a) <= playerOverall(b) ? a : b));
-  weak.contact = weak.power = weak.eye = weak.speed = 20;
-  assert.equal(cashBuyerFor(teams, mine, weak), null);
-
   // 이번 시장에 사 온 선수는 되팔 수 없다(FA를 싸게 사서 비싸게 파는 것을 막는다).
   const agent = market.freeAgents.filter(p => p.position).sort((a, b) => playerOverall(b) - playerOverall(a))[0];
   assert.equal(buyPlayer(market, teams, mine, agent.id).ok, true);
-  assert.match(sellForCash(market, teams, mine, agent.id).message, /다음 시즌까지/);
+  assert.equal(lockedThisWindow(market, agent), true);
   market.season = 2;
-  assert.notEqual(sellForCash(market, teams, mine, agent.id).message.includes('다음 시즌까지'), true);
+  assert.equal(lockedThisWindow(market, agent), false);
 });
 
 test('앞 다섯 명이 선발 로테이션이고, 경기 중 교체는 불펜 투수부터 올린다', () => {

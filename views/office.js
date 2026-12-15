@@ -1,7 +1,9 @@
 import { offersFor, pendingContracts } from '../contract.js';
 import { playerOverall } from '../data.js';
 import { money } from '../format.js';
-import { PRICE, acquisitionCost, buyPrice, cashBuyerFor, findPlayer, groupOf, isCore, lockedThisWindow, payroll, salePrice, severance } from '../market.js';
+import { PRICE, acquisitionCost, buyPrice, findPlayer, groupOf, isCore, lockedThisWindow, payroll, salePrice, severance } from '../market.js';
+import { transferWindowOpen } from '../league.js';
+import { OFFER, offersFor as transferOffers } from '../transfer.js';
 import { GROUP_NAMES, ROSTER, canLose, hasRoom, rosterSize } from '../roster.js';
 import { state, team, teams } from '../store.js';
 import { moraleBadge } from './common.js';
@@ -48,18 +50,41 @@ export function marketRow(p, seller) {
   const buyNote = !room ? '자리 없음' : sellerShort ? `${seller.short} 인원 부족` : '';
   return `<div class="market-row"><div><strong>${p.name}</strong><small>${seller ? seller.short : 'FA'} · ${p.position ?? '투수'} · ${p.age}세 · 종합 ${playerOverall(p)}${seller && isCore(seller, p) ? ' · 핵심 선수' : ''}</small></div>
     <span>연봉 ${money(p.salary)}<small>${seller ? '현금 이적료' : '계약금'} ${money(cost)}</small></span>
-    <span class="offer-buttons"><button data-action="buy" data-id="${p.id}" ${buyNote ? `disabled title="${buyNote}"` : ''}>${buyNote || (seller ? '현금 영입' : '영입')}</button><button data-action="trade-pick" data-id="${p.id}">${seller ? `트레이드 ${money(acquisitionCost(p, seller))}` : '맞바꾸기'}</button></span></div>`;
+    <span class="offer-buttons"><button data-action="buy" data-id="${p.id}" ${buyNote ? `disabled title="${buyNote}"` : ''}>${buyNote || (seller ? '현금 영입' : '영입')}</button>${seller ? `<button data-action="trade-pick" data-id="${p.id}">트레이드 ${money(acquisitionCost(p, seller))}</button>` : ''}</span></div>`;
 }
 
-// 내 선수 정리: 현금 판매와 방출
-function ownRow(p, mine) {
+// 내 선수 정리: 매물 등록(문의를 받아 협의해 판매)과 방출
+function ownRow(p, mine, open) {
   const group = groupOf(p);
   const locked = lockedThisWindow(state.market, p);
   const short = !canLose(mine, group);
-  const buyer = locked || short ? null : cashBuyerFor(teams, mine, p);
-  const sellLabel = locked ? '이번 시장 영입' : short ? '최소 인원' : buyer ? `판매 ${money(salePrice(p))}` : '살 구단 없음';
-  return `<div class="market-row"><div><strong>${p.name} ${moraleBadge(p)}</strong><small>${p.position ?? '투수'} · ${p.age}세 · 종합 ${playerOverall(p)} · 연봉 ${money(p.salary)}${buyer ? ` · 관심 ${buyer.short}` : ''}</small></div>
-    <span class="offer-buttons"><button data-action="sell-cash" data-id="${p.id}" ${buyer ? '' : 'disabled'}>${sellLabel}</button><button data-action="release" data-id="${p.id}" ${short ? 'disabled' : ''}>방출 ${money(severance(p))}</button></span></div>`;
+  const listLabel = locked ? '이번 시장 영입' : short ? '최소 인원' : '매물 등록';
+  return `<div class="market-row"><div><strong>${p.name} ${moraleBadge(p)}</strong><small>${p.position ?? '투수'} · ${p.age}세 · 종합 ${playerOverall(p)} · 연봉 ${money(p.salary)} · 시세 ${money(salePrice(p))}${p.transferRequest ? ' · 이적 희망' : ''}</small></div>
+    <span class="offer-buttons">${open ? `<button data-action="list" data-id="${p.id}" ${locked || short ? 'disabled' : ''}>${listLabel}</button>` : ''}<button data-action="release" data-id="${p.id}" ${short ? 'disabled' : ''}>방출 ${money(severance(p))}</button></span></div>`;
+}
+
+// 매물로 내놓은 선수와 들어온 제안
+function listedRow(p, mine) {
+  const offers = transferOffers(state.market, p);
+  const offerRows = offers.map(o => `<div class="offer-row"><span><b>${team(o.clubId).short}</b> · ${money(o.amount)}<small>${o.countered ? '역제안 끝' : `시세의 ${Math.round(o.amount / salePrice(p) * 100)}%`} · ${o.expires - state.market.tick}경기일 남음</small></span>
+    <span class="offer-buttons"><button data-action="offer-accept" data-id="${o.id}">수락</button><button data-action="offer-counter" data-id="${o.id}" ${o.countered ? 'disabled' : ''}>+${Math.round(OFFER.counter * 100)}% 역제안</button><button data-action="offer-reject" data-id="${o.id}">거절</button></span></div>`).join('');
+  return `<div class="listed-player"><div class="market-row"><div><strong>${p.name} ${moraleBadge(p)}</strong><small>${p.position ?? '투수'} · ${p.age}세 · 종합 ${playerOverall(p)} · 연봉 ${money(p.salary)} · 시세 ${money(salePrice(p))}${p.transferRequest ? ' · 이적 희망' : ''}</small></div>
+    <span class="offer-buttons"><button data-action="unlist" data-id="${p.id}">매물 내리기</button><button data-action="release" data-id="${p.id}" ${canLose(mine, groupOf(p)) ? '' : 'disabled'}>방출 ${money(severance(p))}</button></span></div>
+    ${offerRows || '<p class="empty">아직 문의가 없습니다. 경기일마다 관심 있는 구단이 제안합니다.</p>'}</div>`;
+}
+
+// 이적 매물 패널. 시즌 첫 경기 전부터 7월 말(이적 마감)까지 매물을 받는다.
+export function listingPanel() {
+  const mine = team(state.teamId);
+  const open = transferWindowOpen();
+  const listed = [...mine.hitters, ...mine.pitchers].filter(p => p.listed);
+  const own = group => [...mine[group]].filter(p => !p.listed).sort((a, b) => playerOverall(a) - playerOverall(b)).map(p => ownRow(p, mine, open)).join('');
+  return `<section class="panel market-panel listing-panel"><div class="panel-heading"><div><p class="eyebrow">TRANSFER LIST</p><h2>이적 매물</h2></div><span class="subtle">${open ? '7월 말 이적 마감까지' : '이적 마감 · 방출만 가능'}</span></div>
+    ${state.listingMessage ? `<p class="pause-hint">${state.listingMessage}</p>` : ''}
+    ${listed.length ? listed.map(p => listedRow(p, mine)).join('') : `<p class="empty">${open ? '매물로 내놓은 선수가 없습니다.' : '이적 마감으로 매물을 받지 않습니다.'}</p>`}
+    <details class="orders-toggle"><summary>내 선수 ${open ? '매물 등록·' : ''}방출</summary><h3>타자</h3>${own('hitters')}<h3>투수</h3>${own('pitchers')}</details>
+    <p class="card-note">매물로 내놓으면 경기일마다 선수가 필요한 구단이 제안합니다. 수락하면 이적료를 받고, 역제안은 한 번만 할 수 있으며 구단이 받아들이면 바로 이적합니다(너무 높으면 제안을 거둬들일 수 있음).
+      원치 않는 선수를 매물로 내놓으면 사기가 떨어지고 매물로 있는 동안 조금씩 더 떨어집니다. 리더를 내놓거나 팔면 선수단 전체가 동요합니다. 이적을 원하던 선수는 반기지만, 매물에서 내리거나 제안을 거절하면 실망합니다.</p></section>`;
 }
 
 // 목록이 길면 앞 shown개만 보여 주고 나머지는 펼쳐 보게 한다.
@@ -74,19 +99,17 @@ export function marketPanel() {
   const agents = [...state.market.freeAgents].sort((a, b) => playerOverall(b) - playerOverall(a));
   const targets = teams.filter(c => c.id !== mine.id).flatMap(c => [...c.hitters, ...c.pitchers].map(p => ({ p, c })))
     .sort((a, b) => playerOverall(b.p) - playerOverall(a.p)).slice(0, 12);
-  const own = group => [...mine[group]].sort((a, b) => playerOverall(a) - playerOverall(b)).map(p => ownRow(p, mine)).join('');
   const log = state.market.log.slice(0, 6).map(marketLogLine).join('');
   return `<section class="panel market-panel"><div class="panel-heading"><div><p class="eyebrow">TRANSFER MARKET</p><h2>이적시장</h2></div><span class="subtle">시즌 첫 경기 전까지</span></div>
     <p class="condition">${rosterLine(mine)} · 이적재정 ${money(mine.finance.transfer)} · 연봉 ${money(payroll(mine))} / 운영재정 ${money(mine.finance.operating)}</p>
     ${state.marketMessage ? `<p class="pause-hint">${state.marketMessage}</p>` : ''}
     <h3>자유계약 선수</h3>${agents.length ? foldRows(agents.map(p => marketRow(p, null)), 6, 'FA') : '<p class="empty">남은 FA가 없습니다.</p>'}
     <h3>다른 구단 선수</h3>${foldRows(targets.map(({ p, c }) => marketRow(p, c)), 5, '선수')}
-    <details class="orders-toggle"><summary>내 선수 팔기·방출</summary><h3>타자</h3>${own('hitters')}<h3>투수</h3>${own('pitchers')}</details>
     ${log ? `<h3>최근 이적</h3>${log}` : ''}
     <p class="card-note">선수단은 타자 ${ROSTER.hitters.min}~${ROSTER.hitters.max}명, 투수 ${ROSTER.pitchers.min}~${ROSTER.pitchers.max}명, 전체 ${ROSTER.total}명 안에서 자유롭게 꾸립니다.
-      자리가 있으면 현금으로 영입합니다(FA는 연봉의 ${PRICE.signing}배 계약금, 다른 구단 선수는 연봉의 ${PRICE.buy}배, 핵심 선수는 그 ${PRICE.core}배).
-      맞바꾸기·트레이드는 같은 그룹 선수 한 명을 내보내고 데려옵니다(트레이드는 연봉의 ${PRICE.trade}배, 상대는 종합 능력 차이 10 이내만 받음).
-      내 선수는 더 필요로 하는 구단에 연봉의 ${PRICE.sell}배로 팔거나, 연봉의 ${PRICE.severance}배 위약금을 내고 방출할 수 있습니다. 이번 시장에 데려온 선수는 다음 시즌까지 팔 수 없습니다.</p></section>`;
+      자리가 있으면 현금으로 영입합니다(FA는 연봉의 ${PRICE.signing}배 계약금, 다른 구단 선수는 연봉의 ${PRICE.buy}배, 핵심 선수는 그 ${PRICE.core}배). 자리가 없으면 먼저 방출하거나 매물로 내놓아 자리를 만드세요.
+      트레이드는 같은 그룹 선수 한 명을 내보내고 데려옵니다(트레이드는 연봉의 ${PRICE.trade}배, 상대는 종합 능력 차이 10 이내만 받음).
+      내 선수는 아래 이적 매물에서 내놓거나 연봉의 ${PRICE.severance}배 위약금을 내고 방출합니다. 이번 시장에 데려온 선수는 다음 시즌까지 팔 수 없습니다.</p></section>`;
 }
 
 // 맞바꾸기 창: 데려올 선수와 같은 그룹의 내 선수 중 내보낼 선수를 고른다.
@@ -124,5 +147,5 @@ export function contractsOverview() {
 export function closedMarket() {
   const log = state.market.log.slice(0, 8).map(marketLogLine).join('');
   return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">TRANSFER MARKET</p><h2>이적시장 마감</h2></div></div>
-    <p class="empty">이적시장은 시즌이 끝난 뒤 새 시즌 첫 경기 전까지 열립니다.</p>${log ? `<h3>이번 시즌 이적</h3>${log}` : ''}</section>`;
+    <p class="empty">선수 영입은 시즌이 끝난 뒤 새 시즌 첫 경기 전까지 열립니다. 내 선수 매물은 7월 말까지 받습니다.</p>${log ? `<h3>이번 시즌 이적</h3>${log}` : ''}</section>`;
 }

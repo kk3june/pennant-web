@@ -55,17 +55,15 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   assert.doesNotMatch(root.innerHTML, /오늘의 타순/);
   {
     const saved = JSON.parse(storage.get('pennant-mvp-v1'));
-    const agent = saved.market.freeAgents.filter(p => !p.position).sort((a, b) => a.salary - b.salary)[0];
-    // 맞바꾸기: 누르면 내보낼 투수를 고르는 창이 열리고, 고르면 창이 닫히며 영입한다.
-    click('trade-pick', { id: agent.id });
+    // 트레이드: 다른 구단 선수를 누르면 내보낼 선수를 고르는 창이 열린다. FA에는 맞바꾸기가 없다.
+    assert.doesNotMatch(root.innerHTML, /맞바꾸기/);
+    const target = saved.teams[1].pitchers[0];
+    click('trade-pick', { id: target.id });
     assert.match(root.innerHTML, /내보낼 투수/);
-    click('trade-confirm', { id: agent.id, release: 't0p3' });
+    assert.match(root.innerHTML, /class="trade-choice"/);
+    click('dialog-cancel');
     assert.doesNotMatch(root.innerHTML, /class="modal"/);
-    const after = JSON.parse(storage.get('pennant-mvp-v1'));
-    if (after.teams[0].pitchers.some(p => p.id === agent.id)) {
-      assert.ok(after.market.freeAgents.some(p => p.id === 't0p3'));
-      assert.match(root.innerHTML, /영입 · /);
-    } else assert.match(root.innerHTML, /운영재정 초과|이적재정 부족/);
+    const after = saved;
     // 현금 영입: 자리가 있으면 아무도 내보내지 않고 데려온다.
     const next = after.market.freeAgents.filter(p => p.position).sort((a, b) => a.salary - b.salary)[0];
     click('buy', { id: next.id });
@@ -80,6 +78,20 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
     assert.equal(cut.lineup.length, 9);
     assert.ok(cut.lineup.every(id => cut.teams[0].hitters.some(p => p.id === id)));
     assert.match(root.innerHTML, /방출 · 위약금/);
+    // 이적 매물: 등록하면 매물 목록에 오르고 선수 사기가 떨어진다. 내리면 다시 돌아온다.
+    const candidate = cut.teams[0].hitters.filter(p => p.joinedSeason !== cut.season).at(-1);
+    const listId = candidate.id;
+    const moodBefore = candidate.mood ?? 55;
+    click('list', { id: listId });
+    const listed = JSON.parse(storage.get('pennant-mvp-v1'));
+    const lp = listed.teams[0].hitters.find(p => p.id === listId);
+    assert.equal(lp.listed, true);
+    assert.ok(lp.mood < moodBefore);
+    assert.match(root.innerHTML, /이적 매물/);
+    assert.match(root.innerHTML, /data-action="unlist"/);
+    for (const o of listed.market.offers ?? []) assert.match(root.innerHTML, new RegExp(`data-action="offer-accept" data-id="${o.id}"`));
+    click('unlist', { id: listId });
+    assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).teams[0].hitters.find(p => p.id === listId).listed, undefined);
   }
   assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).pitcherId, 't0p2');
   assert.doesNotMatch(root.innerHTML, /비동기 컵/);

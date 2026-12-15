@@ -2,8 +2,9 @@
 import { negotiate, pendingContracts, talk } from '../contract.js';
 import { rng } from '../data.js';
 import { positionOf } from '../fielding.js';
-import { myAlignment, playPostseason, playRound, reportGame, startNextSeason, syncMyRoster } from '../league.js';
-import { acquire, buyPlayer, releasePlayer, sellForCash, sellPlayer } from '../market.js';
+import { myAlignment, playPostseason, playRound, reportGame, startNextSeason, syncMyRoster, transferWindowOpen } from '../league.js';
+import { acquire, buyPlayer, releasePlayer } from '../market.js';
+import { listPlayer, marketTick, respondOffer, unlistPlayer } from '../transfer.js';
 import { makePromise } from '../morale.js';
 import { freshLeague, saveLeague } from '../save.js';
 import { DEFAULT_TACTICS, bunt, changePitcher, changeTactic, intentionalWalk, normalizeTactic, orderHitAndRun, steal, substitute, tacticLevel } from '../sim.js';
@@ -109,12 +110,30 @@ export const ACTIONS = {
     state.moraleMessage = makePromise(p) ? `${p.name}에게 다음 5경기 중 4경기 출전을 약속했습니다.` : '';
     save();
   },
-  sell: b => afterMarket(sellPlayer(state.market, teams, team(state.teamId), b.dataset.id), 'moraleMessage'),
   // 이적시장: 현금 영입, 맞바꾸기(내보낼 선수 고르는 창), 현금 판매, 방출
   buy: b => afterMarket(buyPlayer(state.market, teams, team(state.teamId), b.dataset.id)),
   'trade-pick': b => openDialog({ kind: 'trade', targetId: b.dataset.id, returnFocus: `[data-action="trade-pick"][data-id="${b.dataset.id}"]` }),
   'trade-confirm': b => { dismissDialog(); afterMarket(acquire(state.market, teams, team(state.teamId), b.dataset.id, b.dataset.release)); },
-  'sell-cash': b => afterMarket(sellForCash(state.market, teams, team(state.teamId), b.dataset.id)),
+  // 이적 매물: 등록하면 바로 한 번 시장 반응(문의)을 받는다.
+  list: b => {
+    const mine = team(state.teamId);
+    const p = myPlayer(b.dataset.id);
+    if (!transferWindowOpen()) return;
+    const result = listPlayer(state.market, mine, p);
+    if (!result.ok) return;
+    const fresh = marketTick(state.market, teams, mine, rng(8900 + state.season * 1000 + state.round * 31 + p.name.length), p);
+    state.listingMessage = `${result.message}${fresh.length ? ` 바로 제안 ${fresh.length}건이 들어왔습니다.` : ''}`;
+    state.moraleMessage = result.message;
+    save();
+  },
+  unlist: b => {
+    const result = unlistPlayer(state.market, team(state.teamId), myPlayer(b.dataset.id));
+    state.listingMessage = state.moraleMessage = result.message;
+    save();
+  },
+  'offer-accept': b => afterMarket(respondOffer(state.market, teams, team(state.teamId), b.dataset.id, 'accept', rng(1)), 'listingMessage'),
+  'offer-counter': b => afterMarket(respondOffer(state.market, teams, team(state.teamId), b.dataset.id, 'counter', rng(9100 + state.season * 1000 + state.round * 17 + (state.market.tick ?? 0))), 'listingMessage'),
+  'offer-reject': b => afterMarket(respondOffer(state.market, teams, team(state.teamId), b.dataset.id, 'reject', rng(1)), 'listingMessage'),
   release: b => afterMarket(releasePlayer(state.market, team(state.teamId), b.dataset.id)),
   'pitcher-up': b => movePitcher(b.dataset.id, -1),
   'pitcher-down': b => movePitcher(b.dataset.id, 1),

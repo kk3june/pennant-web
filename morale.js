@@ -63,6 +63,7 @@ export function concerns(club, p) {
   if (p.contract?.status === 'done' && p.contract.offer < p.contract.demand * 0.9) list.push('연봉 불만');
   if (p.promise) list.push(`출전 약속 · ${p.promise.games - p.promise.elapsed}경기 남음`);
   if (p.brokenPromise) list.push('약속 위반');
+  if (p.listed) list.push(p.transferRequest ? '이적 매물 · 이적 희망' : '이적 매물');
   return list;
 }
 
@@ -119,6 +120,8 @@ export function applyGameMorale(club, game, streak) {
         delta -= 25; reasons.push('약속 위반'); p.transferRequest = true; p.brokenPromise = true; delete p.promise;
       }
     }
+    // 원치 않는데 매물로 나와 있으면 경기마다 조금씩 처진다.
+    if (p.listed && !p.transferRequest) { delta -= 1; reasons.push('이적 매물'); }
     delta += (DEFAULT_MOOD - before) * 0.08;
     changeMood(p, delta);
     changes.push({ p, before, reasons });

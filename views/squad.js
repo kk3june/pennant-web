@@ -3,6 +3,7 @@ import { playerOverall } from '../data.js';
 import { FIELD_POSITIONS, LINEUP_POSITIONS, POSITION_NAMES, alignDefense, fieldValue, positionOf } from '../fielding.js';
 import { money } from '../format.js';
 import { concerns, expectedRole, isUnhappy, leaders, playShare } from '../morale.js';
+import { transferWindowOpen } from '../league.js';
 import { state, team } from '../store.js';
 import { TACTIC_SIDES, handLabel, moraleBadge, pitchNames, playerPlan, readiness, seasonLine, tacticGroup, tacticOptions, traitBadge } from './common.js';
 import { playerSprite } from './field.js';
@@ -14,8 +15,8 @@ export function moralePanel() {
   return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">SQUAD MORALE</p><h2>선수 면담</h2></div></div>
     ${state.moraleMessage ? `<p class="pause-hint">${state.moraleMessage}</p>` : ''}
     ${troubled.map(p => `<div class="market-row"><div><strong>${p.name} ${moraleBadge(p)}</strong><small>${expectedRole(mine, p)} 기대 · 최근 출전 ${playShare(p) === null ? '—' : Math.round(playShare(p) * 100) + '%'} · ${concerns(mine, p).join(' · ') || '우려 없음'}</small></div>
-      <span class="offer-buttons">${isUnhappy(p) || p.transferRequest ? `<button data-action="talk" data-id="${p.id}" ${p.talked ? 'disabled' : ''}>${p.talked ? '면담 완료' : '달래기'}</button>` : ''}<button data-action="promise" data-id="${p.id}" ${p.promise ? 'disabled' : ''}>${p.promise ? '약속 진행 중' : '출전 보장 약속'}</button><button data-action="sell" data-id="${p.id}">이적 허용</button></span></div>`).join('')}
-    <p class="card-note">달래기는 시즌마다 한 번 할 수 있습니다. 출전 보장을 약속하면 사기가 바로 오르지만, 다음 5경기 중 4경기 이상 내보내지 못하면 크게 실망하고 이적을 요청합니다. 이적을 허용하면 이적료를 받고 상대 구단 선수 한 명이 합류합니다.</p></section>`;
+      <span class="offer-buttons">${isUnhappy(p) || p.transferRequest ? `<button data-action="talk" data-id="${p.id}" ${p.talked ? 'disabled' : ''}>${p.talked ? '면담 완료' : '달래기'}</button>` : ''}<button data-action="promise" data-id="${p.id}" ${p.promise ? 'disabled' : ''}>${p.promise ? '약속 진행 중' : '출전 보장 약속'}</button>${p.listed ? `<button data-action="unlist" data-id="${p.id}">매물 내리기</button>` : `<button data-action="list" data-id="${p.id}" ${transferWindowOpen() ? '' : 'disabled title="이적 마감"'}>매물 등록</button>`}</span></div>`).join('')}
+    <p class="card-note">달래기는 시즌마다 한 번 할 수 있습니다. 출전 보장을 약속하면 사기가 바로 오르지만, 다음 5경기 중 4경기 이상 내보내지 못하면 크게 실망하고 이적을 요청합니다. 매물로 내놓으면 이적시장에서 다른 구단의 제안을 받습니다(이적을 원하는 선수는 반기고, 원치 않는 선수는 서운해합니다).</p></section>`;
 }
 
 export function lineupAlignment(mine = team(state.teamId)) {

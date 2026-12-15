@@ -8,6 +8,7 @@ import { developPlayers, makeFreeAgents, rng, teamRatings } from './data.js';
 import { money } from './format.js';
 import { cpuSignings, payroll, renewSalaries, settleFinances } from './market.js';
 import { applyGameMorale } from './morale.js';
+import { closeListings, ensureOffers, marketTick } from './transfer.js';
 import { freshLeague } from './save.js';
 import { benchPlayers, createGame, fatigueLimit, finishGame, secondBaseStealChance, simulateGame, stepGame } from './sim.js';
 import { persist, schedule, setSeasonLength, state, team, teams } from './store.js';
@@ -212,7 +213,30 @@ export function playRound() {
   }
   state.round++;
   runTraining();
+  marketDay();
   persist();
+}
+
+// 이적 마감: 8월 경기부터는 매물을 받지 않는다. 시즌이 끝나면 새 시즌 첫 경기 전까지 다시 열린다.
+export const TRANSFER_DEADLINE_MONTH = 7;
+
+export function transferWindowOpen() {
+  if (state.postseason || state.round >= schedule.length) return false;
+  return state.round === 0 || gameDate(state.season, state.round + 1, schedule.length).month <= TRANSFER_DEADLINE_MONTH;
+}
+
+// 경기일마다 매물에 대한 문의를 받는다. 마감이 지나면 매물을 모두 내린다.
+export function marketDay() {
+  const mine = team(state.teamId);
+  const listed = [...mine.hitters, ...mine.pitchers].some(p => p.listed);
+  if (!listed && !ensureOffers(state.market).length) return;
+  if (!transferWindowOpen()) {
+    closeListings(state.market, mine);
+    state.listingMessage = '이적 마감으로 매물을 모두 내렸습니다.';
+    return;
+  }
+  const fresh = marketTick(state.market, teams, mine, rng(8800 + state.season * 1000 + state.round));
+  state.listingMessage = fresh.length ? `새 이적 제안 ${fresh.length}건이 들어왔습니다.` : '';
 }
 
 // 내 구단 타순 9명의 수비 위치

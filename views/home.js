@@ -78,6 +78,8 @@ export function inboxItems() {
   if (benched) items.push(['squad', `출전 시간에 불만인 선수 ${benched}명`, '기대 역할만큼 내보내지 않으면 사기가 계속 떨어집니다.']);
   const promised = players.filter(p => p.promise);
   if (promised.length) items.push(['squad', `출전 약속 진행 중 ${promised.length}명`, promised.map(p => `${p.name} ${p.promise.played}/${p.promise.needed}경기`).join(' · ')]);
+  const offers = state.market.offers ?? [];
+  if (offers.length) items.push(['market', `이적 제안 ${offers.length}건`, [...new Set(offers.map(o => players.find(p => p.id === o.playerId)?.name).filter(Boolean))].join(' · ') + ' · 수락·역제안·거절을 정하세요.']);
   if (state.round === 0 && !state.currentGame) items.push(['market', '이적시장이 열려 있습니다', '시즌 첫 경기 전까지 FA 영입과 트레이드를 할 수 있습니다.']);
   if (state.offseason?.season === state.season && state.round === 0) items.push(['club', `시즌 ${state.season} 선수단 변화`, '성장·하락한 선수와 은퇴·신인을 확인하세요.']);
   return items;

@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTeams, rng, salaryFor } from './data.js';
 import { demandFor, negotiate, offersFor, pendingContracts, startNegotiation, talk } from './contract.js';
-import { payroll, sellPlayer } from './market.js';
 import { createGame, moraleShift, stepGame } from './sim.js';
 
 test('요구 연봉은 능력 기준 연봉에 활약 보너스를 더하고 최대 25%까지 오른다', () => {
@@ -55,7 +54,7 @@ test('사기가 낮고 이적 요청 중이면 경기력이 떨어진다', () =>
   assert.ok(run(95) > run(10));
 });
 
-test('면담은 시즌마다 한 번이고 이적 허용은 이적료를 받고 선수를 맞바꾼다', () => {
+test('면담은 시즌마다 한 번만 할 수 있다', () => {
   const teams = createTeams();
   const [mine] = teams;
   const p = mine.hitters[2];
@@ -64,17 +63,6 @@ test('면담은 시즌마다 한 번이고 이적 허용은 이적료를 받고 
   const first = talk(p, rng(3));
   assert.equal(typeof first, 'boolean');
   assert.equal(talk(p, rng(3)), null);
-  const funds = mine.finance.transfer;
-  const market = { freeAgents: [], log: [] };
-  const result = sellPlayer(market, teams, mine, p.id);
-  assert.equal(result.ok, true);
-  assert.ok(!mine.hitters.includes(p));
-  assert.ok(mine.hitters.some(h => h.id === result.inId));
-  assert.ok(mine.finance.transfer > funds);
-  assert.equal(p.transferRequest, undefined);
-  for (const club of teams.slice(1)) club.finance.transfer = 0;
-  assert.equal(sellPlayer(market, teams, mine, mine.hitters[0].id).ok, false);
-  assert.ok(teams.every(c => c.hitters.length === 13 && payroll(c) > 0));
 });
 
 test('연봉 요구액의 성적 기준은 시즌 길이에 맞춰진다', async () => {
