@@ -4,7 +4,7 @@ import { money } from '../format.js';
 import { concerns, expectedRole, isUnhappy, leaders, playShare } from '../morale.js';
 import { state, team } from '../store.js';
 import { handLabel, moraleBadge, pitchNames, playerPlan, readiness, seasonLine, tacticOptions, traitBadge } from './common.js';
-import { playerSprite } from './game.js';
+import { playerSprite } from './field.js';
 
 export function moralePanel() {
   const mine = team(state.teamId);

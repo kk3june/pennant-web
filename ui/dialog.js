@@ -1,0 +1,84 @@
+// 저장 알림 띠, 확인 창, 기록 파일 내보내기·불러오기.
+import { BACKUP_KEY, MAX_IMPORT_BYTES, SAVE_KEY, exportSave, parseImport, saveLeague } from '../save.js';
+import { state, storageNotice, teams } from '../store.js';
+import { ui } from './hooks.js';
+import { stop } from './watch.js';
+
+const STORAGE_NOTICES = {
+  corrupt: '저장된 진행 기록을 읽을 수 없어 새 리그로 시작했습니다. 원래 기록은 백업해 두었습니다.',
+  'unknown-version': '이 버전에서 열 수 없는 저장 기록이 있어 새 리그로 시작했습니다. 원래 기록은 백업해 두었습니다.',
+  unavailable: '브라우저 저장소를 쓸 수 없어 진행 상황이 저장되지 않습니다.',
+  'save-failed': '진행 상황을 저장하지 못했습니다. 브라우저 저장 공간이나 시크릿 모드 설정을 확인해 주세요.'
+};
+
+export function renderStorageNotice() {
+  if (!storageNotice) return '';
+  return `<div class="storage-notice" role="alert"><span>${STORAGE_NOTICES[storageNotice]}</span><button type="button" data-action="dismiss-notice" aria-label="알림 닫기">닫기</button></div>`;
+}
+
+// 확인 창. 저장하지 않는 화면 상태다.
+// kind: reset(새 구단으로 시작), import(기록 불러오기 확인), error(알림만). returnFocus: 닫은 뒤 포커스를 돌려줄 요소.
+let dialog = null;
+export const dialogKind = () => dialog?.kind ?? null;
+
+export function renderDialog() {
+  if (!dialog) return '';
+  const content = {
+    reset: ['새 구단으로 시작할까요?', '현재 구단과 지난 시즌 기록이 모두 지워지고 되돌릴 수 없습니다.', '<button class="danger" data-action="reset-confirm">모두 지우고 새로 시작</button>'],
+    import: ['이 기록을 불러올까요?', `${dialog.summary?.clubName ?? '구단 선택 전'} · 시즌 ${dialog.summary?.season} · ${dialog.summary?.round}경기 진행. 지금 진행 중인 기록은 이 기록으로 바뀝니다(직전 기록은 브라우저에 백업).`, '<button class="danger" data-action="import-confirm">불러오기</button>'],
+    error: ['기록을 불러오지 못했습니다', dialog.message, '']
+  }[dialog.kind];
+  return `<div class="modal-backdrop"><div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-desc">
+    <h2 id="dialog-title">${content[0]}</h2>
+    <p id="dialog-desc">${content[1]}</p>
+    <div class="modal-actions"><button data-action="dialog-cancel">${content[2] ? '취소' : '확인'}</button>${content[2]}</div>
+  </div></div>`;
+}
+
+function focusSoon(selector) { document.querySelector?.(selector)?.focus?.(); }
+
+export function openDialog(next) { dialog = next; ui.render(); focusSoon('[data-action="dialog-cancel"]'); }
+
+export function closeDialog() {
+  const back = dialog?.returnFocus;
+  dialog = null;
+  ui.render();
+  if (back) focusSoon(back);
+}
+
+export function exportLeague() {
+  const { text, filename } = exportSave(state);
+  if (!document.createElement || typeof Blob === 'undefined') return;
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function importLeague(input) {
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  stop();
+  const text = file.size > MAX_IMPORT_BYTES ? null : await file.text();
+  const result = parseImport(text, teams.length);
+  if (result.error) openDialog({ kind: 'error', message: result.error, returnFocus: '[data-import]' });
+  else openDialog({ kind: 'import', data: result.data, summary: result.summary, returnFocus: '[data-import]' });
+}
+
+export function confirmImport() {
+  if (dialog?.kind !== 'import') return;
+  try {
+    const current = localStorage.getItem(SAVE_KEY);
+    if (current !== null) localStorage.setItem(BACKUP_KEY, current);
+  } catch { /* 백업에 실패해도 불러오기는 계속한다 */ }
+  if (!saveLeague(localStorage, dialog.data)) {
+    openDialog({ kind: 'error', message: '브라우저에 기록을 저장하지 못했습니다. 저장 공간이나 시크릿 모드 설정을 확인해 주세요.' });
+    return;
+  }
+  window.location.reload();
+}

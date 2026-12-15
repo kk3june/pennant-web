@@ -44,7 +44,10 @@ Node.js 20 이상에서 `npm start`를 실행한 뒤 `http://localhost:4173`을 
 
 ## 코드 구성
 
-- `app.js` — 화면 라우팅, 렌더링, 자동 관전 타이머, 클릭 동작 표(`ACTIONS`)와 입력 처리
+- `app.js` — 시작점: 화면을 그리고 클릭·입력·주소 변경·단축키를 `ui/` 모듈에 연결
+- `ui/` — 화면 동작
+  - `actions.js` 클릭 동작 표(`ACTIONS`)와 선택 입력 처리, `watch.js` 1구 관전과 자동 관전 타이머
+  - `routes.js` 화면 경로와 브라우저 기록, `dialog.js` 저장 알림·확인 창·기록 내보내기와 불러오기, `hooks.js` 다시 그리기 연결
 - `fielding.js` — 포지션별 수비 숙련도 생성과 타순 수비 위치 배치
 - `training.js` — 훈련 경험치와 시즌 중 성장, 잠재력·능력치별 적성(선수 ID로 정해짐)
 - `traits.js` — 숨은 계절 특성(선수 ID로 정해짐)과 달별 능력치 보정
@@ -54,7 +57,8 @@ Node.js 20 이상에서 `npm start`를 실행한 뒤 `http://localhost:4173`을 
 - `views/` — 화면 템플릿(상태를 읽어 HTML 문자열을 돌려주는 함수)
   - `dashboard.js` 구단 화면 틀과 메뉴 전환, `common.js` 여러 화면이 함께 쓰는 부품과 메뉴 목록
   - `picker.js` 구단 선택, `home.js` 홈(다음 경기·할 일·달력·월간 결산), `squad.js` 라커룸·전술, `training.js` 훈련
-  - `office.js` 연봉 협상·이적시장, `standings.js` 리그 순위·기록, `club.js` 구단 목표·비시즌, `game.js` 경기 관전
+  - `office.js` 연봉 협상·이적시장, `standings.js` 리그 순위·기록, `club.js` 구단 목표·비시즌
+  - 경기 관전: `game.js` 화면 틀과 관전 속도, `field.js` 야구장과 연출, `controls.js` 벤치 지시와 관전 버튼, `boxscore.js` 점수판·박스스코어·주요 장면
 - `keys.js` — 경기 화면 키보드 단축키(→ 다음 공, N 다음 타석, Space 자동 관전, D 승부처로)
 - `dom.js` — 바뀐 부분만 고치는 화면 갱신(펼침·포커스·스크롤 유지, `data-replay` 영역은 통째로 교체해 애니메이션 재생)
 - `sim.js`, `data.js`, `market.js`, `contract.js`, `morale.js` — 경기 엔진과 선수·재정·계약·사기 규칙
