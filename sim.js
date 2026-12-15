@@ -1,3 +1,4 @@
+import { traitShift } from './traits.js';
 export const DEFAULT_TACTICS = { batting: 'balanced', pitching: 'balanced', late: 'balanced' };
 
 export function fatigueLimit(pitcher, load = {}) {
@@ -195,6 +196,7 @@ export function createGame(home, away, options = {}) {
   const awayPitcher = away.pitchers.find(p => p.id === options.pitchers?.[away.id]) ?? away.pitchers[0];
   return {
     homeId: home.id, awayId: away.id, managedTeamId: options.managedTeamId ?? null,
+    month: options.month ?? null,
     load: { ...options.load },
     rngState: (options.seed ?? 1) >>> 0,
     inning: 1, half: 'top', outs: 0, bases: [null, null, null], inningRuns: 0,
@@ -480,9 +482,9 @@ export function stepGame(game, home, away) {
   const hitAndRun = game.hitAndRun === offense.id && Boolean(game.bases[0]) && !game.bases[1];
   game.hitAndRun = null;
   const fatigue = Math.max(0, game.pitcherFaced[pitcher.id] - fatigueLimit(pitcher, game.load));
-  const arm = moraleShift(pitcher);
+  const arm = moraleShift(pitcher) + traitShift(pitcher, game.month);
   const effectivePitcher = { ...pitcher, stuff: pitcher.stuff - fatigue * 1.3 + arm, control: pitcher.control - fatigue * 0.8 + arm };
-  const bat = moraleShift(batter);
+  const bat = moraleShift(batter) + traitShift(batter, game.month);
   const effectiveBatter = bat ? { ...batter, contact: batter.contact + bat, power: batter.power + bat, eye: batter.eye + bat } : batter;
   const battingPlan = resolvePlan(game, offense.id, batter, 'batting', pitcher);
   const { value: pitchingTactic, source: pitchingSource } = resolvePlan(game, defense.id, pitcher, 'pitching', batter);

@@ -55,6 +55,7 @@ export function migrate(saved) {
   state.history ??= [];
   state.stats ??= {};
   state.monthly ??= {};
+  state.traitsKnown ??= {};
   state.monthReports ??= [];
   state.monthReport ??= null;
   state.monthStartRank ??= null;

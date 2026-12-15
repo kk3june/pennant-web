@@ -1,4 +1,5 @@
 import { gameDate } from './calendar.js';
+import { traitOf, traitShift } from './traits.js';
 import { pendingContracts, startNegotiation } from './contract.js';
 import { developPlayers, makeFreeAgents, rng, teamRatings } from './data.js';
 import { money } from './format.js';
@@ -119,7 +120,8 @@ export function playPostseason() {
       pitchers: { [homeId]: starterFor(team(homeId)).id, [awayId]: starterFor(team(awayId)).id },
       lineups: isMine ? { [state.teamId]: state.lineup } : {},
       tactics: isMine ? { [state.teamId]: state.tactics } : {},
-      managedTeamId: isMine ? state.teamId : null
+      managedTeamId: isMine ? state.teamId : null,
+      month: 10
     };
     if (isMine) {
       state.currentGame = createGame(team(homeId), team(awayId), options);
@@ -188,7 +190,8 @@ export function playRound() {
       pitchers: { [homeId]: starterFor(team(homeId)).id, [awayId]: starterFor(team(awayId)).id },
       lineups: isMine ? { [state.teamId]: state.lineup } : {},
       tactics: isMine ? { [state.teamId]: state.tactics } : {},
-      managedTeamId: isMine ? state.teamId : null
+      managedTeamId: isMine ? state.teamId : null,
+      month: gameDate(state.season, state.round + 1, schedule.length).month
     };
     if (isMine) { state.currentGame = createGame(team(homeId), team(awayId), options); state.gameHidden = false; }
     else updateStandings(simulateGame(team(homeId), team(awayId), options));
@@ -234,10 +237,27 @@ export function monthMvp(players, mine) {
   return { hitter: hitter?.id ?? null, pitcher: pitcher?.id ?? null };
 }
 
+// 코치 보고: 그달 특성이 작용한 내 선수 중 충분히 뛴 선수의 특성을 DISCOVERY_CHANCE 확률로 알아낸다.
+// 한 시즌에 다 드러나지 않도록 낮게 둔다(첫 시즌에 절반쯤).
+export const DISCOVERY_CHANCE = 0.35;
+export function discoverTraits(month, players) {
+  state.traitsKnown ??= {};
+  const mine = team(state.teamId);
+  const random = rng(4100 + state.season * 37 + month);
+  const found = [];
+  for (const p of [...mine.hitters, ...mine.pitchers]) {
+    const line = players[p.id];
+    const enough = p.position ? (line?.ab ?? 0) >= 8 : (line?.outs ?? 0) >= 9;
+    if (state.traitsKnown[p.id] || !traitShift(p, month) || !enough) continue;
+    if (random() < DISCOVERY_CHANCE) { state.traitsKnown[p.id] = true; found.push({ id: p.id, trait: traitOf(p) }); }
+  }
+  return found;
+}
+
 export function closeMonth(month) {
   const box = state.monthly[month];
   const rank = rankRows().findIndex(t => t.id === state.teamId) + 1;
-  const report = { month, w: box.w, l: box.l, t: box.t, runs: box.runs, allowed: box.allowed, rank, rankBefore: state.monthStartRank ?? null, ...monthMvp(box.players, team(state.teamId)) };
+  const report = { month, w: box.w, l: box.l, t: box.t, runs: box.runs, allowed: box.allowed, rank, rankBefore: state.monthStartRank ?? null, ...monthMvp(box.players, team(state.teamId)), discoveries: discoverTraits(month, box.players) };
   state.monthReports ??= [];
   state.monthReports.push(report);
   state.monthReport = report;

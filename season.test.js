@@ -66,6 +66,13 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   assert.equal(season.monthReport.month, 9);
   assert.match(root.innerHTML, /9월 결산/);
   assert.match(root.innerHTML, /월간 MVP 타자/);
+  // 코치 보고로 알아낸 특성은 선수 카드에 표시된다.
+  const found = season.monthReports.flatMap(r => r.discoveries);
+  assert.equal(found.length, Object.keys(season.traitsKnown).length);
+  assert.ok(found.length > 0, '28경기 시즌에 한 명 이상 알아낸다');
+  click('view', { view: 'squad' });
+  assert.match(root.innerHTML, /class="trait/);
+  click('view', { view: 'home' });
   click('dismiss-month');
   assert.equal(saved().monthReport, null);
   assert.doesNotMatch(root.innerHTML, /9월 결산/);
@@ -83,5 +90,6 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   assert.equal(next.nextSeasonLength, undefined);
   assert.match(root.innerHTML, /OF 42 GAMES/);
   assert.deepEqual(next.monthReports, [], '새 시즌은 월별 기록을 비운다');
+  assert.deepEqual(next.traitsKnown, season.traitsKnown, '알아낸 특성은 다음 시즌에도 남는다');
   assert.match(root.innerHTML, /다음 경기 4월 1일\(목\)/, '2027년 4월 1일은 목요일');
 });

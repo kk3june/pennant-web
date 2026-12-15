@@ -1,4 +1,5 @@
 import { SEASON_MONTHS, dateLabel, gameDate, shortDate } from '../calendar.js';
+import { TRAITS, traitOf, traitShift } from '../traits.js';
 import { offersFor, pendingContracts } from '../contract.js';
 import { SEASON_LENGTHS, playerOverall, teamRatings } from '../data.js';
 import { era, innings, josa, labels, money, ordinal } from '../format.js';
@@ -265,6 +266,7 @@ export function playerCard(p, index, mine, bench = false) {
       </div>` : `<label><input type="radio" name="starter" value="${p.id}" ${starter ? 'checked' : ''}>선발</label>`}
     </header>
     <small>${seasonLine(p)} · 종합 ${playerOverall(p)} · 연봉 ${money(p.salary)}</small>
+    ${traitBadge(p)}
     <small class="role-line">${expectedRole(mine, p)} 기대${leaders(mine).includes(p) ? ' · 리더' : ''}${concerns(mine, p).length ? ` · ${concerns(mine, p).join(' · ')}` : ''}</small>
     ${p.position ? '' : `<div class="condition">${readiness(p, state.load)}</div><small class="repertoire">구종 · ${pitchNames(p)}</small>`}
     ${playerPlan(p, state.tactics)}
@@ -463,6 +465,22 @@ export function goalPanel() {
 
 export const dateOf = number => gameDate(state.season, number, schedule.length);
 
+// 지금 경기가 열리는 달(포스트시즌은 10). 시즌이 끝났으면 null.
+export function currentMonth() {
+  if (state.postseason) return 10;
+  return state.round < schedule.length ? dateOf(state.round + 1).month : null;
+}
+
+// 알아낸 계절 특성 표시. 지금 달에 작용하면 오르내림을 붙인다.
+export function traitBadge(p) {
+  if (!state.traitsKnown?.[p.id]) return '';
+  const trait = traitOf(p);
+  if (!trait) return '';
+  const shift = traitShift(p, currentMonth());
+  const now = shift > 0 ? ' · 지금 상승세' : shift < 0 ? ' · 지금 하락세' : '';
+  return `<small class="trait ${shift > 0 ? 'trait-up' : shift < 0 ? 'trait-down' : ''}" title="${TRAITS[trait].hint}">${TRAITS[trait].name}${now}</small>`;
+}
+
 export function calendarMeta() {
   if (state.postseason) return '10월 · 포스트시즌';
   if (state.round >= schedule.length) return '정규시즌 종료';
@@ -498,6 +516,7 @@ export function monthReportPanel() {
     <p class="month-summary"><b>${r.w}승 ${r.l}패${r.t ? ` ${r.t}무` : ''}</b> · 득점 ${r.runs} / 실점 ${r.allowed} · ${change}</p>
     ${r.hitter ? `<div class="recent-row"><strong>월간 MVP 타자 · ${name(r.hitter)}</strong>${hitterLine(players[r.hitter])}</div>` : ''}
     ${r.pitcher ? `<div class="recent-row"><strong>월간 MVP 투수 · ${name(r.pitcher)}</strong>${pitcherLine(players[r.pitcher])}</div>` : ''}
+    ${(r.discoveries ?? []).map(d => { const p = [...mine.hitters, ...mine.pitchers].find(x => x.id === d.id); const line = players[d.id]; return p ? `<div class="coach-note"><strong>코치 보고 · ${p.name}</strong><span>${TRAITS[d.trait].name}: ${TRAITS[d.trait].hint}. ${r.month}월 ${p.position ? hitterLine(line) : pitcherLine(line)}</span></div>` : ''; }).join('')}
   </section>`;
 }
 
