@@ -1,3 +1,4 @@
+import { inBullpen } from './roster.js';
 import { alignDefense, fieldValue } from './fielding.js';
 import { traitShift } from './traits.js';
 export const DEFAULT_TACTICS = { batting: 'balanced', pitching: 'balanced', late: 'balanced' };
@@ -341,7 +342,9 @@ export function nextPitcher(game, team) {
   const current = team.pitchers.find(p => p.id === game.pitcherIds[team.id]);
   const over = game.pitcherFaced[current.id] - fatigueLimit(current, game.load);
   if (team.id === game.managedTeamId || over <= 0 || (game.inning < 6 && over <= CPU.earlyHookOver)) return current;
-  return team.pitchers.find(p => p !== current && !game.removedPitchers[team.id].includes(p.id)) ?? current;
+  // 불펜 투수(로테이션 밖)부터 올린다. 불펜이 없으면 남은 투수 중 명단 순서대로.
+  const pool = team.pitchers.filter(p => p !== current && !game.removedPitchers[team.id].includes(p.id));
+  return pool.find(p => inBullpen(team, p)) ?? pool[0] ?? current;
 }
 
 function beginAtBat(game, home, away) {

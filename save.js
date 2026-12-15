@@ -1,3 +1,4 @@
+import { ROSTER } from './roster.js';
 import { DEFAULT_TRAINING, INTENSITY, TEAM_FOCUS, isFieldKey } from './training.js';
 import { LINEUP_POSITIONS, ensureFielding } from './fielding.js';
 import { RATING_KEYS, SEASON_LENGTHS, TEAM_INFO, createTeams, fitPayroll, makeFreeAgents, rng, salaryFor } from './data.js';
@@ -40,7 +41,8 @@ export function migrate(saved) {
     // 구단명·약칭·연고지·색상·유니폼은 코드(TEAM_INFO)가 정한다. 저장된 옛 값은 매번 최신 값으로 맞춘다.
     const { name, short, city, color, kit, alt } = TEAM_INFO[club.id];
     Object.assign(club, { name, short, city, color, kit: { ...kit }, alt: { ...alt } });
-    club.hitters.push(...defaultTeams[club.id].hitters.slice(club.hitters.length));
+    // 후보 선수가 없던 예전 기록(타자 9명)만 기본 후보로 채운다. 지금은 인원이 바뀔 수 있으므로 최소 인원보다 적을 때만.
+    if (club.hitters.length < ROSTER.hitters.min) club.hitters.push(...defaultTeams[club.id].hitters.slice(club.hitters.length));
     for (const p of [...club.hitters, ...club.pitchers]) p.salary ??= salaryFor(p);
     if (!club.finance || club.finance.cash !== undefined) {
       club.finance = { ...defaultTeams[club.id].finance, ...(club.finance ? { revenue: club.finance.revenue, operating: club.finance.budget, transfer: club.finance.cash } : {}) };

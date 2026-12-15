@@ -1,14 +1,14 @@
 // 클릭·선택 입력 처리: data-action 이름(또는 data-* 속성) → 처리 함수.
 import { negotiate, pendingContracts, talk } from '../contract.js';
-import { playerOverall, rng } from '../data.js';
+import { rng } from '../data.js';
 import { positionOf } from '../fielding.js';
-import { myAlignment, playPostseason, playRound, reportGame, startNextSeason } from '../league.js';
-import { acquire, groupOf, sellPlayer } from '../market.js';
+import { myAlignment, playPostseason, playRound, reportGame, startNextSeason, syncMyRoster } from '../league.js';
+import { acquire, buyPlayer, releasePlayer, sellForCash, sellPlayer } from '../market.js';
 import { makePromise } from '../morale.js';
 import { freshLeague, saveLeague } from '../save.js';
 import { DEFAULT_TACTICS, bunt, changePitcher, changeTactic, intentionalWalk, orderHitAndRun, steal, substitute } from '../sim.js';
 import { persist, setSeasonLength, setStorageNotice, state, team, teams } from '../store.js';
-import { closeDialog, confirmImport, exportLeague, importLeague, openDialog } from './dialog.js';
+import { closeDialog, confirmImport, dismissDialog, exportLeague, importLeague, openDialog } from './dialog.js';
 import { ui } from './hooks.js';
 import { goBack, navigate } from './routes.js';
 import { advanceGame, autoOn, nextPitch, revealResult, startAuto, stop } from './watch.js';
@@ -35,11 +35,20 @@ function setPosition(id, pos) {
   if (holder && holder !== id && from) state.positions[holder] = from;
 }
 
-// 선수가 팀을 떠나면 타순·선발·개인 지시에서 빼고 들어온 선수로 채운다.
-function replaceInRoster(outId, inId) {
-  state.lineup = state.lineup.map(id => id === outId ? inId : id);
-  if (state.pitcherId === outId) state.pitcherId = inId;
-  delete state.tactics.orders?.[outId];
+// 이적 결과를 메시지로 보여 주고, 성공했으면 타순·선발 등에서 떠난 선수를 정리한다.
+function afterMarket(result, key = 'marketMessage') {
+  state[key] = result.message;
+  if (result.ok) syncMyRoster(result.outId && result.inId ? { [result.outId]: result.inId } : {});
+  save();
+}
+
+// 투수 명단 순서 바꾸기: 앞쪽 다섯 명이 선발 로테이션이다.
+function movePitcher(id, step) {
+  const staff = team(state.teamId).pitchers;
+  const from = staff.findIndex(p => p.id === id), to = from + step;
+  if (from < 0 || to < 0 || to >= staff.length) return;
+  [staff[from], staff[to]] = [staff[to], staff[from]];
+  save();
 }
 
 function negotiateOffers(button) {
@@ -90,22 +99,15 @@ export const ACTIONS = {
     state.moraleMessage = makePromise(p) ? `${p.name}에게 다음 5경기 중 4경기 출전을 약속했습니다.` : '';
     save();
   },
-  sell: b => {
-    const result = sellPlayer(state.market, teams, team(state.teamId), b.dataset.id);
-    state.moraleMessage = result.message;
-    if (result.ok) replaceInRoster(result.outId, result.inId);
-    save();
-  },
-  acquire: b => {
-    const mine = team(state.teamId);
-    const target = [...state.market.freeAgents, ...teams.flatMap(c => [...c.hitters, ...c.pitchers])].find(p => p.id === b.dataset.id);
-    const group = groupOf(target);
-    const releaseId = state.marketRelease[group] ?? mine[group].reduce((x, y) => (playerOverall(x) <= playerOverall(y) ? x : y)).id;
-    const result = acquire(state.market, teams, mine, target.id, releaseId);
-    state.marketMessage = result.message;
-    if (result.ok) { replaceInRoster(result.outId, result.inId); delete state.marketRelease[group]; }
-    save();
-  },
+  sell: b => afterMarket(sellPlayer(state.market, teams, team(state.teamId), b.dataset.id), 'moraleMessage'),
+  // 이적시장: 현금 영입, 맞바꾸기(내보낼 선수 고르는 창), 현금 판매, 방출
+  buy: b => afterMarket(buyPlayer(state.market, teams, team(state.teamId), b.dataset.id)),
+  'trade-pick': b => openDialog({ kind: 'trade', targetId: b.dataset.id, returnFocus: `[data-action="trade-pick"][data-id="${b.dataset.id}"]` }),
+  'trade-confirm': b => { dismissDialog(); afterMarket(acquire(state.market, teams, team(state.teamId), b.dataset.id, b.dataset.release)); },
+  'sell-cash': b => afterMarket(sellForCash(state.market, teams, team(state.teamId), b.dataset.id)),
+  release: b => afterMarket(releasePlayer(state.market, team(state.teamId), b.dataset.id)),
+  'pitcher-up': b => movePitcher(b.dataset.id, -1),
+  'pitcher-down': b => movePitcher(b.dataset.id, 1),
   'season-length': b => {
     const games = Number(b.dataset.value);
     const now = state.teamId === null || (state.round === 0 && !state.currentGame && !state.postseason);
@@ -185,7 +187,6 @@ export function onChange(e) {
   }
   if (data.bench && target.value !== '') { state.lineup[Number(target.value)] = data.bench; save(); }
   if (data.subOut && target.value) { stop(); substitute(state.currentGame, team(state.teamId), data.subOut, target.value); save(); }
-  if (data.releaseGroup) { state.marketRelease[data.releaseGroup] = target.value; persist(); }
   if (target.name === 'starter') { state.pitcherId = target.value; save(); }
   if (target.id === 'live-pitcher') { stop(); changePitcher(state.currentGame, team(state.teamId), target.value); save(); }
 }

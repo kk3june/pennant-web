@@ -1,3 +1,4 @@
+import { ROTATION_SIZE, inBullpen } from '../roster.js';
 import { playerOverall } from '../data.js';
 import { FIELD_POSITIONS, LINEUP_POSITIONS, POSITION_NAMES, alignDefense, fieldValue, positionOf } from '../fielding.js';
 import { money } from '../format.js';
@@ -44,7 +45,8 @@ export function playerCard(p, index, mine, bench = false) {
   const number = p.position ? mine.hitters.indexOf(p) + 1 : 21 + index;
   const align = p.position && !bench ? lineupAlignment(mine) : null;
   const pos = align ? positionOf(align, p.id) : null;
-  const role = bench ? `후보 · ${p.bench ?? p.position}` : p.position ? `${index + 1}번 · ${pos ?? p.position}` : starter ? '선발' : '불펜';
+  const staffRole = !p.position && (inBullpen(mine, p) ? '불펜' : `로테이션 ${index + 1}`);
+  const role = bench ? `후보 · ${p.bench ?? p.position}` : p.position ? `${index + 1}번 · ${pos ?? p.position}` : starter ? `오늘 선발 · ${staffRole}` : staffRole;
   return `<article class="player-card ${starter ? 'starter' : ''}" style="--club:${mine.color}">
     <header>
       <svg viewBox="0 0 42 40" aria-hidden="true">${playerSprite(19, 35, mine.id, p.position ? 'batter' : 'pitcher')}</svg>
@@ -52,7 +54,11 @@ export function playerCard(p, index, mine, bench = false) {
       ${bench ? benchControl(p, mine) : p.position ? `<div class="lineup-controls">
         <button title="위로" data-action="move" data-from="${index}" data-to="${index - 1}" ${index === 0 ? 'disabled' : ''}>↑</button>
         <button title="아래로" data-action="move" data-from="${index}" data-to="${index + 1}" ${index === 8 ? 'disabled' : ''}>↓</button>
-      </div>` : `<label><input type="radio" name="starter" value="${p.id}" ${starter ? 'checked' : ''}>선발</label>`}
+      </div>` : `<div class="lineup-controls">
+        <button title="로테이션 앞으로" aria-label="${p.name} 앞으로" data-action="pitcher-up" data-id="${p.id}" ${index === 0 ? 'disabled' : ''}>↑</button>
+        <button title="뒤로" aria-label="${p.name} 뒤로" data-action="pitcher-down" data-id="${p.id}" ${index === mine.pitchers.length - 1 ? 'disabled' : ''}>↓</button>
+        <label><input type="radio" name="starter" value="${p.id}" ${starter ? 'checked' : ''}>선발</label>
+      </div>`}
     </header>
     <small>${seasonLine(p)} · 종합 ${playerOverall(p)} · 연봉 ${money(p.salary)}</small>
     ${traitBadge(p)}
@@ -72,7 +78,7 @@ export function renderLineup() {
     <div class="card-grid">${ordered.map((p, i) => playerCard(p, i, mine)).join('')}</div>
     <h2>후보 선수</h2>
     <div class="card-grid">${mine.hitters.filter(p => !state.lineup.includes(p.id)).map((p, i) => playerCard(p, i, mine, true)).join('')}</div>
-    <h2>투수진</h2>
+    <div class="panel-heading"><h2>투수진</h2><span class="subtle">앞 ${ROTATION_SIZE}명 선발 로테이션 · 나머지 불펜 (↑ ↓ 순서 변경)</span></div>
     <div class="card-grid">${mine.pitchers.map((p, i) => playerCard(p, i, mine)).join('')}</div>
   </section>`;
 }

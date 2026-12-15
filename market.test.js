@@ -1,3 +1,4 @@
+import { rosterProblem } from './roster.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CITY_FINANCE, PAYROLL_SHARE, createTeams, makeFreeAgents, playerOverall, rng, salaryFor } from './data.js';
@@ -71,7 +72,7 @@ test('CPU 구단은 더 나은 FA를 예산 안에서 영입하고 시즌 결산
   cpuSignings(market, teams, 0);
   assert.ok(market.log.length > 0);
   assert.ok(market.log.every(l => l.buyerId !== 0));
-  assert.ok(teams.every(c => c.hitters.length === 13 && c.pitchers.length === 4));
+  assert.ok(teams.every(c => rosterProblem(c) === ''));
 
   const club = teams[3];
   const funds = club.finance.transfer;

@@ -1,6 +1,7 @@
 // 저장 알림 띠, 확인 창, 기록 파일 내보내기·불러오기.
 import { BACKUP_KEY, MAX_IMPORT_BYTES, SAVE_KEY, exportSave, parseImport, saveLeague } from '../save.js';
 import { state, storageNotice, teams } from '../store.js';
+import { tradeChoices } from '../views/office.js';
 import { ui } from './hooks.js';
 import { stop } from './watch.js';
 
@@ -17,12 +18,24 @@ export function renderStorageNotice() {
 }
 
 // 확인 창. 저장하지 않는 화면 상태다.
-// kind: reset(새 구단으로 시작), import(기록 불러오기 확인), error(알림만). returnFocus: 닫은 뒤 포커스를 돌려줄 요소.
+// kind: reset(새 구단으로 시작), import(기록 불러오기 확인), error(알림만), trade(맞바꿀 선수 고르기). returnFocus: 닫은 뒤 포커스를 돌려줄 요소.
 let dialog = null;
 export const dialogKind = () => dialog?.kind ?? null;
 
+// 확인 창을 닫되 포커스는 돌려주지 않는다(창 안의 선택으로 화면이 바뀐 경우).
+export function dismissDialog() { dialog = null; }
+
 export function renderDialog() {
   if (!dialog) return '';
+  if (dialog.kind === 'trade') {
+    const trade = tradeChoices(dialog.targetId);
+    if (!trade) return '';
+    return `<div class="modal-backdrop"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-desc">
+    <h2 id="dialog-title">${trade.title}</h2>
+    <p id="dialog-desc">${trade.desc}</p>${trade.body}
+    <div class="modal-actions"><button data-action="dialog-cancel">취소</button></div>
+  </div></div>`;
+  }
   const content = {
     reset: ['새 구단으로 시작할까요?', '현재 구단과 지난 시즌 기록이 모두 지워지고 되돌릴 수 없습니다.', '<button class="danger" data-action="reset-confirm">모두 지우고 새로 시작</button>'],
     import: ['이 기록을 불러올까요?', `${dialog.summary?.clubName ?? '구단 선택 전'} · 시즌 ${dialog.summary?.season} · ${dialog.summary?.round}경기 진행. 지금 진행 중인 기록은 이 기록으로 바뀝니다(직전 기록은 브라우저에 백업).`, '<button class="danger" data-action="import-confirm">불러오기</button>'],

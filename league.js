@@ -1,3 +1,4 @@
+import { rosterProblem, rotationOf } from './roster.js';
 import { gameDate } from './calendar.js';
 import { traitOf, traitShift } from './traits.js';
 import { DEFAULT_TRAINING, trainRound } from './training.js';
@@ -42,7 +43,8 @@ export function updateStandings(game) {
 
 export function starterFor(club) {
   if (club.id === state.teamId) return club.pitchers.find(p => p.id === state.pitcherId);
-  const rotation = club.pitchers.map((_, i) => club.pitchers[(state.round + i) % club.pitchers.length]);
+  const staff = rotationOf(club);
+  const rotation = staff.map((_, i) => staff[(state.round + i) % staff.length]);
   return rotation.find(p => !state.load[p.id]) ?? rotation[0];
 }
 
@@ -184,6 +186,8 @@ export function seasonBlocker() {
   const mine = team(state.teamId);
   const pending = pendingContracts(mine).length;
   if (pending) return `연봉 협상이 남은 선수 ${pending}명`;
+  const roster = rosterProblem(mine);
+  if (roster) return roster;
   if (payroll(mine) > mine.finance.operating) return `연봉 총액 ${money(payroll(mine))}이 운영재정 ${money(mine.finance.operating)}을 넘습니다`;
   return '';
 }
@@ -310,7 +314,7 @@ export function reportGame() {
     for (const r of state.results) { if (outcome(r) !== outcome(state.results[0])) break; streak += outcome(r); }
   }
   game.moraleChanges = applyGameMorale(team(state.teamId), game, streak);
-  const staff = team(state.teamId).pitchers;
+  const staff = rotationOf(team(state.teamId));
   const rotation = staff.map((_, i) => staff[(state.round + i) % staff.length]);
   state.pitcherId = (rotation.find(p => !state.load[p.id]) ?? rotation[0]).id;
   game.reported = true;
@@ -365,4 +369,19 @@ export function ratingsOf(club) {
 
 export function rankRows() {
   return teams.map(t => ({ ...t, ...state.standings[t.id] })).sort((a, b) => (b.w - a.w) || (a.l - b.l) || ((b.runs - b.allowed) - (a.runs - a.allowed)));
+}
+
+// 선수를 사고팔거나 방출한 뒤 내 구단의 타순·선발 투수·수비 위치·개인 지시·훈련에서 떠난 선수를 빼고 빈자리를 채운다.
+// replace: { 나간 선수 id: 들어온 선수 id } 맞바꾼 선수는 그 자리를 그대로 잇는다.
+export function syncMyRoster(replace = {}) {
+  const mine = team(state.teamId);
+  const hitters = new Set(mine.hitters.map(p => p.id));
+  const all = new Set([...hitters, ...mine.pitchers.map(p => p.id)]);
+  state.lineup = state.lineup.map(id => replace[id] ?? id).filter((id, i, list) => hitters.has(id) && list.indexOf(id) === i);
+  for (const p of mine.hitters) if (state.lineup.length < 9 && !state.lineup.includes(p.id)) state.lineup.push(p.id);
+  if (replace[state.pitcherId]) state.pitcherId = replace[state.pitcherId];
+  if (!mine.pitchers.some(p => p.id === state.pitcherId)) state.pitcherId = rotationOf(mine)[0].id;
+  for (const id of Object.keys(state.tactics.orders ?? {})) if (!all.has(id)) delete state.tactics.orders[id];
+  for (const id of Object.keys(state.positions ?? {})) if (!all.has(id)) delete state.positions[id];
+  for (const id of Object.keys(state.training?.focus ?? {})) if (!all.has(id)) delete state.training.focus[id];
 }

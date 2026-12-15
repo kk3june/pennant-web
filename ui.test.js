@@ -56,13 +56,30 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   {
     const saved = JSON.parse(storage.get('pennant-mvp-v1'));
     const agent = saved.market.freeAgents.filter(p => !p.position).sort((a, b) => a.salary - b.salary)[0];
-    listeners.change({ target: { dataset: { releaseGroup: 'pitchers' }, value: 't0p3' } });
-    click('acquire', { id: agent.id });
+    // 맞바꾸기: 누르면 내보낼 투수를 고르는 창이 열리고, 고르면 창이 닫히며 영입한다.
+    click('trade-pick', { id: agent.id });
+    assert.match(root.innerHTML, /내보낼 투수/);
+    click('trade-confirm', { id: agent.id, release: 't0p3' });
+    assert.doesNotMatch(root.innerHTML, /class="modal"/);
     const after = JSON.parse(storage.get('pennant-mvp-v1'));
     if (after.teams[0].pitchers.some(p => p.id === agent.id)) {
       assert.ok(after.market.freeAgents.some(p => p.id === 't0p3'));
       assert.match(root.innerHTML, /영입 · /);
     } else assert.match(root.innerHTML, /운영재정 초과|이적재정 부족/);
+    // 현금 영입: 자리가 있으면 아무도 내보내지 않고 데려온다.
+    const next = after.market.freeAgents.filter(p => p.position).sort((a, b) => a.salary - b.salary)[0];
+    click('buy', { id: next.id });
+    const bought = JSON.parse(storage.get('pennant-mvp-v1'));
+    if (bought.teams[0].hitters.some(p => p.id === next.id)) assert.equal(bought.teams[0].hitters.length, after.teams[0].hitters.length + 1);
+    else assert.match(root.innerHTML, /운영재정 초과|이적재정 부족/);
+    // 타순에 있던 선수를 방출하면 타순은 후보 선수로 채워 9명을 유지한다.
+    const cutId = bought.lineup[0];
+    click('release', { id: cutId });
+    const cut = JSON.parse(storage.get('pennant-mvp-v1'));
+    assert.ok(!cut.teams[0].hitters.some(p => p.id === cutId));
+    assert.equal(cut.lineup.length, 9);
+    assert.ok(cut.lineup.every(id => cut.teams[0].hitters.some(p => p.id === id)));
+    assert.match(root.innerHTML, /방출 · 위약금/);
   }
   assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).pitcherId, 't0p2');
   assert.doesNotMatch(root.innerHTML, /비동기 컵/);
