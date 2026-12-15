@@ -1,7 +1,7 @@
 // 경기 관전 진행: 자동 관전 타이머와 지금 보여 주는 공.
 import { progressGame } from '../league.js';
 import { state } from '../store.js';
-import { AUTO_MS } from '../views/game.js';
+import { AUTO_MS, resultDelay } from '../views/game.js';
 import { ui } from './hooks.js';
 
 let timer = null;
@@ -20,7 +20,7 @@ export function revealResult() { shownPitches = null; }
 function autoDelay() {
   const event = lastEvent();
   let ms = AUTO_MS.pitch;
-  if (event && !revealing()) ms = (['K', 'BB', 'IBB'].includes(event.outcome) ? AUTO_MS.quickResult : AUTO_MS.result) + (event.runs ? AUTO_MS.runs : 0);
+  if (event && !revealing()) ms = resultDelay(event);
   return Math.round(ms / state.speed);
 }
 

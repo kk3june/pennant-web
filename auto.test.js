@@ -14,10 +14,10 @@ test('자동 관전은 공을 하나씩 보여 주고, 결과는 마지막 공�
   globalThis.clearTimeout = () => {};
   try {
     await import('./app.js?auto');
-    const { AUTO_MS } = await import('./views/game.js');
+    const { AUTO_MS, resultDelay } = await import('./views/game.js');
     const click = (action, extras = {}) => listeners.click({ target: { closest() { return { dataset: { action, ...extras }, disabled: false }; } } });
     const game = () => JSON.parse(storage.get('pennant-mvp-v1')).currentGame;
-    const resultMs = e => (['K', 'BB', 'IBB'].includes(e.outcome) ? AUTO_MS.quickResult : AUTO_MS.result) + (e.runs ? AUTO_MS.runs : 0);
+    const resultMs = resultDelay;
     click('select', { id: '1' });
     click('play');
     click('auto');

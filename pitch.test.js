@@ -42,3 +42,29 @@ test('진행 중인 경기가 없을 때 경기 진행 버튼이 눌려도 멈�
   }
   state.currentGame = saved;
 });
+
+test('결과 장면은 타구와 주루 거리에 따라 길이가 다르고, 땅볼은 송구가 타자 주자보다 먼저 1루에 닿는다', async () => {
+  const { PLAY_TIME, playTimeline, runnerLegs } = await import('./views/field.js');
+  const { AUTO_MS, resultDelay } = await import('./views/game.js');
+  const ev = (outcome, extra = {}) => ({ outcome, beforeBases: [null, null, null], bases: [null, null, null], runs: 0, pitchTypes: [['FF', 145]], pitches: 'X', ...extra });
+  const single = ev('1B', { bases: ['b', null, null] });
+  const double = ev('2B', { bases: [null, 'b', null] });
+  const homer = ev('HR', { runs: 1 });
+  const ground = ev('GO');
+  assert.deepEqual(runnerLegs(double), [[0, 2]]);
+  assert.deepEqual(runnerLegs(homer), [[0, 4]]);
+  const end = e => playTimeline(e).end;
+  assert.ok(end(ground) < end(single) && end(single) < end(double) && end(double) < end(homer));
+  // 단타 이상은 공 하나 던지는 장면보다 확실히 길다.
+  assert.ok(resultDelay(single) > AUTO_MS.pitch + 500, `${resultDelay(single)}`);
+  assert.ok(resultDelay(homer) > resultDelay(double) && resultDelay(double) > resultDelay(single));
+  // 땅볼: 송구 도착이 타자 주자의 1루 도착보다 빠르다.
+  const t = playTimeline(ground);
+  assert.ok(t.landed + t.throwTime < t.runStart + PLAY_TIME.base);
+  // 득점 연출은 주자가 홈을 밟는 시점에 맞춘다: 2루 주자가 단타에 홈인.
+  const scored = ev('1B', { beforeBases: [null, 'r', null], bases: ['b', null, null], runs: 1 });
+  const s = playTimeline(scored);
+  assert.equal(s.scoreAt.toFixed(2), (s.runStart + 2 * PLAY_TIME.base).toFixed(2));
+  // 삼진은 시간표를 쓰지 않는다.
+  assert.equal(playTimeline(ev('K')), null);
+});
