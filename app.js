@@ -1,6 +1,6 @@
 import { negotiate, pendingContracts, talk } from './contract.js';
 import { playerOverall, rng } from './data.js';
-import { playPostseason, playRound, progressGame, reportGame, startNextSeason } from './league.js';
+import { myAlignment, playPostseason, playRound, progressGame, reportGame, startNextSeason } from './league.js';
 import { acquire, groupOf, sellPlayer } from './market.js';
 import { makePromise } from './morale.js';
 import { BACKUP_KEY, MAX_IMPORT_BYTES, SAVE_KEY, exportSave, freshLeague, parseImport, saveLeague } from './save.js';
@@ -8,6 +8,7 @@ import { DEFAULT_TACTICS, bunt, changePitcher, changeTactic, intentionalWalk, or
 import { persist, setSeasonLength, setStorageNotice, state, storageNotice, team, teams } from './store.js';
 import { VIEWS, renderDashboard, renderPicker } from './views/dashboard.js';
 import { AUTO_MS, renderGame } from './views/game.js';
+import { positionOf } from './fielding.js';
 import { patch } from './dom.js';
 import { shortcutFor } from './keys.js';
 
@@ -44,6 +45,17 @@ function startAuto() {
   stop();
   const tick = () => { timer = setTimeout(() => { nextPitch(); if (timer) tick(); }, autoDelay()); };
   tick();
+}
+
+// 수비 위치 바꾸기: 그 자리에 있던 선수는 바뀐 선수의 원래 자리로 옮긴다.
+function setPosition(id, pos) {
+  const align = myAlignment();
+  const from = positionOf(align, id);
+  const holder = align[pos];
+  state.positions ??= {};
+  for (const [p, playerId] of Object.entries(align)) state.positions[playerId] = p;
+  state.positions[id] = pos;
+  if (holder && holder !== id && from) state.positions[holder] = from;
 }
 
 function stop() { if (timer) clearTimeout(timer); timer = null; }
@@ -340,6 +352,10 @@ document.getElementById('app').addEventListener('click', (e) => {
 
 document.getElementById('app').addEventListener('change', (e) => {
   if (e.target.dataset?.import !== undefined) { importLeague(e.target); return; }
+  if (e.target.dataset?.positionPlayer) {
+    setPosition(e.target.dataset.positionPlayer, e.target.value);
+    persist(); render(); return;
+  }
   if (e.target.dataset?.trainFocus) {
     const id = e.target.dataset.trainFocus;
     if (e.target.value) state.training.focus[id] = e.target.value; else delete state.training.focus[id];

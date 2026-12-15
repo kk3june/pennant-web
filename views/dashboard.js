@@ -1,6 +1,7 @@
 import { SEASON_MONTHS, dateLabel, gameDate, shortDate } from '../calendar.js';
 import { TRAITS, traitOf, traitShift } from '../traits.js';
-import { FOCUS_RATE, INTENSITY, RATING_NAMES, TEAM_FOCUS, fastKeys, groupOf, potentialOf, seasonXp } from '../training.js';
+import { FOCUS_RATE, INTENSITY, RATING_NAMES, TEAM_FOCUS, fastKeys, fieldKey, fieldXp, groupOf, isFieldKey, keyName, potentialOf, seasonXp } from '../training.js';
+import { FIELD_POSITIONS, LINEUP_POSITIONS, POSITION_NAMES, alignDefense, fieldValue, positionOf } from '../fielding.js';
 import { offersFor, pendingContracts } from '../contract.js';
 import { SEASON_LENGTHS, playerOverall, teamRatings } from '../data.js';
 import { era, innings, josa, labels, money, ordinal } from '../format.js';
@@ -235,7 +236,7 @@ export function seasonLine(p) {
   const line = state.stats[p.id];
   if (p.position) {
     const average = line?.ab ? (line.h / line.ab).toFixed(3) : '—';
-    return `타율 ${average} · ${line?.hr ?? 0}홈런 · ${line?.rbi ?? 0}타점`;
+    return `타율 ${average} · ${line?.hr ?? 0}홈런 · ${line?.rbi ?? 0}타점${line?.e ? ` · 실책 ${line.e}` : ''}`;
   }
   return `${line?.games ?? 0}경기 · ${innings(line?.outs)}이닝 · 평균자책 ${era(line)} · ${line?.k ?? 0}탈삼진`;
 }
@@ -244,6 +245,21 @@ export function readiness(p, load) {
   const limit = fatigueLimit(p, load);
   if (limit < 0) return '피로 누적 · 등판 즉시 구위 저하';
   return `${load?.[p.id] ? '회복 중' : '정상'} · ${limit}타자 초과 시 구위 저하`;
+}
+
+export function lineupAlignment(mine = team(state.teamId)) {
+  return alignDefense(state.lineup.map(id => mine.hitters.find(p => p.id === id)).filter(Boolean), state.positions ?? {});
+}
+
+// 수비가 좋은 포지션 두 곳
+export function bestPositions(p) {
+  return [...FIELD_POSITIONS].sort((a, b) => fieldValue(p, b) - fieldValue(p, a)).slice(0, 2).map(pos => `${pos} ${fieldValue(p, pos)}`).join(' · ');
+}
+
+function positionControl(p, current) {
+  return `<label class="position-select">수비<select aria-label="${p.name} 수비 위치" data-position-player="${p.id}">
+    ${LINEUP_POSITIONS.map(pos => `<option value="${pos}" ${current === pos ? 'selected' : ''}>${POSITION_NAMES[pos]}${pos === 'DH' ? '' : ` · 숙련 ${fieldValue(p, pos)}`}</option>`).join('')}
+  </select></label>`;
 }
 
 export function benchControl(p, mine) {
@@ -256,7 +272,9 @@ export function benchControl(p, mine) {
 export function playerCard(p, index, mine, bench = false) {
   const starter = p.id === state.pitcherId;
   const number = p.position ? mine.hitters.indexOf(p) + 1 : 21 + index;
-  const role = bench ? `후보 · ${p.bench ?? p.position}` : p.position ? `${index + 1}번 · ${p.position}` : starter ? '선발' : '불펜';
+  const align = p.position && !bench ? lineupAlignment(mine) : null;
+  const pos = align ? positionOf(align, p.id) : null;
+  const role = bench ? `후보 · ${p.bench ?? p.position}` : p.position ? `${index + 1}번 · ${pos ?? p.position}` : starter ? '선발' : '불펜';
   return `<article class="player-card ${starter ? 'starter' : ''}" style="--club:${mine.color}">
     <header>
       <svg viewBox="0 0 42 40" aria-hidden="true">${playerSprite(19, 35, mine.id, p.position ? 'batter' : 'pitcher')}</svg>
@@ -268,6 +286,8 @@ export function playerCard(p, index, mine, bench = false) {
     </header>
     <small>${seasonLine(p)} · 종합 ${playerOverall(p)} · 연봉 ${money(p.salary)}</small>
     ${traitBadge(p)}
+    ${p.position ? `<small class="field-line">${pos ? `수비 ${POSITION_NAMES[pos]}${pos === 'DH' ? '' : ` ${fieldValue(p, pos)}`} · ` : ''}잘하는 자리 ${bestPositions(p)}</small>` : ''}
+    ${pos ? positionControl(p, pos) : ''}
     <small class="role-line">${expectedRole(mine, p)} 기대${leaders(mine).includes(p) ? ' · 리더' : ''}${concerns(mine, p).length ? ` · ${concerns(mine, p).join(' · ')}` : ''}</small>
     ${p.position ? '' : `<div class="condition">${readiness(p, state.load)}</div><small class="repertoire">구종 · ${pitchNames(p)}</small>`}
     ${playerPlan(p, state.tactics)}
@@ -540,7 +560,7 @@ export function seasonGains(filter = () => true) {
   return out;
 }
 
-const gainText = (p, row) => Object.entries(row ?? {}).sort((a, b) => b[1] - a[1]).map(([key, n]) => `${RATING_NAMES[groupOf(p)][key]} +${n}`).join(' · ');
+const gainText = (p, row) => Object.entries(row ?? {}).sort((a, b) => b[1] - a[1]).map(([key, n]) => `${keyName(p, key)} +${n}`).join(' · ');
 
 function trainingRow(p) {
   const plan = state.training;
@@ -548,16 +568,17 @@ function trainingRow(p) {
   const focus = plan.focus[p.id] ?? '';
   const potential = potentialOf(p);
   const progress = focus ? Math.round((plan.progress[p.id]?.[focus] ?? 0) * 100) : null;
-  const perSeason = focus ? seasonXp(p, focus, plan) : null;
+  const perSeason = focus ? (isFieldKey(focus) ? fieldXp(p, focus.slice(6), plan) : seasonXp(p, focus, plan)) : null;
   const gains = gainText(p, seasonGains(g => g.id === p.id)[p.id]);
   return `<div class="training-row">
     <div class="training-who"><strong>${p.name}</strong><small>${p.position ?? '투수'} · ${p.age}세</small></div>
     <span class="potential potential-${potential.grade}" title="성장 속도 ×${potential.rate}">잠재력 ${potential.grade}</span>
     <small class="fast-keys">잘 느는 능력 · ${fastKeys(p).map(k => names[k]).join('·')}</small>
     <label class="training-focus">개인 훈련<select data-train-focus="${p.id}" aria-label="${p.name} 개인 훈련">
-      <option value="">없음(고르게)</option>${Object.entries(names).map(([key, name]) => `<option value="${key}" ${focus === key ? 'selected' : ''}>${name} (${p[key]})</option>`).join('')}
+      <option value="">없음(고르게)</option><optgroup label="능력치">${Object.entries(names).map(([key, name]) => `<option value="${key}" ${focus === key ? 'selected' : ''}>${name} (${p[key]})</option>`).join('')}</optgroup>
+      ${p.position ? `<optgroup label="수비">${FIELD_POSITIONS.map(pos => `<option value="${fieldKey(pos)}" ${focus === fieldKey(pos) ? 'selected' : ''}>${POSITION_NAMES[pos]} 수비 (${fieldValue(p, pos)})</option>`).join('')}</optgroup>` : ''}
     </select></label>
-    ${focus ? `<div class="training-progress" title="다음 +1까지"><i style="width:${progress}%"></i></div><small>${names[focus]} 시즌당 약 +${perSeason.toFixed(1)}</small>` : '<small class="subtle">능력치를 고르면 그 능력치가 ×' + FOCUS_RATE + ' 빨리 자랍니다</small>'}
+    ${focus ? `<div class="training-progress" title="다음 +1까지"><i style="width:${progress}%"></i></div><small>${keyName(p, focus)} 시즌당 약 +${perSeason.toFixed(1)}</small>` : '<small class="subtle">능력치를 고르면 그 능력치가 ×' + FOCUS_RATE + ' 빨리 자랍니다</small>'}
     ${gains ? `<small class="training-gains">이번 시즌 ${gains}</small>` : ''}
   </div>`;
 }

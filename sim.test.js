@@ -386,7 +386,7 @@ test('실책은 아웃이 될 타구에서 나오고, 타자는 1루·주자는 
       errors++;
       counted[e.defenseId]++;
       assert.ok(['GO', 'FO'].includes(e.errorOn));
-      assert.match(e.note, /(1루수|2루수|3루수|유격수|좌익수|중견수|우익수) 실책/);
+      assert.match(e.note, /(1루수|2루수|3루수|유격수|좌익수|중견수|우익수)( \S+)? 실책/);
       assert.equal(e.bases[0], e.batterId);
       assert.equal(e.bases[1], e.beforeBases[0]);
       assert.equal(e.bases[2], e.beforeBases[1]);

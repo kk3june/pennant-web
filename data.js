@@ -1,3 +1,4 @@
+import { ensureFielding } from './fielding.js';
 // 연고지 구단의 컨셉 색을 참고한 가상 구단. kit는 기본 유니폼, alt는 상의 색이 비슷한 팀을 만났을 때 원정에서 입는 보조 유니폼.
 export const TEAM_INFO = [
   { name: '서울 유니콘즈', short: '유니콘즈', city: '서울', color: '#d6336c',
@@ -78,6 +79,7 @@ export function createTeams() {
     club.finance = createFinance(club.city, money);
     fitPayroll(club, money);
   }
+  for (const club of clubs) club.hitters.forEach(ensureFielding);
   return clubs;
 }
 
@@ -112,7 +114,7 @@ function makeRookie(random, club, group, index, season) {
     age: 20 + Math.floor(random() * 3), rookie: true
   };
   for (const [key, value] of Object.entries(base)) rookie[key] = typeof value === 'number' ? value + Math.floor(random() * 34) : value;
-  return rookie;
+  return ensureFielding(rookie);
 }
 
 // 시즌이 끝난 뒤 나이와 출전 기록에 따라 능력치를 바꾸고, 은퇴한 선수 자리에 신인을 넣는다.
@@ -144,6 +146,7 @@ export function developPlayers(clubs, stats, season, seed, options = {}) {
       total += next - p[key];
       p[key] = next;
     }
+    if (options.trained && p.field && p.age >= 31) for (const pos of Object.keys(p.field)) p.field[pos] = Math.max(15, p.field[pos] - (p.age >= 34 ? 2 : 1));
     changes.push({ teamId: club.id, kind: 'develop', id: p.id, name: p.name, age: p.age, delta: Math.round(total / RATING_KEYS[group].length * 10) / 10 });
   });
   return changes;
@@ -248,6 +251,6 @@ export function makeFreeAgents(season, count = { hitters: 6, pitchers: 3 }) {
     stuff: between(50, 84), control: between(46, 82), breaking: between(42, 80), composure: between(42, 80), stamina: between(42, 80),
     age: between(24, 34)
   });
-  for (const p of agents) p.salary = salaryFor(p);
+  for (const p of agents) { p.salary = salaryFor(p); ensureFielding(p); }
   return agents;
 }

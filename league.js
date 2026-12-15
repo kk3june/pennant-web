@@ -1,6 +1,7 @@
 import { gameDate } from './calendar.js';
 import { traitOf, traitShift } from './traits.js';
 import { DEFAULT_TRAINING, trainRound } from './training.js';
+import { alignDefense, positionOf } from './fielding.js';
 import { pendingContracts, startNegotiation } from './contract.js';
 import { developPlayers, makeFreeAgents, rng, teamRatings } from './data.js';
 import { money } from './format.js';
@@ -55,6 +56,7 @@ export function recordPlayers(game) {
     if (faced) total.games++;
     total.faced += faced;
   }
+  for (const [id, n] of Object.entries(game.fieldErrors ?? {})) { const total = state.stats[id] ??= { ab: 0, h: 0, hr: 0, rbi: 0 }; total.e = (total.e ?? 0) + n; }
   applyLoad(game);
   if (game.pitching) {
     for (const [id, line] of Object.entries(game.pitching)) {
@@ -122,6 +124,7 @@ export function playPostseason() {
       lineups: isMine ? { [state.teamId]: state.lineup } : {},
       tactics: isMine ? { [state.teamId]: state.tactics } : {},
       managedTeamId: isMine ? state.teamId : null,
+      positions: isMine ? { [state.teamId]: state.positions ?? {} } : {},
       month: 10
     };
     if (isMine) {
@@ -197,6 +200,7 @@ export function playRound() {
       lineups: isMine ? { [state.teamId]: state.lineup } : {},
       tactics: isMine ? { [state.teamId]: state.tactics } : {},
       managedTeamId: isMine ? state.teamId : null,
+      positions: isMine ? { [state.teamId]: state.positions ?? {} } : {},
       month: gameDate(state.season, state.round + 1, schedule.length).month
     };
     if (isMine) { state.currentGame = createGame(team(homeId), team(awayId), options); state.gameHidden = false; }
@@ -207,11 +211,18 @@ export function playRound() {
   persist();
 }
 
+// 내 구단 타순 9명의 수비 위치
+export function myAlignment() {
+  const mine = team(state.teamId);
+  return alignDefense(state.lineup.map(id => mine.hitters.find(p => p.id === id)).filter(Boolean), state.positions ?? {});
+}
+
 // 라운드마다 모든 구단이 훈련한다. 내 구단의 성장 기록은 월별로 남긴다.
 export function runTraining() {
   state.training ??= structuredClone(DEFAULT_TRAINING);
   const plan = state.training;
-  const gains = trainRound(teams, { teamId: state.teamId, plan, seasonGames: schedule.length, progress: plan.progress, random: rng(6100 + state.season * 1000 + state.round) });
+  const alignments = Object.fromEntries(teams.map(club => [club.id, club.id === state.teamId ? myAlignment() : alignDefense(club.hitters.slice(0, 9))]));
+  const gains = trainRound(teams, { teamId: state.teamId, plan, seasonGames: schedule.length, progress: plan.progress, random: rng(6100 + state.season * 1000 + state.round), positionOf: (p, club) => positionOf(alignments[club.id], p.id) });
   const month = gameDate(state.season, state.round, schedule.length).month;
   for (const g of gains) if (g.teamId === state.teamId) plan.gains.push({ id: g.id, key: g.key, month });
   if (plan.team === 'rest') for (const p of team(state.teamId).pitchers) state.load[p.id] = Math.max(0, (state.load[p.id] ?? 0) - 4);

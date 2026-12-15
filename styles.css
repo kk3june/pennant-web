@@ -476,3 +476,6 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .training-row > small:not(.fast-keys) { grid-column: 1 / -1; font-size: 11px; color: #9fb3ac; }
 .training-gains { color: #b9e6c1 !important; }
 @media (max-width: 640px) { .training-row { grid-template-columns: 1fr auto; } .fast-keys, .training-focus, .training-progress { grid-column: 1 / -1; } }
+.field-line { display: block; margin-top: 3px; color: #9fb3ac; font-size: 11px; }
+.position-select { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11px; color: #8ea39c; }
+.position-select select { flex: 1; padding: 4px; border-radius: 6px; background: #172a29; color: #e7e8d9; border: 1px solid #3f5a55; }

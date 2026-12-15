@@ -43,6 +43,17 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   listeners.change({ target: { dataset: { trainFocus: young.id }, value: 'power' } });
   assert.equal(saved().training.focus[young.id], 'power');
   click('training-team', { value: 'batting' });
+  // 수비 위치: 1번 타자를 다른 자리로 옮기면 그 자리 선수와 맞바꾸고, 경기에도 반영된다.
+  click('view', { view: 'squad' });
+  assert.match(root.innerHTML, /data-position-player=/);
+  const lineup = saved().lineup;
+  const first = lineup[0];
+  const firstPos = saved().teams[4].hitters.find(p => p.id === first).position;
+  const target = firstPos === 'SS' ? '2B' : 'SS';
+  const holder = saved().teams[4].hitters.find(p => lineup.includes(p.id) && p.position === target)?.id;
+  listeners.change({ target: { dataset: { positionPlayer: first }, value: target } });
+  assert.equal(saved().positions[first], target);
+  if (holder) assert.equal(saved().positions[holder], firstPos);
   assert.equal(saved().training.team, 'batting');
   click('view', { view: 'home' });
   assert.match(root.innerHTML, /다음 경기 4월 1일\(수\)/);
@@ -50,6 +61,7 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
 
   for (let i = 0; i < 28; i++) {
     click('play');
+    if (i === 0) assert.equal(Object.entries(saved().currentGame.defense[4]).find(([, id]) => id === first)[0], target, '경기 수비 위치에 반영');
     click('skip');
     click('continue');
     if (i === 3) {

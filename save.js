@@ -1,4 +1,5 @@
-import { DEFAULT_TRAINING, INTENSITY, TEAM_FOCUS } from './training.js';
+import { DEFAULT_TRAINING, INTENSITY, TEAM_FOCUS, isFieldKey } from './training.js';
+import { LINEUP_POSITIONS, ensureFielding } from './fielding.js';
 import { RATING_KEYS, SEASON_LENGTHS, TEAM_INFO, createTeams, fitPayroll, makeFreeAgents, rng, salaryFor } from './data.js';
 import { DEFAULT_TACTICS } from './sim.js';
 
@@ -62,9 +63,13 @@ export function migrate(saved) {
   if (!TEAM_FOCUS[plan.team]) plan.team = 'balanced';
   if (!INTENSITY[plan.intensity]) plan.intensity = 'normal';
   plan.focus = plan.focus && typeof plan.focus === 'object' ? plan.focus : {};
-  for (const [id, key] of Object.entries(plan.focus)) if (!Object.values(RATING_KEYS).flat().includes(key)) delete plan.focus[id];
+  for (const [id, key] of Object.entries(plan.focus)) if (!Object.values(RATING_KEYS).flat().includes(key) && !isFieldKey(key)) delete plan.focus[id];
   plan.progress = plan.progress && typeof plan.progress === 'object' ? plan.progress : {};
   plan.gains = Array.isArray(plan.gains) ? plan.gains : [];
+  for (const club of state.teams) club.hitters.forEach(ensureFielding);
+  for (const p of state.market?.freeAgents ?? []) ensureFielding(p);
+  state.positions = state.positions && typeof state.positions === 'object' ? state.positions : {};
+  for (const [id, pos] of Object.entries(state.positions)) if (!LINEUP_POSITIONS.includes(pos)) delete state.positions[id];
   state.monthReports ??= [];
   state.monthReport ??= null;
   state.monthStartRank ??= null;

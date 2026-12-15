@@ -3,6 +3,7 @@
 // 팀 훈련·개인 훈련·강도로 정해진다. 시즌 말에는 노화에 따른 하락만 남는다(data.js developPlayers).
 // 잠재력과 적성은 선수 ID로 정해지므로 저장하지 않는다.
 import { RATING_KEYS } from './data.js';
+import { FIELD_POSITIONS, POSITION_NAMES } from './fielding.js';
 
 export const RATING_NAMES = {
   hitters: { contact: '정교', power: '장타', eye: '선구안', clutch: '찬스', steal: '도루', speed: '주력', left: '좌투 상대', right: '우투 상대' },
@@ -22,6 +23,7 @@ export const TEAM_FOCUS = {
   balanced: { name: '균형', note: '모든 능력치를 고르게' },
   batting: { name: '타격', note: '타자의 정교·장타·선구안·찬스 ×1.4, 나머지 ×0.8', boost: { hitters: ['contact', 'power', 'eye', 'clutch'] } },
   running: { name: '주루', note: '타자의 주력·도루 ×1.4, 나머지 ×0.8', boost: { hitters: ['speed', 'steal'] } },
+  fielding: { name: '수비', note: '경기에 나가는 포지션과 수비 훈련 ×1.6, 나머지 ×0.8' },
   pitching: { name: '투구', note: '투수의 구위·제구·변화구 ×1.4, 나머지 ×0.8', boost: { pitchers: ['stuff', 'control', 'breaking'] } },
   rest: { name: '휴식', note: '성장 ×0.3, 대신 사기가 오르고 투수 피로가 빨리 풀림' }
 };
@@ -76,6 +78,28 @@ export function fastKeys(p) {
   return [...RATING_KEYS[groupOf(p)]].sort((a, b) => aptitudeOf(p, b) - aptitudeOf(p, a)).slice(0, 2);
 }
 
+// 수비 훈련 key는 'field:SS'처럼 쓴다.
+export const fieldKey = pos => `field:${pos}`;
+export const isFieldKey = key => typeof key === 'string' && key.startsWith('field:') && FIELD_POSITIONS.includes(key.slice(6));
+
+export function keyName(p, key) {
+  return isFieldKey(key) ? `${POSITION_NAMES[key.slice(6)]} 수비` : RATING_NAMES[groupOf(p)][key] ?? key;
+}
+
+// 수비 경험치: 지금 맡은 포지션은 늘 조금씩, 수비 훈련으로 고른 포지션은 빠르게 는다.
+export function fieldXp(p, pos, plan = DEFAULT_TRAINING, current = p.position) {
+  const key = fieldKey(pos);
+  const focus = plan.focus?.[p.id];
+  if (pos !== current && focus !== key) return 0;
+  let rate = ageGrowth(p.age) * potentialOf(p).rate * aptitudeOf(p, 'field');
+  if (plan.team === 'rest') rate *= 0.3;
+  else if (plan.team === 'fielding') rate *= 1.6;
+  else if (TEAM_FOCUS[plan.team]?.boost) rate *= 0.8;
+  rate *= (INTENSITY[plan.intensity] ?? INTENSITY.normal).rate;
+  if (focus) rate *= focus === key ? FOCUS_RATE : OTHER_RATE;
+  return rate;
+}
+
 // 한 시즌 동안 받을 경험치(능력치 key 하나)
 export function seasonXp(p, key, plan = DEFAULT_TRAINING) {
   const group = groupOf(p);
@@ -83,6 +107,7 @@ export function seasonXp(p, key, plan = DEFAULT_TRAINING) {
   let rate = ageGrowth(p.age) * potentialOf(p).rate * aptitudeOf(p, key);
   if (plan.team === 'rest') rate *= 0.3;
   else if (team.boost) rate *= team.boost[group]?.includes(key) ? 1.4 : 0.8;
+  else if (plan.team === 'fielding') rate *= 0.8;
   rate *= (INTENSITY[plan.intensity] ?? INTENSITY.normal).rate;
   const focus = plan.focus?.[p.id];
   if (focus) rate *= focus === key ? FOCUS_RATE : OTHER_RATE;
@@ -91,7 +116,7 @@ export function seasonXp(p, key, plan = DEFAULT_TRAINING) {
 
 // 한 라운드 훈련. 모든 구단이 훈련하고, CPU 구단은 기본 계획(균형·보통)을 쓴다.
 // 오른 능력치 목록을 돌려준다.
-export function trainRound(clubs, { teamId, plan, seasonGames, progress, random }) {
+export function trainRound(clubs, { teamId, plan, seasonGames, progress, random, positionOf = p => p.position }) {
   const gains = [];
   for (const club of clubs) {
     const clubPlan = club.id === teamId ? plan : DEFAULT_TRAINING;
@@ -103,6 +128,19 @@ export function trainRound(clubs, { teamId, plan, seasonGames, progress, random 
           store[key] -= 1;
           if (p[key] >= 99) { store[key] = 0; break; }
           p[key]++;
+          gains.push({ teamId: club.id, id: p.id, key });
+        }
+        store[key] = Math.round(store[key] * 1000) / 1000;
+      }
+      if (p.field) for (const pos of FIELD_POSITIONS) {
+        const xp = fieldXp(p, pos, clubPlan, positionOf(p, club));
+        if (!xp) continue;
+        const key = fieldKey(pos);
+        store[key] = (store[key] ?? 0) + xp / seasonGames;
+        while (store[key] >= 1) {
+          store[key] -= 1;
+          if (p.field[pos] >= 95) { store[key] = 0; break; }
+          p.field[pos]++;
           gains.push({ teamId: club.id, id: p.id, key });
         }
         store[key] = Math.round(store[key] * 1000) / 1000;

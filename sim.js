@@ -1,3 +1,4 @@
+import { alignDefense, fieldValue } from './fielding.js';
 import { traitShift } from './traits.js';
 export const DEFAULT_TACTICS = { batting: 'balanced', pitching: 'balanced', late: 'balanced' };
 
@@ -206,6 +207,10 @@ export function createGame(home, away, options = {}) {
       [away.id]: [...(options.lineups?.[away.id] ?? away.hitters.slice(0, 9).map(p => p.id))]
     },
     removedHitters: { [home.id]: [], [away.id]: [] },
+    defense: Object.fromEntries([home, away].map(club => {
+      const ids = options.lineups?.[club.id] ?? club.hitters.slice(0, 9).map(p => p.id);
+      return [club.id, alignDefense(ids.map(id => club.hitters.find(p => p.id === id)).filter(Boolean), options.positions?.[club.id] ?? {})];
+    })),
     pitcherIds: { [home.id]: homePitcher.id, [away.id]: awayPitcher.id },
     removedPitchers: { [home.id]: [], [away.id]: [] },
     pitcherFaced: Object.fromEntries([...home.pitchers, ...away.pitchers].map(p => [p.id, 0])),
@@ -284,6 +289,8 @@ export function substitute(game, team, outId, inId) {
   lineup[slot] = inId;
   game.removedHitters[team.id].push(outId);
   game.bases = game.bases.map(id => id === outId ? inId : id);
+  const defense = game.defense?.[team.id];
+  if (defense) for (const pos of Object.keys(defense)) if (defense[pos] === outId) defense[pos] = inId;
   if (game.charged?.[outId]) { game.charged[inId] = game.charged[outId]; delete game.charged[outId]; }
   game.decisions.push({ afterEvent: game.events.length, teamId: team.id, kind: 'sub', player: outId, value: inId });
   return true;
@@ -498,7 +505,10 @@ export function stepGame(game, home, away) {
   if (['K', 'GO', 'FO'].includes(outcome)) result = { outs: 1, ab: true, bases: [...game.bases], runs: 0 };
   else result = { ...advanceRunners(game.bases, batter.id, outcome), outs: 0, ab: outcome !== 'BB', hit: outcome !== 'BB' };
   // 실책: 아웃이 될 타구를 놓쳐 타자는 1루, 주자는 한 베이스씩 나아간다. 안타·타점은 아니다.
-  if ((outcome === 'GO' || outcome === 'FO') && random() < errorChance(outcome, batter)) {
+  const hitX = 70 + Math.round(random() * 260);
+  const hitY = 45 + Math.round(random() * 140);
+  const glove = outcome === 'GO' || outcome === 'FO' ? fielderAt(game, defense, fielderFor(outcome, hitX)) : null;
+  if (glove && random() < errorChance(outcome, batter, glove.value)) {
     const [first, second, third] = game.bases;
     errorOn = outcome;
     outcome = 'E';
@@ -511,12 +521,13 @@ export function stepGame(game, home, away) {
   const extra = { battingTactic, pitchingTactic, battingSource, pitchingSource, pitches: atBat.pitches, pitchTypes: atBat.types, matchup: matchup(batter, pitcher).score };
   if (hitAndRun) extra.hitAndRun = true;
   if (note) extra.note = note;
-  extra.hitX = 70 + Math.round(random() * 260);
-  extra.hitY = 45 + Math.round(random() * 140);
+  extra.hitX = hitX;
+  extra.hitY = hitY;
   if (errorOn) {
     extra.errorOn = errorOn;
-    extra.errorBy = fielderFor(errorOn, extra.hitX);
-    extra.note = `${FIELDER_NAMES[extra.errorBy]} 실책`;
+    extra.errorBy = fielderFor(errorOn, hitX);
+    extra.note = `${FIELDER_NAMES[extra.errorBy]}${glove.player ? ` ${glove.player.name}` : ''} 실책`;
+    if (glove.player) { game.fieldErrors ??= {}; game.fieldErrors[glove.player.id] = (game.fieldErrors[glove.player.id] ?? 0) + 1; }
   }
   return finishAtBat(game, at, outcome, result, extra);
 }
@@ -589,10 +600,19 @@ export function cpuPlay(game, home, away) {
 }
 
 // 실책 확률. 땅볼은 타자가 빠를수록 조금 오른다. 리그 평균 팀당 경기당 약 0.6개를 목표로 한다.
-export const ERROR_RATE = { GO: 0.05, FO: 0.017, speed: 0.0005 };
+// 수비 숙련도가 pivot보다 1 낮을 때마다 실책이 perPoint만큼 늘고(최대 3배), 높으면 줄어든다(최소 0.4배).
+export const ERROR_RATE = { GO: 0.05, FO: 0.017, speed: 0.0005, pivot: 68, perPoint: 0.03 };
 
-export function errorChance(kind, batter) {
-  return ERROR_RATE[kind] + (kind === 'GO' ? (batter.speed - 60) * ERROR_RATE.speed : 0);
+export function errorChance(kind, batter, fielding = ERROR_RATE.pivot) {
+  const base = ERROR_RATE[kind] + (kind === 'GO' ? (batter.speed - 60) * ERROR_RATE.speed : 0);
+  return base * Math.max(0.4, Math.min(3, 1 + (ERROR_RATE.pivot - fielding) * ERROR_RATE.perPoint));
+}
+
+// 그 자리를 지키는 수비수와 숙련도
+export function fielderAt(game, team, pos) {
+  const id = game.defense?.[team.id]?.[pos];
+  const player = team.hitters.find(p => p.id === id) ?? null;
+  return { player, value: player ? fieldValue(player, pos) : ERROR_RATE.pivot };
 }
 
 export const FIELDER_NAMES = { P: '투수', C: '포수', '1B': '1루수', '2B': '2루수', '3B': '3루수', SS: '유격수', LF: '좌익수', CF: '중견수', RF: '우익수' };
