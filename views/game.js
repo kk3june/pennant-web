@@ -1,5 +1,5 @@
 import { TEAM_INFO } from '../data.js';
-import { labels, rate } from '../format.js';
+import { innings, labels, rate } from '../format.js';
 import { GAME_SHORTCUTS } from '../keys.js';
 import { DEFAULT_TACTICS, PITCH_TYPES, fielderFor, benchPlayers, buntChance, expectedLine, fatigueLimit, hitAndRunAvailable, matchup, nextPitcher, resolvePlan, stealChance } from '../sim.js';
 import { schedule, state, team } from '../store.js';
@@ -272,7 +272,10 @@ export function renderBoxScore(game) {
   const inningHeads = Array.from({ length: max }, (_, i) => `<th>${i + 1}</th>`).join('');
   const scoreRows = rows.map(id => `<tr><th>${team(id).short}</th>${Array.from({ length: max }, (_, i) => `<td>${game.innings[id][i] ?? (game.innings[id][i] === null ? '–' : '')}</td>`).join('')}<td class="total">${game.score[id]}</td><td>${game.hits[id]}</td><td>${game.errors?.[id] ?? 0}</td></tr>`).join('');
   const hitters = rows.map(id => `<div class="batting-group"><h3>${team(id).name}</h3><table class="batting-table"><thead><tr><th>타자</th><th>타수</th><th>안타</th><th>타점</th><th>홈런</th></tr></thead><tbody>${team(id).hitters.filter(p => game.lineups[id].includes(p.id) || game.removedHitters?.[id]?.includes(p.id)).map(p => { const s = game.batting[p.id]; return `<tr><td>${p.name}</td><td>${s.ab}</td><td>${s.h}</td><td>${s.rbi}</td><td>${s.hr}</td></tr>`; }).join('')}</tbody></table></div>`).join('');
-  return `<section class="panel box-panel"><div class="panel-heading"><div><p class="eyebrow">BOX SCORE</p><h2>경기 기록</h2></div></div><div class="table-wrap"><table class="inning-table"><thead><tr><th>팀</th>${inningHeads}<th>R</th><th>H</th><th>E</th></tr></thead><tbody>${scoreRows}</tbody></table></div><div class="batting-grid">${hitters}</div></section>`;
+  // 등판 순서: 내려간 투수들, 그다음 마운드의 투수
+  const used = id => [...game.removedPitchers[id], game.pitcherIds[id]].map(pid => team(id).pitchers.find(p => p.id === pid)).filter(Boolean);
+  const pitchers = game.pitching ? rows.map(id => `<div class="batting-group"><h3>${team(id).short} 투수</h3><table class="batting-table"><thead><tr><th>투수</th><th>이닝</th><th>피안타</th><th>실점</th><th>자책</th><th>볼넷</th><th>삼진</th><th>투구</th></tr></thead><tbody>${used(id).map(p => { const s = game.pitching[p.id] ?? { outs: 0, h: 0, r: 0, er: 0, bb: 0, k: 0 }; return `<tr><td>${p.name}</td><td>${innings(s.outs)}</td><td>${s.h}</td><td>${s.r}</td><td>${s.er}</td><td>${s.bb}</td><td>${s.k}</td><td>${game.pitchCount?.[p.id] ?? 0}</td></tr>`; }).join('')}</tbody></table></div>`).join('') : '';
+  return `<section class="panel box-panel"><div class="panel-heading"><div><p class="eyebrow">BOX SCORE</p><h2>경기 기록</h2></div></div><div class="table-wrap"><table class="inning-table"><thead><tr><th>팀</th>${inningHeads}<th>R</th><th>H</th><th>E</th></tr></thead><tbody>${scoreRows}</tbody></table></div><div class="batting-grid">${hitters}${pitchers}</div></section>`;
 }
 
 export function renderTacticReview(game) {

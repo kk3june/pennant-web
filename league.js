@@ -53,8 +53,14 @@ export function recordPlayers(game) {
     total.faced += faced;
   }
   applyLoad(game);
-  for (const event of game.events) {
-    if (event.outcome === 'K') state.stats[event.pitcherId].k++;
+  if (game.pitching) {
+    for (const [id, line] of Object.entries(game.pitching)) {
+      const total = state.stats[id];
+      for (const key of ['outs', 'r', 'er', 'h', 'bb', 'hr', 'k']) total[key] = (total[key] ?? 0) + line[key];
+    }
+  } else {
+    // 투수 기록 집계 전에 시작한 경기: 탈삼진만 이벤트에서 센다.
+    for (const event of game.events) if (event.outcome === 'K') state.stats[event.pitcherId].k++;
   }
 }
 
@@ -141,7 +147,7 @@ export function startNextSeason() {
   }
   state.offseason = { season: state.season, changes: changes.filter(c => c.teamId === state.teamId) };
   renewSalaries(teams.filter(c => c.id !== state.teamId));
-  startNegotiation(team(state.teamId), state.stats);
+  startNegotiation(team(state.teamId), state.stats, schedule.length);
   state.market = { season: state.season, freeAgents: makeFreeAgents(state.season), log: [] };
   cpuSignings(state.market, teams, state.teamId);
   state.marketMessage = '';

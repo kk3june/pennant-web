@@ -434,3 +434,6 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .season-length { display: flex; gap: 8px; margin-bottom: 4px; }
 .season-length button { flex: 1; padding: 10px 0; border: 1px solid #3a4b4c; border-radius: 7px; background: transparent; color: #d6dcd6; font-weight: 800; }
 .season-length button.selected { border-color: #e0ad6b; background: #3a2f22; color: #f3d6ab; }
+.leader-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 18px; margin-bottom: 14px; }
+.leader-board h3 { margin: 10px 0 4px; font-size: 13px; color: #e0ad6b; }
+.leader-board .recent-row.mine strong { color: #f3d6ab; }

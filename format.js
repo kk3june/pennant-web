@@ -14,3 +14,13 @@ export function josa(word, withFinal, withoutFinal) {
 }
 
 export const rate = value => value.toFixed(3).replace(/^0/, '');
+
+// 아웃 수를 이닝 표기로: 7아웃 → '2.1'
+export function innings(outs = 0) {
+  return `${Math.floor(outs / 3)}${outs % 3 ? '.' + (outs % 3) : ''}`;
+}
+
+// 평균자책점: 9이닝(27아웃)당 자책점
+export function era(line) {
+  return line?.outs ? (line.er * 27 / line.outs).toFixed(2) : '—';
+}

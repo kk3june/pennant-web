@@ -159,3 +159,12 @@ test('저장된 구단명과 색상은 불러올 때 코드의 최신 값으로 
   assert.deepEqual([state.teams[0].name, state.teams[0].short, state.teams[0].city, state.teams[0].color], ['서울 유니콘즈', '유니콘즈', '서울', '#d6336c']);
   assert.equal(state.teams[0].kit.jersey, '#9e1b46');
 });
+
+test('이닝·평균자책점 표기', async () => {
+  const { innings, era } = await import('./format.js');
+  assert.equal(innings(0), '0');
+  assert.equal(innings(7), '2.1');
+  assert.equal(innings(27), '9');
+  assert.equal(era({ outs: 27, er: 3 }), '3.00');
+  assert.equal(era({ outs: 0, er: 0 }), '—');
+});

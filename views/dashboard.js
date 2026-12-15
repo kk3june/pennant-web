@@ -1,6 +1,6 @@
 import { offersFor, pendingContracts } from '../contract.js';
 import { SEASON_LENGTHS, playerOverall, teamRatings } from '../data.js';
-import { josa, labels, money, ordinal } from '../format.js';
+import { era, innings, josa, labels, money, ordinal } from '../format.js';
 import { GOALS, postseasonFinish, postseasonPairs, rankRows, ratingsOf, seasonBlocker, starterFor } from '../league.js';
 import { acquisitionCost, payroll } from '../market.js';
 import { concerns, expectedRole, isUnhappy, leaders, moodLabel, moodOf, moodTone, playShare, squadMood } from '../morale.js';
@@ -234,7 +234,7 @@ export function seasonLine(p) {
     const average = line?.ab ? (line.h / line.ab).toFixed(3) : '—';
     return `타율 ${average} · ${line?.hr ?? 0}홈런 · ${line?.rbi ?? 0}타점`;
   }
-  return `${line?.games ?? 0}경기 · ${line?.faced ?? 0}타자 · ${line?.k ?? 0}탈삼진`;
+  return `${line?.games ?? 0}경기 · ${innings(line?.outs)}이닝 · 평균자책 ${era(line)} · ${line?.k ?? 0}탈삼진`;
 }
 
 export function readiness(p, load) {
@@ -361,13 +361,28 @@ export function roundPanel(next, rank) {
   </section>`;
 }
 
+// 리그 기록 순위. 타율은 팀 경기당 2.5타수, 평균자책점은 팀 경기당 1이닝 이상인 선수만.
+export function leaderBoards() {
+  const tracked = Math.max(0, Math.min(state.round, schedule.length) - (state.trackedFrom - 1));
+  const rows = group => teams.flatMap(club => club[group].map(p => ({ p, club, line: state.stats[p.id] }))).filter(row => row.line);
+  const hitters = rows('hitters').filter(r => r.line.ab);
+  const pitchers = rows('pitchers').filter(r => r.line.faced);
+  const avg = line => line.h / line.ab;
+  const boards = [
+    ['홈런', hitters.sort((a, b) => b.line.hr - a.line.hr || b.line.rbi - a.line.rbi || b.line.h - a.line.h).slice(0, 3), r => `${r.line.hr}홈런 · ${r.line.rbi}타점`],
+    ['타율', hitters.filter(r => r.line.ab >= 2.5 * tracked).sort((a, b) => avg(b.line) - avg(a.line) || b.line.ab - a.line.ab).slice(0, 3), r => `${avg(r.line).toFixed(3).replace(/^0/, '')} · ${r.line.ab}타수`],
+    ['평균자책점', pitchers.filter(r => (r.line.outs ?? 0) >= 3 * tracked && r.line.outs).sort((a, b) => b.line.outs * a.line.er - a.line.outs * b.line.er || b.line.outs - a.line.outs).slice(0, 3), r => `${era(r.line)} · ${innings(r.line.outs)}이닝`],
+    ['탈삼진', pitchers.sort((a, b) => b.line.k - a.line.k || (b.line.outs ?? 0) - (a.line.outs ?? 0)).slice(0, 3), r => `${r.line.k}탈삼진 · ${innings(r.line.outs)}이닝`]
+  ];
+  if (!hitters.length) return '<p class="empty">첫 경기 후 선수 기록이 표시됩니다.</p>';
+  return `<div class="leader-grid">${boards.map(([title, list, text]) => `<div class="leader-board"><h3>${title}</h3>${list.map(r => `<div class="recent-row${r.club.id === state.teamId ? ' mine' : ''}"><strong>${r.club.short} · ${r.p.name}</strong>${text(r)}</div>`).join('') || '<p class="empty">규정 기록 충족 선수 없음</p>'}</div>`).join('')}</div>`;
+}
+
 export function seasonPanel() {
-  const leaders = teams.flatMap(club => club.hitters.map(p => ({ p, club, line: state.stats[p.id] })))
-    .filter(row => row.line?.ab).sort((a, b) => b.line.hr - a.line.hr || b.line.rbi - a.line.rbi || b.line.h - a.line.h);
   return `<section class="panel">
-    <h2>리그 홈런 순위</h2>
-    <p class="subtle">${state.trackedFrom > schedule.length ? '다음 시즌부터 집계 · ' : state.trackedFrom > 1 ? state.trackedFrom + '라운드부터 집계 · ' : ''}동률 시 타점, 안타 순</p>
-    ${leaders.slice(0, 5).map(({ p, club, line }) => `<div class="recent-row"><strong>${club.short} · ${p.name}</strong>${line.hr}홈런 · ${line.rbi}타점</div>`).join('') || '<p class="empty">첫 경기 후 선수 기록이 표시됩니다.</p>'}
+    <h2>리그 기록 순위</h2>
+    <p class="subtle">${state.trackedFrom > schedule.length ? '다음 시즌부터 집계 · ' : state.trackedFrom > 1 ? state.trackedFrom + '라운드부터 집계 · ' : ''}타율은 팀 경기당 2.5타수, 평균자책점은 팀 경기당 1이닝 이상</p>
+    ${leaderBoards()}
     ${state.history.length ? '<h2>지난 시즌</h2>' : ''}
     ${state.history.map(h => `<div class="recent-row"><strong>시즌 ${h.season} · ${h.rank}위</strong>${h.w}승 ${h.l}패 ${h.t}무${h.finish ? ` · ${h.finish}` : ''}${h.goal ? ` · 목표 ${h.achieved ? '달성' : '실패'}` : ''} · ${team(h.champion).short} 우승</div>`).join('')}
   </section>`;

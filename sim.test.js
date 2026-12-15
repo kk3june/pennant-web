@@ -427,3 +427,26 @@ test('투수는 직구와 변화구 능력치만큼의 변화구를 던지고, �
   const share = (b, s) => Array.from({ length: 2000 }, () => choosePitch(pitcher, b, s, random)).filter(t => t === 'FF').length / 2000;
   assert.ok(share(3, 0) > share(0, 2) + 0.2);
 });
+
+test('투수 기록: 실점 합계는 상대 득점과 같고, 실책이 끼면 비자책점이 생긴다', async () => {
+  const { simulateGame: play } = await import('./sim.js');
+  const teams = createTeams();
+  let runs = 0, earned = 0, withError = 0;
+  for (let i = 0; i < 300; i++) {
+    const home = teams[i % 8], away = teams[(i + 5) % 8];
+    const game = play(home, away, { seed: 900 + i });
+    for (const [defense, offense] of [[home, away], [away, home]]) {
+      const lines = defense.pitchers.map(p => game.pitching[p.id]).filter(Boolean);
+      const r = lines.reduce((sum, l) => sum + l.r, 0);
+      assert.equal(r, game.score[offense.id], '투수 실점 합 = 상대 득점');
+      for (const l of lines) assert.ok(l.er <= l.r && l.outs >= 0);
+      const outs = lines.reduce((sum, l) => sum + l.outs, 0);
+      const played = game.innings[offense.id].filter(x => x !== null).length;
+      assert.ok(outs <= played * 3 && outs >= (played - 1) * 3, `${outs}아웃 / ${played}이닝`);
+      runs += r; earned += lines.reduce((sum, l) => sum + l.er, 0);
+      if (lines.some(l => l.er < l.r)) withError += game.errors?.[defense.id] ? 1 : 0;
+    }
+  }
+  assert.ok(earned < runs && earned > runs * 0.85, `자책 ${earned} / 실점 ${runs}`);
+  assert.ok(withError > 0);
+});

@@ -76,3 +76,12 @@ test('면담은 시즌마다 한 번이고 이적 허용은 이적료를 받고 
   assert.equal(sellPlayer(market, teams, mine, mine.hitters[0].id).ok, false);
   assert.ok(teams.every(c => c.hitters.length === 13 && payroll(c) > 0));
 });
+
+test('연봉 요구액의 성적 기준은 시즌 길이에 맞춰진다', async () => {
+  const { demandFor } = await import('./contract.js');
+  const hitter = createTeams()[0].hitters[0];
+  const short = { ab: 50, h: 15, hr: 4, rbi: 10 };
+  const long = { ab: 150, h: 45, hr: 12, rbi: 30 };
+  assert.equal(demandFor(hitter, long, 42), demandFor(hitter, short, 14), '같은 페이스면 같은 요구액');
+  assert.equal(demandFor(hitter, { ab: 25, h: 10, hr: 2 }, 42), salaryFor(hitter), '42경기 시즌에 25타수는 기준 미달');
+});

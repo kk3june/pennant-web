@@ -4,10 +4,12 @@ import { changeMood, isUnhappy, moodOf } from './morale.js';
 const round1 = value => Math.round(value * 10) / 10;
 
 // 요구 연봉: 능력 기준 연봉에 지난 시즌 활약 보너스(최대 25%)를 더한다.
-export function demandFor(p, line) {
+// seasonGames: 정규시즌 경기 수. 기준값(20타수, 30타자, 홈런 1개당 2%)은 14경기 시즌 기준이다.
+export function demandFor(p, line, seasonGames = 14) {
+  const scale = seasonGames / 14;
   let bonus = 0;
-  if (p.position && line?.ab >= 20) bonus = Math.max(0, (line.h / line.ab - 0.25) * 1.5) + (line.hr ?? 0) * 0.02;
-  if (!p.position && line?.faced >= 30) bonus = Math.max(0, (line.k / line.faced - 0.18) * 1.5);
+  if (p.position && line?.ab >= 20 * scale) bonus = Math.max(0, (line.h / line.ab - 0.25) * 1.5) + (line.hr ?? 0) * 0.02 / scale;
+  if (!p.position && line?.faced >= 30 * scale) bonus = Math.max(0, (line.k / line.faced - 0.18) * 1.5);
   return round1(Math.max(0.3, salaryFor(p) * (1 + Math.min(0.25, bonus))));
 }
 
@@ -16,11 +18,11 @@ export function offersFor(p) {
   return { accept: demand, compromise: round1((demand + previous) / 2), freeze: previous };
 }
 
-export function startNegotiation(club, stats) {
+export function startNegotiation(club, stats, seasonGames = 14) {
   for (const p of [...club.hitters, ...club.pitchers]) {
     p.talked = false;
     if (p.salary === undefined) { p.salary = salaryFor(p); delete p.contract; continue; }
-    p.contract = { demand: demandFor(p, stats[p.id]), previous: p.salary, status: 'pending' };
+    p.contract = { demand: demandFor(p, stats[p.id], seasonGames), previous: p.salary, status: 'pending' };
   }
 }
 

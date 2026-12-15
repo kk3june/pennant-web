@@ -231,6 +231,7 @@ function closeHalf(game) {
   const offenseId = game.half === 'top' ? game.awayId : game.homeId;
   game.innings[offenseId].push(game.inningRuns);
   game.inningRuns = 0;
+  game.errorOuts = 0;
   game.outs = 0;
   game.bases = [null, null, null];
   if (game.half === 'top') {
@@ -281,6 +282,7 @@ export function substitute(game, team, outId, inId) {
   lineup[slot] = inId;
   game.removedHitters[team.id].push(outId);
   game.bases = game.bases.map(id => id === outId ? inId : id);
+  if (game.charged?.[outId]) { game.charged[inId] = game.charged[outId]; delete game.charged[outId]; }
   game.decisions.push({ afterEvent: game.events.length, teamId: team.id, kind: 'sub', player: outId, value: inId });
   return true;
 }
@@ -309,7 +311,7 @@ export function steal(game, offense, base = 1) {
   const success = nextRandom(game) < chance;
   game.bases[base - 1] = null;
   if (success) game.bases[base] = runnerId;
-  else game.outs++;
+  else { game.outs++; pitchingLine(game, game.pitcherIds[offense.id === game.homeId ? game.awayId : game.homeId]).outs++; }
   const event = {
     inning: game.inning, half: game.half, offenseId: offense.id, base,
     runnerName: offense.hitters.find(player => player.id === runnerId).name,
@@ -345,6 +347,39 @@ function beginAtBat(game, home, away) {
   };
 }
 
+export function pitchingLine(game, pitcherId) {
+  game.pitching ??= {};
+  return game.pitching[pitcherId] ??= { outs: 0, r: 0, er: 0, h: 0, bb: 0, k: 0, hr: 0 };
+}
+
+// 투수 기록: 실점은 그 주자를 내보낸 투수에게 매긴다. 실책으로 나간 주자의 득점과,
+// 실책이 없었다면 이닝이 끝났을 시점(아웃+실책 3개) 이후의 득점은 비자책점이다.
+// 주자 중 누가 홈에 들어왔는지는 앞선 주자부터 들어온 것으로 본다.
+function chargePitching(game, at, outcome, result) {
+  const { pitcher, batter } = at;
+  const line = pitchingLine(game, pitcher.id);
+  game.charged ??= {};
+  line.outs += Math.min(3, at.beforeOuts + (result.outs ?? 0)) - at.beforeOuts;
+  if (result.hit) line.h++;
+  if (outcome === 'HR') line.hr++;
+  if (outcome === 'BB' || outcome === 'IBB') line.bb++;
+  if (outcome === 'K') line.k++;
+  const after = result.bases ?? [];
+  const virtualOuts = at.beforeOuts + (game.errorOuts ?? 0);
+  const batterEntry = { pitcherId: pitcher.id, earned: outcome !== 'E' };
+  const scorers = [at.beforeBases[2], at.beforeBases[1], at.beforeBases[0], batter.id]
+    .filter(id => id !== null && id !== undefined && !after.includes(id)).slice(0, result.runs ?? 0);
+  for (const id of scorers) {
+    const entry = id === batter.id ? batterEntry : game.charged[id] ?? { pitcherId: pitcher.id, earned: true };
+    const owner = pitchingLine(game, entry.pitcherId);
+    owner.r++;
+    if (entry.earned && virtualOuts < 3) owner.er++;
+    delete game.charged[id];
+  }
+  if (outcome === 'E') game.errorOuts = (game.errorOuts ?? 0) + 1;
+  if (after.includes(batter.id)) game.charged[batter.id] = batterEntry;
+}
+
 function finishAtBat(game, at, outcome, result, extra) {
   const { home, away, offense, defense, pitcher, batter } = at;
   const line = game.batting[batter.id];
@@ -352,6 +387,7 @@ function finishAtBat(game, at, outcome, result, extra) {
   game.pitcherFaced[pitcher.id]++;
   game.pitchCount ??= {};
   game.pitchCount[pitcher.id] = (game.pitchCount[pitcher.id] ?? 0) + (extra.pitches?.length ?? 0);
+  chargePitching(game, at, outcome, result);
   game.outs = Math.min(3, game.outs + (result.outs ?? 0));
   game.bases = result.bases;
   if (result.ab) line.ab++;
