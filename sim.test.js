@@ -49,7 +49,7 @@ test('타격 전술은 안타·홈런·삼진의 분포를 바꾼다', () => {
 test('후반 역전 지시는 7회 이후 뒤지는 상황에서만 발동한다', () => {
   const teams = createTeams();
   const events = Array.from({ length: 30 }, (_, i) => simulateGame(teams[0], teams[1], { seed: i + 1, tactics: { 0: { batting: 'balanced', pitching: 'balanced', late: 'chase' } } }).events).flat();
-  const myAtBats = events.filter(event => event.offenseId === 0);
+  const myAtBats = events.filter(event => event.offenseId === 0 && !['SB', 'CS'].includes(event.outcome));
   assert.ok(myAtBats.every(event => event.battingTactic === (event.inning >= 7 && event.beforeScore[0] < event.beforeScore[1] ? 'power' : 'balanced')));
   assert.ok(myAtBats.some(event => event.battingTactic === 'power'));
 });
@@ -340,4 +340,37 @@ test('상성은 좌우 조합과 능력치로 정해지고 예상 출루율·피
   const random = () => ((n = (n * 1103515245 + 12345) % 2147483648) / 2147483648);
   const outcomes = new Set(Array.from({ length: 400 }, () => simulateAtBat(strong, ace, 'balanced', 'balanced', random, false).outcome));
   for (const outcome of ['BB', 'K', '1B', 'GO', 'FO']) assert.ok(outcomes.has(outcome));
+});
+
+test('CPU 구단은 도루·번트·고의사구·대타를 쓰고 사용자 구단에는 자동 작전을 걸지 않는다', () => {
+  const teams = createTeams();
+  const kinds = new Set();
+  let mine = 0;
+  for (let seed = 1; seed <= 280; seed++) {
+    const cpu = 1 + (seed % 7);
+    const game = seed % 2 ? simulateGame(teams[0], teams[cpu], { seed, managedTeamId: 0 }) : simulateGame(teams[cpu], teams[0], { seed, managedTeamId: 0 });
+    for (const d of game.decisions) {
+      if (d.teamId === cpu) kinds.add(d.kind);
+      if (d.teamId === 0 && d.kind !== 'pitcher') mine++;
+    }
+    for (const e of game.events) if (e.note?.includes('대타')) assert.equal(e.offenseId, cpu);
+  }
+  for (const kind of ['steal', 'bunt', 'ibb', 'sub', 'pitcher']) assert.ok(kinds.has(kind), kind);
+  assert.equal(mine, 0);
+});
+
+test('CPU 대타는 후반 접전에서만, 한 경기 두 번까지 나온다', () => {
+  const teams = createTeams();
+  for (let seed = 1; seed <= 150; seed++) {
+    const game = simulateGame(teams[3], teams[6], { seed });
+    for (const id of [3, 6]) {
+      const subs = game.decisions.filter(d => d.teamId === id && d.kind === 'sub');
+      assert.ok(subs.length <= 2);
+      for (const d of subs) {
+        const score = game.events[d.afterEvent - 1]?.score ?? { 3: 0, 6: 0 };
+        assert.ok(game.events[d.afterEvent].inning >= 7);
+        assert.ok(score[id] <= score[id === 3 ? 6 : 3]);
+      }
+    }
+  }
 });

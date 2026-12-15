@@ -33,12 +33,12 @@ test('기대 역할만큼 출전하지 못하면 사기가 떨어지고 우려�
   assert.equal(expectedRole(home, starter), '주전');
   const lineup = home.hitters.filter(p => p !== starter).slice(0, 9).map(p => p.id);
   for (let seed = 1; seed <= 4; seed++) {
-    const game = finishGame(createGame(home, away, { seed, lineups: { [home.id]: lineup } }), home, away);
+    const game = finishGame(createGame(home, away, { seed, lineups: { [home.id]: lineup }, managedTeamId: home.id }), home, away);
     applyGameMorale(home, game, 0);
   }
   assert.deepEqual(starter.apps, [false, false, false, false]);
   assert.ok(concerns(home, starter).includes('출전 시간 부족'));
-  const game = finishGame(createGame(home, away, { seed: 9, lineups: { [home.id]: lineup } }), home, away);
+  const game = finishGame(createGame(home, away, { seed: 9, lineups: { [home.id]: lineup }, managedTeamId: home.id }), home, away);
   starter.mood = 55;
   const change = applyGameMorale(home, { ...game, winnerId: null }, 0).find(c => c.id === starter.id);
   assert.ok(change.reasons.includes('출전 시간 부족'));

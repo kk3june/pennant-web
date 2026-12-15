@@ -35,6 +35,9 @@ export function migrate(saved) {
   state.teams ??= createTeams();
   const defaultTeams = createTeams();
   for (const club of state.teams) {
+    // 구단명·약칭·연고지·색상은 코드(TEAM_INFO)가 정한다. 저장된 옛 값은 매번 최신 값으로 맞춘다.
+    const { name, short, city, color } = TEAM_INFO[club.id];
+    Object.assign(club, { name, short, city, color });
     club.hitters.push(...defaultTeams[club.id].hitters.slice(club.hitters.length));
     for (const p of [...club.hitters, ...club.pitchers]) p.salary ??= salaryFor(p);
     if (!club.finance || club.finance.cash !== undefined) {

@@ -274,7 +274,8 @@ export function stealSecond(game, offense) {
 
 export function nextPitcher(game, team) {
   const current = team.pitchers.find(p => p.id === game.pitcherIds[team.id]);
-  if (team.id === game.managedTeamId || game.inning < 6 || game.pitcherFaced[current.id] <= fatigueLimit(current, game.load)) return current;
+  const over = game.pitcherFaced[current.id] - fatigueLimit(current, game.load);
+  if (team.id === game.managedTeamId || over <= 0 || (game.inning < 6 && over <= CPU.earlyHookOver)) return current;
   return team.pitchers.find(p => p !== current && !game.removedPitchers[team.id].includes(p.id)) ?? current;
 }
 
@@ -306,6 +307,7 @@ function finishAtBat(game, at, outcome, result, extra) {
   line.rbi += runs;
   game.score[offense.id] += runs;
   game.inningRuns += runs;
+  if (game.cpuNote) { extra = { ...extra, note: [game.cpuNote, extra.note].filter(Boolean).join(' · ') }; game.cpuNote = null; }
   const event = { inning: game.inning, half: game.half, offenseId: offense.id, defenseId: defense.id, batterId: batter.id, batterName: batter.name, pitcherId: pitcher.id, pitcherName: pitcher.name, ...extra, outcome, runs, beforeOuts: at.beforeOuts, outs: game.outs, beforeBases: at.beforeBases, bases: [...game.bases], beforeScore: at.beforeScore, score: { ...game.score } };
   game.events.push(event);
   if (game.outs === 3 || (game.inning >= 9 && game.half === 'bottom' && game.score[home.id] > game.score[away.id])) closeHalf(game);
@@ -378,6 +380,10 @@ export function orderHitAndRun(game, offense, on = true) {
 
 export function stepGame(game, home, away) {
   if (game.finished) return null;
+  const plan = cpuPlay(game, home, away);
+  if (plan === 'ibb') return intentionalWalk(game, home, away, (game.half === 'top' ? home : away).id);
+  if (plan === 'steal') return steal(game, game.half === 'top' ? away : home, 1);
+  if (plan === 'bunt') return bunt(game, home, away);
   const at = beginAtBat(game, home, away);
   const { offense, defense, pitcher, batter } = at;
   const hitAndRun = game.hitAndRun === offense.id && Boolean(game.bases[0]) && !game.bases[1];
@@ -406,6 +412,48 @@ export function stepGame(game, home, away) {
   extra.hitX = 70 + Math.round(random() * 260);
   extra.hitY = 45 + Math.round(random() * 140);
   return finishAtBat(game, at, outcome, result, extra);
+}
+
+// CPU 구단의 벤치 운영 기준. 사용자 구단(managedTeamId)에는 쓰지 않는다.
+export const CPU = { earlyHookOver: 4, pinchGap: 8, maxPinch: 2, stealMin: 0.75, ibbGap: 10, buntPowerMax: 58 };
+
+const hitterValue = p => (p.contact + p.power + p.eye) / 3;
+const isCpu = (game, team) => team.id !== game.managedTeamId;
+
+// 다음 타석 전에 CPU 구단이 쓸 작전을 고른다. 대타는 여기서 바로 하고, 그 밖의 작전은 이름만 돌려준다.
+export function cpuPlay(game, home, away) {
+  const offense = game.half === 'top' ? away : home;
+  const defense = game.half === 'top' ? home : away;
+  const lead = game.score[offense.id] - game.score[defense.id];
+  const late = game.inning >= 7;
+  const [first, second, third] = game.bases;
+
+  if (isCpu(game, defense) && game.inning >= 8 && lead >= -2 && lead <= 0 && !first && (second || third) && game.outs < 2) {
+    const batter = nextBatter(game, offense);
+    const after = offense.hitters.find(p => p.id === game.lineups[offense.id][(game.cursor[offense.id] + 1) % 9]);
+    if (hitterValue(batter) >= hitterValue(after) + CPU.ibbGap) return 'ibb';
+  }
+  // 이미 히트앤드런을 건 타석은 그대로 둔다.
+  if (!isCpu(game, offense) || game.hitAndRun === offense.id) return null;
+
+  game.cpuPinch ??= {};
+  if (late && lead <= 0 && lead >= -3 && (game.cpuPinch[offense.id] ?? 0) < CPU.maxPinch) {
+    const batter = nextBatter(game, offense);
+    const best = benchPlayers(game, offense).sort((a, b) => hitterValue(b) - hitterValue(a))[0];
+    if (best && hitterValue(best) >= hitterValue(batter) + CPU.pinchGap && substitute(game, offense, batter.id, best.id)) {
+      game.cpuPinch[offense.id] = (game.cpuPinch[offense.id] ?? 0) + 1;
+      game.cpuNote = `${offense.short ?? ''} 대타 ${best.name}`.trim();
+    }
+  }
+
+  const halfKey = `${game.inning}${game.half}`;
+  if (first && !second && game.outs < 2 && Math.abs(lead) <= 2 && game.cpuStealHalf !== halfKey && (stealChance(game, offense, 1) ?? 0) >= CPU.stealMin) {
+    game.cpuStealHalf = halfKey;
+    return 'steal';
+  }
+  const chasing = (game.tactics[offense.id]?.late ?? 'balanced') === 'chase';
+  if (late && !chasing && (lead === 0 || lead === -1) && game.outs === 0 && first && !third && nextBatter(game, offense).power <= CPU.buntPowerMax && (buntChance(game, offense) ?? 0) >= 0.7) return 'bunt';
+  return null;
 }
 
 function nextBatter(game, offense) {

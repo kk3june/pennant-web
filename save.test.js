@@ -148,3 +148,10 @@ test('앱에서 기록을 불러오면 확인 후 지금 기록을 백업하고 
   assert.equal(map.get(BACKUP_KEY), before);
   assert.equal(JSON.parse(map.get(SAVE_KEY)).teamId, 6);
 });
+
+test('저장된 구단명과 색상은 불러올 때 코드의 최신 값으로 바뀐다', () => {
+  const old = JSON.parse(JSON.stringify(migrate(null)));
+  Object.assign(old.teams[0], { name: '옛 구단', short: '옛', city: '옛도시', color: '#000000' });
+  const state = migrate(old);
+  assert.deepEqual([state.teams[0].name, state.teams[0].short, state.teams[0].city, state.teams[0].color], ['서울 스톰', '스톰', '서울', '#e56a47']);
+});
