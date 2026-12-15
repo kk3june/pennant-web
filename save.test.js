@@ -156,8 +156,8 @@ test('저장된 구단명과 색상은 불러올 때 코드의 최신 값으로 
   Object.assign(old.teams[0], { name: '옛 구단', short: '옛', city: '옛도시', color: '#000000' });
   delete old.teams[0].kit;
   const state = migrate(old);
-  assert.deepEqual([state.teams[0].name, state.teams[0].short, state.teams[0].city, state.teams[0].color], ['서울 유니콘즈', '유니콘즈', '서울', '#d6336c']);
-  assert.equal(state.teams[0].kit.jersey, '#9e1b46');
+  assert.deepEqual([state.teams[0].name, state.teams[0].short, state.teams[0].city, state.teams[0].color], ['서울 유니콘즈', '유니콘즈', '서울', '#9b6dff']);
+  assert.equal(state.teams[0].kit.jersey, '#4b2a7a');
 });
 
 test('이닝·평균자책점 표기', async () => {
