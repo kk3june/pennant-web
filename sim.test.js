@@ -364,7 +364,7 @@ test('CPU 대타는 후반 접전에서만, 한 경기 두 번까지 나온다',
   for (let seed = 1; seed <= 150; seed++) {
     const game = simulateGame(teams[3], teams[6], { seed });
     for (const id of [3, 6]) {
-      const subs = game.decisions.filter(d => d.teamId === id && d.kind === 'sub');
+      const subs = game.decisions.filter(d => d.teamId === id && d.kind === 'sub' && !d.runner);
       assert.ok(subs.length <= 2);
       for (const d of subs) {
         const score = game.events[d.afterEvent - 1]?.score ?? { 3: 0, 6: 0 };
@@ -449,4 +449,46 @@ test('투수 기록: 실점 합계는 상대 득점과 같고, 실책이 끼면 
   }
   assert.ok(earned < runs && earned > runs * 0.85, `자책 ${earned} / 실점 ${runs}`);
   assert.ok(withError > 0);
+});
+
+test('CPU 대주자는 8회 이후 접전에서 더 빠른 후보로, 한 경기 한 번만 나온다', () => {
+  const teams = createTeams();
+  let total = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const home = teams[seed % 8], away = teams[(seed + 3) % 8];
+    const game = simulateGame(home, away, { seed });
+    for (const club of [home, away]) {
+      const runs = game.decisions.filter(d => d.teamId === club.id && d.runner);
+      assert.ok(runs.length <= 1);
+      for (const d of runs) {
+        total++;
+        const before = game.events[d.afterEvent - 1];
+        const other = club.id === home.id ? away.id : home.id;
+        assert.ok(before.inning >= 8 || game.events[d.afterEvent].inning >= 8);
+        assert.ok(before.score[club.id] <= before.score[other] && before.score[club.id] >= before.score[other] - 1);
+        const out = club.hitters.find(p => p.id === d.player), inn = club.hitters.find(p => p.id === d.value);
+        assert.ok(inn.speed >= out.speed + 15);
+        assert.ok(before.bases.includes(d.player), '나가 있던 주자를 바꾼다');
+      }
+    }
+  }
+  assert.ok(total > 50, `대주자 ${total}번`);
+});
+
+test('CPU 히트앤드런은 컨택형 타자·1루 주자 상황에서만 걸고, 병살을 줄인다', () => {
+  const teams = createTeams();
+  let calls = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const home = teams[seed % 8], away = teams[(seed + 3) % 8];
+    const game = simulateGame(home, away, { seed });
+    for (const e of game.events.filter(x => x.hitAndRun)) {
+      calls++;
+      const club = e.offenseId === home.id ? home : away;
+      const batter = club.hitters.find(p => p.id === e.batterId);
+      assert.ok(batter.contact >= 65 && batter.power <= 60);
+      assert.ok(e.beforeBases[0] && !e.beforeBases[1] && e.beforeOuts < 2);
+      assert.notEqual(e.outcome, 'DP');
+    }
+  }
+  assert.ok(calls > 50, `히트앤드런 ${calls}번`);
 });

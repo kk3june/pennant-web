@@ -520,7 +520,13 @@ export function stepGame(game, home, away) {
 }
 
 // CPU 구단의 벤치 운영 기준. 사용자 구단(managedTeamId)에는 쓰지 않는다.
-export const CPU = { earlyHookOver: 4, pinchGap: 8, maxPinch: 2, stealMin: 0.75, ibbGap: 10, buntPowerMax: 58 };
+export const CPU = {
+  earlyHookOver: 4, pinchGap: 8, maxPinch: 2, stealMin: 0.75, ibbGap: 10, buntPowerMax: 58,
+  // 대주자: 8회 이후 동점·1점 차 열세에서, 주력이 이만큼 빠른 후보가 있으면 1·2루 주자를 바꾼다(경기당 1번).
+  runnerGap: 15,
+  // 히트앤드런: 컨택이 좋고 장타력이 낮은 타자, 발이 느리지 않은 1루 주자일 때(반 이닝에 1번).
+  hitAndRunContact: 65, hitAndRunPowerMax: 60, hitAndRunSpeed: 55
+};
 
 const hitterValue = p => (p.contact + p.power + p.eye) / 3;
 const isCpu = (game, team) => team.id !== game.managedTeamId;
@@ -551,6 +557,18 @@ export function cpuPlay(game, home, away) {
     }
   }
 
+  game.cpuRunner ??= {};
+  if (game.inning >= 8 && lead <= 0 && lead >= -1 && !game.cpuRunner[offense.id] && (first || second)) {
+    const runnerId = second ?? first;
+    const runner = offense.hitters.find(p => p.id === runnerId);
+    const fastest = benchPlayers(game, offense).sort((a, b) => b.speed - a.speed)[0];
+    if (runner && fastest && fastest.speed >= runner.speed + CPU.runnerGap && substitute(game, offense, runner.id, fastest.id)) {
+      game.cpuRunner[offense.id] = true;
+      game.decisions.at(-1).runner = true;
+      game.cpuNote = [game.cpuNote, `${offense.short ?? ''} 대주자 ${fastest.name}`.trim()].filter(Boolean).join(' · ');
+    }
+  }
+
   const halfKey = `${game.inning}${game.half}`;
   if (first && !second && game.outs < 2 && Math.abs(lead) <= 2 && game.cpuStealHalf !== halfKey && (stealChance(game, offense, 1) ?? 0) >= CPU.stealMin) {
     game.cpuStealHalf = halfKey;
@@ -558,6 +576,13 @@ export function cpuPlay(game, home, away) {
   }
   const chasing = (game.tactics[offense.id]?.late ?? 'balanced') === 'chase';
   if (late && !chasing && (lead === 0 || lead === -1) && game.outs === 0 && first && !third && nextBatter(game, offense).power <= CPU.buntPowerMax && (buntChance(game, offense) ?? 0) >= 0.7) return 'bunt';
+  const batter = nextBatter(game, offense);
+  const runner = offense.hitters.find(p => p.id === game.bases[0]);
+  if (game.cpuHitAndRunHalf !== halfKey && game.outs < 2 && Math.abs(lead) <= 2 && runner && runner.speed >= CPU.hitAndRunSpeed
+    && batter.contact >= CPU.hitAndRunContact && batter.power <= CPU.hitAndRunPowerMax && hitAndRunAvailable(game, offense)) {
+    game.cpuHitAndRunHalf = halfKey;
+    orderHitAndRun(game, offense);
+  }
   return null;
 }
 
