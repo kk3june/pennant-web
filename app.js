@@ -3,7 +3,7 @@ import { playerOverall, rng } from './data.js';
 import { playPostseason, playRound, progressGame, reportGame, startNextSeason } from './league.js';
 import { acquire, groupOf, sellPlayer } from './market.js';
 import { makePromise } from './morale.js';
-import { freshLeague, saveLeague } from './save.js';
+import { BACKUP_KEY, MAX_IMPORT_BYTES, SAVE_KEY, exportSave, freshLeague, parseImport, saveLeague } from './save.js';
 import { DEFAULT_TACTICS, bunt, changePitcher, changeTactic, intentionalWalk, orderHitAndRun, steal, substitute } from './sim.js';
 import { persist, setStorageNotice, state, storageNotice, team, teams } from './store.js';
 import { VIEWS, renderDashboard, renderPicker } from './views/dashboard.js';
@@ -99,22 +99,73 @@ function renderStorageNotice() {
   return `<div class="storage-notice" role="alert"><span>${STORAGE_NOTICES[storageNotice]}</span><button type="button" data-action="dismiss-notice" aria-label="알림 닫기">닫기</button></div>`;
 }
 
-// 새 구단으로 시작하기 전 확인 창. 저장하지 않는 화면 상태다.
-let confirmingReset = false;
+// 확인 창. 저장하지 않는 화면 상태다.
+// kind: reset(새 구단으로 시작), import(기록 불러오기 확인), error(알림만). returnFocus: 닫은 뒤 포커스를 돌려줄 요소.
+let dialog = null;
 
-function renderResetDialog() {
-  if (!confirmingReset) return '';
-  return `<div class="modal-backdrop"><div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="reset-title" aria-describedby="reset-desc">
-    <h2 id="reset-title">새 구단으로 시작할까요?</h2>
-    <p id="reset-desc">현재 구단과 지난 시즌 기록이 모두 지워지고 되돌릴 수 없습니다.</p>
-    <div class="modal-actions"><button data-action="reset-cancel">취소</button><button class="danger" data-action="reset-confirm">모두 지우고 새로 시작</button></div>
+function renderDialog() {
+  if (!dialog) return '';
+  const content = {
+    reset: ['새 구단으로 시작할까요?', '현재 구단과 지난 시즌 기록이 모두 지워지고 되돌릴 수 없습니다.', '<button class="danger" data-action="reset-confirm">모두 지우고 새로 시작</button>'],
+    import: ['이 기록을 불러올까요?', `${dialog.summary?.clubName ?? '구단 선택 전'} · 시즌 ${dialog.summary?.season} · ${dialog.summary?.round}경기 진행. 지금 진행 중인 기록은 이 기록으로 바뀝니다(직전 기록은 브라우저에 백업).`, '<button class="danger" data-action="import-confirm">불러오기</button>'],
+    error: ['기록을 불러오지 못했습니다', dialog.message, '']
+  }[dialog.kind];
+  return `<div class="modal-backdrop"><div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-desc">
+    <h2 id="dialog-title">${content[0]}</h2>
+    <p id="dialog-desc">${content[1]}</p>
+    <div class="modal-actions"><button data-action="dialog-cancel">${content[2] ? '취소' : '확인'}</button>${content[2]}</div>
   </div></div>`;
+}
+
+function openDialog(next) { dialog = next; render(); focusSoon('[data-action="dialog-cancel"]'); }
+
+function closeDialog() {
+  const back = dialog?.returnFocus;
+  dialog = null;
+  render();
+  if (back) focusSoon(back);
+}
+
+function exportLeague() {
+  const { text, filename } = exportSave(state);
+  if (!document.createElement || typeof Blob === 'undefined') return;
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function importLeague(input) {
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  stop();
+  const text = file.size > MAX_IMPORT_BYTES ? null : await file.text();
+  const result = parseImport(text, teams.length);
+  if (result.error) openDialog({ kind: 'error', message: result.error, returnFocus: '[data-import]' });
+  else openDialog({ kind: 'import', data: result.data, summary: result.summary, returnFocus: '[data-import]' });
+}
+
+function confirmImport() {
+  try {
+    const current = localStorage.getItem(SAVE_KEY);
+    if (current !== null) localStorage.setItem(BACKUP_KEY, current);
+  } catch { /* 백업에 실패해도 불러오기는 계속한다 */ }
+  if (!saveLeague(localStorage, dialog.data)) {
+    openDialog({ kind: 'error', message: '브라우저에 기록을 저장하지 못했습니다. 저장 공간이나 시크릿 모드 설정을 확인해 주세요.' });
+    return;
+  }
+  window.location.reload();
 }
 
 function focusSoon(selector) { document.querySelector?.(selector)?.focus?.(); }
 
 function render(animate = false) {
-  patch(document.getElementById('app'), renderStorageNotice() + (state.teamId === null ? renderPicker() : state.currentGame && !state.gameHidden ? renderGame(animate, Boolean(timer)) : renderDashboard()) + renderResetDialog());
+  patch(document.getElementById('app'), renderStorageNotice() + (state.teamId === null ? renderPicker() : state.currentGame && !state.gameHidden ? renderGame(animate, Boolean(timer)) : renderDashboard()) + renderDialog());
   syncHistory();
   document.querySelector?.('.side-nav .selected')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
 }
@@ -224,8 +275,10 @@ document.getElementById('app').addEventListener('click', (e) => {
   }
   if (action === 'live-tactic') { stop(); changeTactic(state.currentGame, state.teamId, button.dataset.group, button.dataset.value); persist(); render(); }
   if (action === 'continue') { stop(); state.currentGame = null; state.gameHidden = false; state.view = 'home'; persist(); render(); }
-  if (action === 'reset') { stop(); confirmingReset = true; render(); focusSoon('[data-action="reset-cancel"]'); }
-  if (action === 'reset-cancel') { confirmingReset = false; render(); focusSoon('[data-action="reset"]'); }
+  if (action === 'reset') { stop(); openDialog({ kind: 'reset', returnFocus: '[data-action="reset"]' }); }
+  if (action === 'dialog-cancel') closeDialog();
+  if (action === 'export') exportLeague();
+  if (action === 'import-confirm' && dialog?.kind === 'import') confirmImport();
   if (action === 'reset-confirm') {
     stop();
     saveLeague(localStorage, freshLeague());
@@ -234,6 +287,7 @@ document.getElementById('app').addEventListener('click', (e) => {
 });
 
 document.getElementById('app').addEventListener('change', (e) => {
+  if (e.target.dataset?.import !== undefined) { importLeague(e.target); return; }
   const { player, order } = e.target.dataset ?? {};
   if (player && order) {
     stop();
@@ -266,7 +320,7 @@ render();
 
 document.addEventListener?.('keydown', (e) => {
   const inGame = Boolean(state.teamId !== null && state.currentGame && !state.gameHidden && !state.currentGame.finished);
-  const action = shortcutFor(e, { inGame, dialogOpen: confirmingReset });
+  const action = shortcutFor(e, { inGame, dialogOpen: Boolean(dialog) });
   if (!action) return;
   const button = document.querySelector?.(`[data-action="${action}"]`);
   if (!button || button.disabled) return;

@@ -73,3 +73,45 @@ export function loadLeague(storage) {
 export function saveLeague(storage, state) {
   try { storage.setItem(SAVE_KEY, JSON.stringify(state)); return true; } catch { return false; }
 }
+
+export const EXPORT_FORMAT = 'pennant-save';
+export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+
+// 내보낼 파일 내용과 파일 이름을 만든다.
+export function exportSave(state, now = new Date()) {
+  const club = state.teamId === null ? 'no-club' : `club${state.teamId}`;
+  const stamp = now.toISOString().slice(0, 10);
+  const text = JSON.stringify({ format: EXPORT_FORMAT, exportedAt: now.toISOString(), save: state });
+  return { text, filename: `pennant-season${state.season ?? 1}-${club}-${stamp}.json` };
+}
+
+// 화면은 저장된 문자열을 HTML에 그대로 넣으므로, 게임이 만들지 않는 특수문자가 든 파일은 받지 않는다.
+const UNSAFE = /[<>"'`&\\]/;
+const COLOR = /^#[0-9a-f]{3,8}$/i;
+
+function unsafeValue(value, key = '') {
+  if (typeof value === 'string') return UNSAFE.test(value) || (key === 'color' && !COLOR.test(value));
+  if (typeof value === 'number') return !Number.isFinite(value);
+  if (value === null || typeof value === 'boolean') return false;
+  if (typeof value !== 'object') return true;
+  return Object.entries(value).some(([k, v]) => UNSAFE.test(k) || unsafeValue(v, k));
+}
+
+// 가져온 파일을 검사한다. 성공하면 data에 저장할 리그, summary에 확인 창용 요약을 담는다.
+export function parseImport(text, teamCount) {
+  if (typeof text !== 'string' || text.length > MAX_IMPORT_BYTES) return { error: '파일이 너무 크거나 읽을 수 없습니다.' };
+  let file;
+  try { file = JSON.parse(text); } catch { return { error: 'PENNANT 기록 파일이 아닙니다.' }; }
+  const data = file?.format === EXPORT_FORMAT ? file.save : file;
+  const { problem } = parseSave(JSON.stringify(data ?? null));
+  if (!data || problem === 'corrupt') return { error: 'PENNANT 기록 파일이 아닙니다.' };
+  if (problem === 'unknown-version') return { error: '이 버전에서 열 수 없는 기록입니다.' };
+  const teamsOk = Array.isArray(data.teams) && data.teams.length === teamCount
+    && data.teams.every((club, i) => club?.id === i && Array.isArray(club.hitters) && Array.isArray(club.pitchers) && club.pitchers.length > 0 && club.hitters.length >= 9);
+  const teamIdOk = data.teamId === null || (Number.isInteger(data.teamId) && data.teamId >= 0 && data.teamId < teamCount);
+  const standingsOk = Array.isArray(data.standings) && data.standings.length === teamCount;
+  if (!teamsOk || !teamIdOk || !standingsOk) return { error: '기록 파일의 구단 정보가 올바르지 않습니다.' };
+  if (unsafeValue(data)) return { error: '기록 파일에 허용되지 않는 내용이 있습니다.' };
+  const club = data.teamId === null ? null : data.teams[data.teamId];
+  return { data, summary: { season: data.season ?? 1, round: data.round ?? 0, clubName: club ? club.name : null } };
+}

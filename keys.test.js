@@ -23,7 +23,7 @@ test('입력 중이거나 보조키·버튼 포커스·경기 밖에서는 단�
 });
 
 test('확인 창이 열려 있으면 Esc만 받아 창을 닫는다', () => {
-  assert.equal(shortcutFor(key('Escape'), { inGame: true, dialogOpen: true }), 'reset-cancel');
+  assert.equal(shortcutFor(key('Escape'), { inGame: true, dialogOpen: true }), 'dialog-cancel');
   assert.equal(shortcutFor(key('n'), { inGame: true, dialogOpen: true }), null);
 });
 
@@ -41,7 +41,7 @@ test('새 구단 시작은 게임 안 확인 창을 거치고 취소하면 기�
   click('reset');
   assert.match(root.innerHTML, /role="alertdialog"/);
   assert.match(root.innerHTML, /되돌릴 수 없습니다/);
-  click('reset-cancel');
+  click('dialog-cancel');
   assert.doesNotMatch(root.innerHTML, /alertdialog/);
   assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).teamId, 3);
   click('reset');

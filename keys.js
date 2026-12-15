@@ -7,7 +7,7 @@ export const GAME_SHORTCUTS = [
 ];
 
 export function shortcutFor(event, { inGame, dialogOpen }) {
-  if (dialogOpen) return event.key === 'Escape' ? 'reset-cancel' : null;
+  if (dialogOpen) return event.key === 'Escape' ? 'dialog-cancel' : null;
   if (!inGame || event.ctrlKey || event.metaKey || event.altKey) return null;
   const tag = event.target?.tagName;
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || event.target?.isContentEditable) return null;

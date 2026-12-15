@@ -163,6 +163,11 @@ export function clubPreview(club) {
   <footer class="foot">PENNANT · 브라우저에서 바로 시작하는 가상 야구 리그</footer></div>`;
 }
 
+// 파일 선택 버튼. 실제 입력은 화면에서 숨기되 키보드로 고를 수 있게 남긴다.
+export function importControl(label) {
+  return `<label class="file-button"><input class="sr-only" type="file" accept=".json,application/json" data-import>${label}</label>`;
+}
+
 export function renderPicker() {
   if (state.pickStep === 'club' && teams[state.pickClubId]) return clubPreview(teams[state.pickClubId]);
   if (state.pickStep === 'clubs') {
@@ -172,7 +177,7 @@ export function renderPicker() {
   <footer class="foot">PENNANT · 브라우저에서 바로 시작하는 가상 야구 리그</footer></div>`;
   }
   return `<div class="shell pick-shell"><header class="topbar"><div class="top-left">${brandButton()}</div><span class="top-meta">FICTIONAL BASEBALL LEAGUE</span></header>
-  <section class="pick-hero"><p class="eyebrow">YOUR CLUB. YOUR CALL.</p><h1>야구의 다음 장면을<br><em>직접 결정하세요.</em></h1><p>컴퓨터가 운영하는 7개 구단과 홈·원정 14경기를 치러 리그 우승에 도전하세요.</p><button class="primary guest-start" data-action="guest-start">게스트로 바로 시작 →</button></section>
+  <section class="pick-hero"><p class="eyebrow">YOUR CLUB. YOUR CALL.</p><h1>야구의 다음 장면을<br><em>직접 결정하세요.</em></h1><p>컴퓨터가 운영하는 7개 구단과 홈·원정 14경기를 치러 리그 우승에 도전하세요.</p><button class="primary guest-start" data-action="guest-start">게스트로 바로 시작 →</button><div class="intro-import">${importControl('다른 기기의 기록 불러오기')}</div></section>
   <footer class="foot">PENNANT · 브라우저에서 바로 시작하는 가상 야구 리그</footer></div>`;
 }
 
@@ -445,5 +450,5 @@ export function renderDashboard() {
   <div class="manager">${nav}<main>
   <section class="club-strip" style="--club:${mine.color}"><span class="match-icon">${mine.short.slice(0, 1)}</span><div><h1>${mine.name}</h1><p><b>${ordinal(rank)}</b> · ${rec.w}승 ${rec.l}패 ${rec.t}무 · 사기 ${squadMorale(mine).label}<span class="strip-goal"> · 목표 ${GOALS[state.goal].text}</span></p></div><span class="next-chip">${next ? `다음 · ${next.home ? '홈' : '원정'} ${next.opponent.short}` : '정규시즌 종료'}</span></section>
   ${state.currentGame ? `<button class="live-banner" data-action="nav" data-to="game"><span>${state.currentGame.finished ? '경기 종료 · 결과 확인' : '경기 진행 중'} · ${team(state.currentGame.awayId).short} ${state.currentGame.score[state.currentGame.awayId]} : ${state.currentGame.score[state.currentGame.homeId]} ${team(state.currentGame.homeId).short}</span><strong>경기로 돌아가기 →</strong></button>` : ''}
-  ${renderView(view, next, rank)}</main></div><footer class="foot"><span>가상 구단과 가상 선수로 구성된 독립 작품</span><button data-action="reset">새 구단으로 시작</button></footer></div>`;
+  ${renderView(view, next, rank)}</main></div><footer class="foot"><span>가상 구단과 가상 선수로 구성된 독립 작품</span><div class="foot-actions"><button data-action="export">기록 내보내기</button>${importControl('기록 불러오기')}<button data-action="reset">새 구단으로 시작</button></div></footer></div>`;
 }

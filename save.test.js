@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BACKUP_KEY, SAVE_KEY, freshLeague, loadLeague, migrate, parseSave, saveLeague } from './save.js';
+import { BACKUP_KEY, SAVE_KEY, exportSave, freshLeague, loadLeague, migrate, parseImport, parseSave, saveLeague } from './save.js';
 
 function memoryStorage(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -81,4 +81,70 @@ test('앱은 깨진 저장과 저장 실패에도 화면을 그리고 알림을 
   full = false;
   click('view', { view: 'squad' });
   assert.doesNotMatch(root.innerHTML, /storage-notice/);
+});
+
+test('내보낸 기록은 그대로 다시 가져올 수 있다', () => {
+  const state = migrate(null);
+  state.teamId = 4;
+  const { text, filename } = exportSave(state, new Date('2026-12-15T09:00:00Z'));
+  assert.equal(filename, 'pennant-season1-club4-2026-12-15.json');
+  const result = parseImport(text, state.teams.length);
+  assert.equal(result.error, undefined);
+  assert.deepEqual(result.data, JSON.parse(JSON.stringify(state)));
+  assert.deepEqual(result.summary, { season: 1, round: 0, clubName: '광주 파이어' });
+  assert.equal(parseImport(JSON.stringify(state), 8).error, undefined, '감싸지 않은 저장 데이터도 받는다');
+});
+
+test('기록 파일이 아니거나 구조가 다르거나 화면에 코드를 넣으려는 파일은 거부한다', () => {
+  const good = () => JSON.parse(JSON.stringify(migrate(null)));
+  const check = (data, pattern) => assert.match(parseImport(typeof data === 'string' ? data : JSON.stringify(data), 8).error ?? '', pattern);
+  check('not json', /기록 파일이 아닙니다/);
+  check([1, 2], /기록 파일이 아닙니다/);
+  check({ ...good(), version: 99 }, /열 수 없는/);
+  check({ ...good(), teams: good().teams.slice(1) }, /구단 정보/);
+  check({ ...good(), teamId: 12 }, /구단 정보/);
+  const xss = good(); xss.teams[0].hitters[0].name = '<img src=x onerror=alert(1)>';
+  check(xss, /허용되지 않는/);
+  const attr = good(); attr.teams[1].short = 'a" onmouseover="x';
+  check(attr, /허용되지 않는/);
+  const css = good(); css.teams[2].color = 'red;background:url(//evil)';
+  check(css, /허용되지 않는/);
+  const key = good(); key.stats['<b>'] = {};
+  check(key, /허용되지 않는/);
+  assert.match(parseImport('x'.repeat(6 * 1024 * 1024), 8).error, /너무 크거나/);
+});
+
+test('앱에서 기록을 불러오면 확인 후 지금 기록을 백업하고 바꾼다', async () => {
+  const listeners = {};
+  const root = { innerHTML: '', addEventListener(type, callback) { listeners[type] = callback; } };
+  globalThis.document = { getElementById() { return root; } };
+  const map = new Map();
+  let reloaded = 0;
+  globalThis.localStorage = { getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, v) };
+  globalThis.window = { location: { reload() { reloaded++; } } };
+  await import('./app.js?import');
+  const click = (action, extras = {}) => listeners.click({ target: { closest() { return { dataset: { action, ...extras }, disabled: false }; } } });
+  click('select', { id: '0' });
+  assert.match(root.innerHTML, /data-action="export"/);
+  assert.match(root.innerHTML, /data-import/);
+  const before = map.get(SAVE_KEY);
+  const other = migrate(null); other.teamId = 6; other.season = 3;
+  const upload = text => {
+    const input = { dataset: { import: '' }, value: 'C:\\fakepath\\save.json', files: [{ size: text.length, text: async () => text }] };
+    listeners.change({ target: input });
+    return input;
+  };
+  await upload('{"broken');
+  await new Promise(r => setTimeout(r));
+  assert.match(root.innerHTML, /기록을 불러오지 못했습니다/);
+  click('dialog-cancel');
+  const input = await upload(exportSave(other).text);
+  await new Promise(r => setTimeout(r));
+  assert.equal(input.value, '');
+  assert.match(root.innerHTML, /이 기록을 불러올까요\?/);
+  assert.match(root.innerHTML, /시즌 3/);
+  click('import-confirm');
+  assert.equal(reloaded, 1);
+  assert.equal(map.get(BACKUP_KEY), before);
+  assert.equal(JSON.parse(map.get(SAVE_KEY)).teamId, 6);
 });
