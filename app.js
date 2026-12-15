@@ -6,7 +6,9 @@ import { makePromise } from './morale.js';
 import { BACKUP_KEY, MAX_IMPORT_BYTES, SAVE_KEY, exportSave, freshLeague, parseImport, saveLeague } from './save.js';
 import { DEFAULT_TACTICS, bunt, changePitcher, changeTactic, intentionalWalk, orderHitAndRun, steal, substitute } from './sim.js';
 import { persist, setSeasonLength, setStorageNotice, state, storageNotice, team, teams } from './store.js';
-import { VIEWS, renderDashboard, renderPicker } from './views/dashboard.js';
+import { VIEWS } from './views/common.js';
+import { renderDashboard } from './views/dashboard.js';
+import { renderPicker } from './views/picker.js';
 import { AUTO_MS, renderGame } from './views/game.js';
 import { positionOf } from './fielding.js';
 import { patch } from './dom.js';
@@ -231,123 +233,130 @@ window.addEventListener?.('popstate', () => {
   fromHistory = false;
 });
 
-document.getElementById('app').addEventListener('click', (e) => {
-  const button = e.target.closest('[data-action]');
-  if (!button || button.disabled) return;
-  const action = button.dataset.action;
-  if (action === 'dismiss-notice') { setStorageNotice(null); render(); return; }
-  if (action === 'select') selectTeam(Number(button.dataset.id));
-  if (action === 'preview') navigate(`club-${button.dataset.id}`);
-  if (action === 'guest-start') navigate('clubs');
-  if (action === 'nav') navigate(button.dataset.to);
-  if (action === 'back') { if (navDepth > 0 && window.history?.back) window.history.back(); else navigate('home'); }
-  if (action === 'move') {
-    const from = Number(button.dataset.from), to = Number(button.dataset.to);
+const save = (animate = false) => { persist(); render(animate); };
+const myPlayer = id => [...team(state.teamId).hitters, ...team(state.teamId).pitchers].find(p => p.id === id);
+
+// 선수가 팀을 떠나면 타순·선발·개인 지시에서 빼고 들어온 선수로 채운다.
+function replaceInRoster(outId, inId) {
+  state.lineup = state.lineup.map(id => id === outId ? inId : id);
+  if (state.pitcherId === outId) state.pitcherId = inId;
+  delete state.tactics.orders?.[outId];
+}
+
+function negotiateOffers(button) {
+  const mine = team(state.teamId);
+  const targets = button.dataset.action === 'offer' ? pendingContracts(mine).filter(p => p.id === button.dataset.id) : pendingContracts(mine);
+  const random = rng(6100 + state.season * 31 + pendingContracts(mine).length);
+  for (const p of targets) negotiate(p, button.dataset.kind, random);
+  save();
+}
+
+// 경기 중 벤치 작전(도루·번트·고의사구): 성공하면 결과를 보여 준다.
+function benchPlay(run) {
+  const game = state.currentGame;
+  if (!game || !run(game)) return;
+  stop();
+  game.pauseReason = '';
+  reportGame();
+  save(true);
+}
+
+// 클릭 동작: data-action 이름 → 처리 함수(button을 받는다)
+const ACTIONS = {
+  'dismiss-notice': () => { setStorageNotice(null); render(); },
+  // 화면 이동
+  select: b => selectTeam(Number(b.dataset.id)),
+  preview: b => navigate(`club-${b.dataset.id}`),
+  'guest-start': () => navigate('clubs'),
+  nav: b => navigate(b.dataset.to),
+  view: b => navigate(b.dataset.view),
+  back: () => { if (navDepth > 0 && window.history?.back) window.history.back(); else navigate('home'); },
+  // 구단 운영
+  move: b => {
+    const from = Number(b.dataset.from), to = Number(b.dataset.to);
     [state.lineup[from], state.lineup[to]] = [state.lineup[to], state.lineup[from]];
-    persist(); render();
-  }
-  if (action === 'tactic') { state.tactics[button.dataset.group] = button.dataset.value; persist(); render(); }
-  if (action === 'next-season') { startNextSeason(); render(); }
-  if (action === 'postseason') { playPostseason(); render(); }
-  if (action === 'view') navigate(button.dataset.view);
-  if (action === 'offer' || action === 'offer-all') {
-    const mine = team(state.teamId);
-    const targets = action === 'offer' ? pendingContracts(mine).filter(p => p.id === button.dataset.id) : pendingContracts(mine);
-    const random = rng(6100 + state.season * 31 + pendingContracts(mine).length);
-    for (const p of targets) negotiate(p, button.dataset.kind, random);
-    persist(); render();
-  }
-  if (action === 'talk') {
-    const p = [...team(state.teamId).hitters, ...team(state.teamId).pitchers].find(x => x.id === button.dataset.id);
+    save();
+  },
+  tactic: b => { state.tactics[b.dataset.group] = b.dataset.value; save(); },
+  offer: negotiateOffers,
+  'offer-all': negotiateOffers,
+  talk: b => {
+    const p = myPlayer(b.dataset.id);
     const result = talk(p, rng(6500 + state.season * 31 + state.round * 7 + p.name.length));
     state.moraleMessage = result === null ? '' : result ? `${p.name}이(가) 마음을 돌렸습니다.` : `${p.name}이(가) 설득되지 않았습니다.`;
-    persist(); render();
-  }
-  if (action === 'promise') {
-    const p = [...team(state.teamId).hitters, ...team(state.teamId).pitchers].find(x => x.id === button.dataset.id);
+    save();
+  },
+  promise: b => {
+    const p = myPlayer(b.dataset.id);
     state.moraleMessage = makePromise(p) ? `${p.name}에게 다음 5경기 중 4경기 출전을 약속했습니다.` : '';
-    persist(); render();
-  }
-  if (action === 'sell') {
-    const result = sellPlayer(state.market, teams, team(state.teamId), button.dataset.id);
+    save();
+  },
+  sell: b => {
+    const result = sellPlayer(state.market, teams, team(state.teamId), b.dataset.id);
     state.moraleMessage = result.message;
-    if (result.ok) {
-      state.lineup = state.lineup.map(id => id === result.outId ? result.inId : id);
-      if (state.pitcherId === result.outId) state.pitcherId = result.inId;
-      delete state.tactics.orders?.[result.outId];
-    }
-    persist(); render();
-  }
-  if (action === 'acquire') {
+    if (result.ok) replaceInRoster(result.outId, result.inId);
+    save();
+  },
+  acquire: b => {
     const mine = team(state.teamId);
-    const target = [...state.market.freeAgents, ...teams.flatMap(c => [...c.hitters, ...c.pitchers])].find(p => p.id === button.dataset.id);
+    const target = [...state.market.freeAgents, ...teams.flatMap(c => [...c.hitters, ...c.pitchers])].find(p => p.id === b.dataset.id);
     const group = groupOf(target);
-    const releaseId = state.marketRelease[group] ?? mine[group].reduce((a, b) => (playerOverall(a) <= playerOverall(b) ? a : b)).id;
+    const releaseId = state.marketRelease[group] ?? mine[group].reduce((x, y) => (playerOverall(x) <= playerOverall(y) ? x : y)).id;
     const result = acquire(state.market, teams, mine, target.id, releaseId);
     state.marketMessage = result.message;
-    if (result.ok) {
-      state.lineup = state.lineup.map(id => id === result.outId ? result.inId : id);
-      if (state.pitcherId === result.outId) state.pitcherId = result.inId;
-      delete state.tactics.orders?.[result.outId];
-      delete state.marketRelease[group];
-    }
-    persist(); render();
-  }
-  if (action === 'season-length') {
-    const games = Number(button.dataset.value);
+    if (result.ok) { replaceInRoster(result.outId, result.inId); delete state.marketRelease[group]; }
+    save();
+  },
+  'season-length': b => {
+    const games = Number(b.dataset.value);
     const now = state.teamId === null || (state.round === 0 && !state.currentGame && !state.postseason);
     if (now) { setSeasonLength(games); delete state.nextSeasonLength; }
     else if (games === state.seasonLength) delete state.nextSeasonLength;
     else state.nextSeasonLength = games;
-    persist(); render();
-  }
-  if (action === 'play') { playRound(); render(); }
-  if (action === 'step') advanceGame();
-  if (action === 'pitch') nextPitch();
-  // 벤치 지시는 지금 보던 타석의 결과를 먼저 보여 준 뒤 적용한다.
-  if (['steal', 'bunt', 'ibb', 'hit-and-run', 'live-tactic', 'continue'].includes(action)) shownPitches = null;
-  const game = state.currentGame;
-  const play = {
-    steal: () => steal(game, team(state.teamId), Number(button.dataset.base ?? 1)),
-    bunt: () => bunt(game, team(game.homeId), team(game.awayId)),
-    ibb: () => intentionalWalk(game, team(game.homeId), team(game.awayId), state.teamId)
-  }[action];
-  if (game && play && play()) {
-    stop();
-    game.pauseReason = '';
-    reportGame();
-    persist();
-    render(true);
-  }
-  if (action === 'hit-and-run' && game) {
+    save();
+  },
+  'training-team': b => { state.training.team = b.dataset.value; save(); },
+  'training-intensity': b => { state.training.intensity = b.dataset.value; save(); },
+  'dismiss-month': () => { state.monthReport = null; save(); },
+  // 시즌 진행
+  play: () => { playRound(); render(); },
+  'next-season': () => { startNextSeason(); render(); },
+  postseason: () => { playPostseason(); render(); },
+  // 경기 관전
+  step: () => advanceGame(),
+  pitch: () => nextPitch(),
+  decision: () => { stop(); advanceGame('decision'); },
+  skip: () => { stop(); advanceGame('finish'); },
+  auto: () => { if (timer) stop(); else startAuto(); render(); },
+  speed: b => { state.speed = Number(b.dataset.value); if (timer) startAuto(); save(); },
+  // 벤치 지시: 지금 보던 타석의 결과를 먼저 보여 준 뒤 적용한다(REVEAL_FIRST).
+  steal: b => benchPlay(game => steal(game, team(state.teamId), Number(b.dataset.base ?? 1))),
+  bunt: () => benchPlay(game => bunt(game, team(game.homeId), team(game.awayId))),
+  ibb: () => benchPlay(game => intentionalWalk(game, team(game.homeId), team(game.awayId), state.teamId)),
+  'hit-and-run': () => {
+    const game = state.currentGame;
+    if (!game) return;
     stop();
     orderHitAndRun(game, team(state.teamId), game.hitAndRun !== state.teamId);
-    persist(); render();
-  }
-  if (action === 'speed') {
-    state.speed = Number(button.dataset.value);
-    if (timer) startAuto();
-    persist(); render();
-  }
-  if (action === 'decision') { stop(); advanceGame('decision'); }
-  if (action === 'skip') { stop(); advanceGame('finish'); }
-  if (action === 'auto') {
-    if (timer) { stop(); render(); }
-    else { startAuto(); render(); }
-  }
-  if (action === 'live-tactic') { stop(); changeTactic(state.currentGame, state.teamId, button.dataset.group, button.dataset.value); persist(); render(); }
-  if (action === 'continue') { stop(); state.currentGame = null; state.gameHidden = false; state.view = 'home'; persist(); render(); }
-  if (action === 'reset') { stop(); openDialog({ kind: 'reset', returnFocus: '[data-action="reset"]' }); }
-  if (action === 'training-team' || action === 'training-intensity') { state.training[action === 'training-team' ? 'team' : 'intensity'] = button.dataset.value; persist(); render(); }
-  if (action === 'dismiss-month') { state.monthReport = null; persist(); render(); }
-  if (action === 'dialog-cancel') closeDialog();
-  if (action === 'export') exportLeague();
-  if (action === 'import-confirm' && dialog?.kind === 'import') confirmImport();
-  if (action === 'reset-confirm') {
-    stop();
-    saveLeague(localStorage, freshLeague());
-    window.location.reload();
-  }
+    save();
+  },
+  'live-tactic': b => { stop(); changeTactic(state.currentGame, state.teamId, b.dataset.group, b.dataset.value); save(); },
+  continue: () => { stop(); state.currentGame = null; state.gameHidden = false; state.view = 'home'; save(); },
+  // 기록·확인 창
+  export: () => exportLeague(),
+  reset: () => { stop(); openDialog({ kind: 'reset', returnFocus: '[data-action="reset"]' }); },
+  'dialog-cancel': () => closeDialog(),
+  'import-confirm': () => { if (dialog?.kind === 'import') confirmImport(); },
+  'reset-confirm': () => { stop(); saveLeague(localStorage, freshLeague()); window.location.reload(); }
+};
+const REVEAL_FIRST = new Set(['steal', 'bunt', 'ibb', 'hit-and-run', 'live-tactic', 'continue']);
+
+document.getElementById('app').addEventListener('click', (e) => {
+  const button = e.target.closest('[data-action]');
+  if (!button || button.disabled) return;
+  const action = button.dataset.action;
+  if (REVEAL_FIRST.has(action)) shownPitches = null;
+  ACTIONS[action]?.(button);
 });
 
 document.getElementById('app').addEventListener('change', (e) => {

@@ -1,0 +1,83 @@
+import { playerOverall } from '../data.js';
+import { FIELD_POSITIONS, LINEUP_POSITIONS, POSITION_NAMES, alignDefense, fieldValue, positionOf } from '../fielding.js';
+import { money } from '../format.js';
+import { concerns, expectedRole, isUnhappy, leaders, playShare } from '../morale.js';
+import { state, team } from '../store.js';
+import { handLabel, moraleBadge, pitchNames, playerPlan, readiness, seasonLine, tacticOptions, traitBadge } from './common.js';
+import { playerSprite } from './game.js';
+
+export function moralePanel() {
+  const mine = team(state.teamId);
+  const troubled = [...mine.hitters, ...mine.pitchers].filter(p => isUnhappy(p) || p.transferRequest || concerns(mine, p).length);
+  if (!troubled.length || state.currentGame) return '';
+  return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">SQUAD MORALE</p><h2>선수 면담</h2></div></div>
+    ${state.moraleMessage ? `<p class="pause-hint">${state.moraleMessage}</p>` : ''}
+    ${troubled.map(p => `<div class="market-row"><div><strong>${p.name} ${moraleBadge(p)}</strong><small>${expectedRole(mine, p)} 기대 · 최근 출전 ${playShare(p) === null ? '—' : Math.round(playShare(p) * 100) + '%'} · ${concerns(mine, p).join(' · ') || '우려 없음'}</small></div>
+      <span class="offer-buttons">${isUnhappy(p) || p.transferRequest ? `<button data-action="talk" data-id="${p.id}" ${p.talked ? 'disabled' : ''}>${p.talked ? '면담 완료' : '달래기'}</button>` : ''}<button data-action="promise" data-id="${p.id}" ${p.promise ? 'disabled' : ''}>${p.promise ? '약속 진행 중' : '출전 보장 약속'}</button><button data-action="sell" data-id="${p.id}">이적 허용</button></span></div>`).join('')}
+    <p class="card-note">달래기는 시즌마다 한 번 할 수 있습니다. 출전 보장을 약속하면 사기가 바로 오르지만, 다음 5경기 중 4경기 이상 내보내지 못하면 크게 실망하고 이적을 요청합니다. 이적을 허용하면 이적료를 받고 상대 구단 선수 한 명이 합류합니다.</p></section>`;
+}
+
+export function lineupAlignment(mine = team(state.teamId)) {
+  return alignDefense(state.lineup.map(id => mine.hitters.find(p => p.id === id)).filter(Boolean), state.positions ?? {});
+}
+
+// 수비가 좋은 포지션 두 곳
+export function bestPositions(p) {
+  return [...FIELD_POSITIONS].sort((a, b) => fieldValue(p, b) - fieldValue(p, a)).slice(0, 2).map(pos => `${pos} ${fieldValue(p, pos)}`).join(' · ');
+}
+
+export function positionControl(p, current) {
+  return `<label class="position-select">수비<select aria-label="${p.name} 수비 위치" data-position-player="${p.id}">
+    ${LINEUP_POSITIONS.map(pos => `<option value="${pos}" ${current === pos ? 'selected' : ''}>${POSITION_NAMES[pos]}${pos === 'DH' ? '' : ` · 숙련 ${fieldValue(p, pos)}`}</option>`).join('')}
+  </select></label>`;
+}
+
+export function benchControl(p, mine) {
+  return `<label class="bench-select">선발 기용<select aria-label="${p.name} 선발 기용" data-bench="${p.id}">
+    <option value="">교체할 타자</option>
+    ${state.lineup.map((id, i) => `<option value="${i}">${i + 1}번 ${mine.hitters.find(h => h.id === id).name}</option>`).join('')}
+  </select></label>`;
+}
+
+export function playerCard(p, index, mine, bench = false) {
+  const starter = p.id === state.pitcherId;
+  const number = p.position ? mine.hitters.indexOf(p) + 1 : 21 + index;
+  const align = p.position && !bench ? lineupAlignment(mine) : null;
+  const pos = align ? positionOf(align, p.id) : null;
+  const role = bench ? `후보 · ${p.bench ?? p.position}` : p.position ? `${index + 1}번 · ${pos ?? p.position}` : starter ? '선발' : '불펜';
+  return `<article class="player-card ${starter ? 'starter' : ''}" style="--club:${mine.color}">
+    <header>
+      <svg viewBox="0 0 42 40" aria-hidden="true">${playerSprite(19, 35, mine.id, p.position ? 'batter' : 'pitcher')}</svg>
+      <div><small>${role} · ${handLabel(p)} · ${p.age}세${p.rookie ? ' · 신인' : ''}</small><strong>${p.name} <small>#${number}</small></strong>${moraleBadge(p)}</div>
+      ${bench ? benchControl(p, mine) : p.position ? `<div class="lineup-controls">
+        <button title="위로" data-action="move" data-from="${index}" data-to="${index - 1}" ${index === 0 ? 'disabled' : ''}>↑</button>
+        <button title="아래로" data-action="move" data-from="${index}" data-to="${index + 1}" ${index === 8 ? 'disabled' : ''}>↓</button>
+      </div>` : `<label><input type="radio" name="starter" value="${p.id}" ${starter ? 'checked' : ''}>선발</label>`}
+    </header>
+    <small>${seasonLine(p)} · 종합 ${playerOverall(p)} · 연봉 ${money(p.salary)}</small>
+    ${traitBadge(p)}
+    ${p.position ? `<small class="field-line">${pos ? `수비 ${POSITION_NAMES[pos]}${pos === 'DH' ? '' : ` ${fieldValue(p, pos)}`} · ` : ''}잘하는 자리 ${bestPositions(p)}</small>` : ''}
+    ${pos ? positionControl(p, pos) : ''}
+    <small class="role-line">${expectedRole(mine, p)} 기대${leaders(mine).includes(p) ? ' · 리더' : ''}${concerns(mine, p).length ? ` · ${concerns(mine, p).join(' · ')}` : ''}</small>
+    ${p.position ? '' : `<div class="condition">${readiness(p, state.load)}</div><small class="repertoire">구종 · ${pitchNames(p)}</small>`}
+    ${playerPlan(p, state.tactics)}
+  </article>`;
+}
+
+export function renderLineup() {
+  const mine = team(state.teamId);
+  const ordered = state.lineup.map(id => mine.hitters.find(p => p.id === id));
+  return `<section class="panel lineup-panel">
+    <div class="panel-heading"><h2>오늘의 타순</h2><span class="subtle">↑ ↓ 타순 변경</span></div>
+    <div class="card-grid">${ordered.map((p, i) => playerCard(p, i, mine)).join('')}</div>
+    <h2>후보 선수</h2>
+    <div class="card-grid">${mine.hitters.filter(p => !state.lineup.includes(p.id)).map((p, i) => playerCard(p, i, mine, true)).join('')}</div>
+    <h2>투수진</h2>
+    <div class="card-grid">${mine.pitchers.map((p, i) => playerCard(p, i, mine)).join('')}</div>
+  </section>`;
+}
+
+export function renderTactics() {
+  return `<section class="panel tactics-panel"><div class="panel-heading"><div><p class="eyebrow">GAME PLAN</p><h2>전술 보드</h2></div><span class="subtle">경기 시작 전 설정</span></div>${tacticOptions.map(group => `<div class="tactic-group"><h3>${group.title}</h3><div class="tactic-choices">${group.choices.map(([value, label, note]) => `<button class="tactic-choice ${state.tactics[group.group] === value ? 'selected' : ''}" data-action="tactic" data-group="${group.group}" data-value="${value}" aria-pressed="${state.tactics[group.group] === value}"><strong>${label}</strong><small>${note}</small></button>`).join('')}</div></div>`).join('')}<p class="tactic-note">지시 우선순위 · 득점권 개인 지시 → 후반 운영 → 좌우 상성 → 평소 개인 지시 → 팀 방침</p>
+    <p class="tactic-note">좌우 상대 능력치는 상대 투수의 투구 손과 타자의 타석 방향에 따라 단타 확률에 반영됩니다. 선구안은 볼넷과 삼진, 변화구는 탈삼진에 영향을 줍니다. 2·3루에 주자가 있으면 타자의 찬스와 투수의 위기관리가 안타 확률을 바꿉니다. 도루 성공률은 주력과 도루 기술로 결정됩니다.</p></section>`;
+}

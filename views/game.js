@@ -4,7 +4,7 @@ import { innings, labels, rate } from '../format.js';
 import { GAME_SHORTCUTS } from '../keys.js';
 import { DEFAULT_TACTICS, PITCH_TYPES, fielderFor, benchPlayers, buntChance, expectedLine, fatigueLimit, hitAndRunAvailable, matchup, nextPitcher, resolvePlan, stealChance } from '../sim.js';
 import { schedule, state, team } from '../store.js';
-import { brandButton, dateOf, handLabel, moraleBadge, pitchNames, playerPlan, readiness, tacticOptions } from './dashboard.js';
+import { brandButton, dateOf, handLabel, moraleBadge, pitchNames, playerPlan, readiness, tacticOptions } from './common.js';
 
 export const SPEEDS = [0.5, 1, 2, 4];
 
