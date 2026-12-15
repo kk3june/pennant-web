@@ -387,3 +387,6 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
   .fx-title, .fx-run strong, .fx-run span { animation: fx-fade 2s .6s both !important; }
 }
 @keyframes fx-fade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+
+.storage-notice { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: #3b2a1c; border-bottom: 1px solid #e0ad6b; color: #f3e3cb; font-size: 13px; }
+.storage-notice button { flex: none; padding: 5px 12px; border: 1px solid #e0ad6b; border-radius: 6px; background: transparent; color: #e0ad6b; font-weight: 700; }

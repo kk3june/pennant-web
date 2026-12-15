@@ -1,0 +1,271 @@
+import { labels, rate } from '../format.js';
+import { DEFAULT_TACTICS, benchPlayers, buntChance, expectedLine, fatigueLimit, hitAndRunAvailable, matchup, nextPitcher, resolvePlan, stealChance } from '../sim.js';
+import { schedule, state, team } from '../store.js';
+import { brandButton, handLabel, moraleBadge, playerPlan, readiness, tacticOptions } from './dashboard.js';
+
+export const SPEEDS = [0.5, 1, 2, 4];
+
+export const basesOnField = [[200, 254], [309, 171], [200, 91], [91, 171]];
+
+export const fielders = {
+  LF: [69, 96], CF: [200, 51], RF: [331, 96],
+  '3B': [77, 156], SS: [154, 124], '2B': [246, 124], '1B': [323, 156],
+  P: [200, 161], C: [200, 270]
+};
+
+export function defensivePlay(event) {
+  const targets = {};
+  const play = { targets, flight: '', relay: '' };
+  if (!event) return play;
+  const { outcome } = event;
+  if ((outcome === 'SB' || outcome === 'CS') && event.base === 2) {
+    targets['3B'] = [99, 165];
+    targets.C = [196, 259];
+    play.relay = 'M196 247 L99 165';
+    return play;
+  }
+  if (outcome === 'SB' || outcome === 'CS') {
+    targets.SS = [190, 91];
+    targets['2B'] = [218, 78];
+    targets.C = [207, 259];
+    play.relay = 'M207 247 L190 81';
+    return play;
+  }
+  if (['SAC', 'BH', 'BF'].includes(outcome)) {
+    targets.P = [200, 218];
+    targets['1B'] = [312, 172];
+    targets['3B'] = [150, 206];
+    play.flight = 'M200 247 L200 222';
+    play.relay = outcome === 'BF' ? `M200 222 L${event.beforeBases[1] ? '91 171' : '309 171'}` : 'M200 222 L309 168';
+    return play;
+  }
+  if (!['GO', 'DP', 'FO', 'SF', '1B', '2B', '3B', 'HR'].includes(outcome)) return play;
+
+  const x = event.hitX ?? 200;
+  if (outcome === 'GO' || outcome === 'DP') {
+    const pickupX = Math.max(107, Math.min(281, x));
+    const pickupY = 133 + Math.round(Math.abs(pickupX - 200) * .32);
+    const position = pickupX < 128 ? '3B' : pickupX < 200 ? 'SS' : '2B';
+    targets[position] = [pickupX, pickupY + 5];
+    targets['1B'] = [314, 169];
+    targets.P = [232, 183];
+    play.flight = `M200 247 L${pickupX} ${pickupY}`;
+    play.relay = outcome === 'DP' ? `M${pickupX} ${pickupY} L200 91 L314 158` : `M${pickupX} ${pickupY} L314 158`;
+    if (outcome === 'DP') targets[position === '2B' ? 'SS' : '2B'] = [200, 97];
+    return play;
+  }
+
+  const wall = 16 + Math.round((x - 200) ** 2 / 364);
+  const depth = outcome === '1B' ? 55 : outcome === 'FO' || outcome === 'SF' ? 20 + (event.hitY ?? 80) % 36 : 12;
+  const y = Math.min(121, wall + depth);
+  const outfielder = x < 135 ? 'LF' : x > 265 ? 'RF' : 'CF';
+  targets[outfielder] = [x, y + 12];
+  const backup = outfielder === 'CF' ? (x < 200 ? 'LF' : 'RF') : 'CF';
+  const [startX, startY] = fielders[backup];
+  targets[backup] = [Math.round((startX * 2 + x) / 3), startY - 6];
+  if (outcome !== 'HR') targets[x < 200 ? 'SS' : '2B'] = [x < 200 ? 180 : 220, 106];
+  const endY = outcome === 'HR' ? wall - 9 : y;
+  play.flight = `M200 247 Q200 ${endY - 35} ${x} ${endY}`;
+  if (outcome === 'SF' || event.note?.includes('홈에서 아웃')) play.relay = `M${x} ${y} L200 247`;
+  return play;
+}
+
+export function playerSprite(x, y, color, role, path = '', action = '') {
+  const position = path ? `class="sprite-route" style="offset-path:path('${path}')"` : `transform="translate(${x} ${y})"`;
+  return `<g data-role="${role}" ${position} color="${color}">
+    <ellipse cy="2" rx="8" ry="3" fill="#102a21" opacity=".57"/>
+    <g class="pixel-player ${action}">
+      <path d="M-5 0v-4h2v-4h-3v-6h-2v-5h3v-6h3v-2h7v2h3v5h-2v5h3v5h-4v6h3v4h-7v-5h-3v5z" fill="#163039"/>
+      <path d="M-5-19h10v5H-5z" fill="#efb989"/>
+      <path d="M-5-24h10v5H-5zm10 4h4v2H5zM-5-14H5v8H-5zm-2 1h2v5h-2zm12 0h3v5H5z" fill="currentColor"/>
+      <path d="M-4-6h9v2H3v3H0v-3h-1v3h-3z" fill="#f0e4cb"/>
+      ${role === 'batter' ? '<path d="M8-13h2v-4h2v-4h2v-4h2v6h-2v4h-2v4h-4z" fill="#e8bf82"/>' : ''}
+    </g></g>`;
+}
+
+export function runnerPath(from, to) {
+  const points = basesOnField.concat([basesOnField[0]]).slice(from, to + 1);
+  return points.map(([x, y], i) => `${i ? 'L' : 'M'} ${x} ${y}`).join(' ');
+}
+
+export function renderField(game, event, animate) {
+  const bases = event?.bases ?? game.bases;
+  const offenseId = event?.offenseId ?? (game.half === 'top' ? game.awayId : game.homeId);
+  const attack = team(offenseId).color;
+  const defense = team(offenseId === game.homeId ? game.awayId : game.homeId).color;
+  const isSteal = event?.outcome === 'SB' || event?.outcome === 'CS';
+  const inPlay = ['1B', '2B', '3B', 'HR', 'GO', 'DP', 'FO', 'SF', 'SAC', 'BH', 'BF'].includes(event?.outcome);
+  const hit = ['1B', '2B', '3B', 'HR', 'BH', 'BF'].includes(event?.outcome);
+  const moving = animate && event;
+  const groundOut = moving && ['GO', 'DP', 'SAC'].includes(event.outcome);
+  const swing = hit || groundOut ? 'swing-motion batter-exit' : 'swing-motion';
+  const before = event?.beforeBases ?? [];
+  const runners = bases.map((id, i) => {
+    if (!id) return '';
+    const previous = before.indexOf(id) + 1;
+    const base = i + 1;
+    return playerSprite(...basesOnField[base], attack, 'runner', moving && previous < base ? runnerPath(previous, base) : '');
+  }).join('');
+  const scoring = moving && event.runs ? before.map((id, i) => id && !bases.includes(id)
+    ? playerSprite(...basesOnField[0], attack, 'scoring-runner', runnerPath(i + 1, 4), 'runner-exit') : '').join('') : '';
+  const extraRunner = moving && event.outcome === 'HR'
+    ? playerSprite(...basesOnField[0], attack, 'scoring-runner', runnerPath(0, 4), 'runner-exit')
+    : moving && event.outcome === 'CS'
+      ? playerSprite(...basesOnField[event.base + 1], attack, 'caught-runner', runnerPath(event.base, event.base + 1), 'runner-exit') : '';
+  const { targets, flight, relay } = defensivePlay(moving ? event : null);
+  const defenders = Object.entries(fielders).map(([position, [x, y]]) => {
+    const target = targets[position];
+    const route = target ? `M${x} ${y} L${target[0]} ${target[1]}` : '';
+    const pitching = moving && !isSteal && position === 'P';
+    return playerSprite(x, y, defense, position === 'P' ? 'pitcher' : 'fielder', route, pitching ? 'pitch-motion' : '');
+  }).join('');
+  const contact = flight ? `<path class="ball-trail" d="${flight}"/>
+    <circle class="field-ball ball-hit" r="3.5" style="offset-path:path('${flight}')"/>` : '';
+  const throwBall = relay ? `<circle class="field-ball ball-throw" r="3.5" style="offset-path:path('${relay}')"/>` : '';
+  const caption = event ? `${event.inning}회 ${event.half === 'top' ? '초' : '말'} · ${event.outs ?? event.beforeOuts}아웃` : '경기 시작 전';
+  return `<div class="field" data-play="${event?.outcome ?? ''}">
+    <svg viewBox="0 0 400 302" role="img" aria-label="${caption}, ${bases.map((id, i) => id ? `${i + 1}루 주자 있음` : '').filter(Boolean).join(', ') || '주자 없음'}">
+      <defs><pattern id="mowing" width="40" height="24" patternUnits="userSpaceOnUse"><rect width="40" height="24" fill="#2d6448"/><path d="M0 0h40v12H0z" fill="#376e4e"/></pattern></defs>
+      <rect width="400" height="302" fill="#18342e"/>
+      <path d="M200 270 L8 117 Q200 -86 392 117 Z" fill="url(#mowing)" stroke="#c7a879" stroke-width="4"/>
+      <path d="M200 264 L72 165 Q200 42 328 165 Z" fill="#a77951"/>
+      <path d="M200 240 L112 171 L200 104 L288 171 Z" fill="#32664a"/>
+      <path d="M11 117 L200 254 L389 117" fill="none" stroke="#e4d5ac" stroke-width="1.5"/>
+      <ellipse cx="200" cy="159" rx="16" ry="8" fill="#a77951"/>
+      ${basesOnField.map(([x, y], i) => `<rect x="${x - 5}" y="${y - 5}" width="10" height="10" transform="rotate(45 ${x} ${y})" fill="${i && bases[i - 1] ? '#ffd387' : '#f6e9c6'}"/>`).join('')}
+      ${defenders}
+      ${playerSprite(184, 253, attack, 'batter', '', moving && inPlay ? swing : '')}
+      ${runners}${scoring}${extraRunner}
+      ${groundOut ? playerSprite(309, 171, attack, 'out-runner', runnerPath(0, 1), 'runner-exit') : ''}
+      ${moving ? `<circle class="field-ball ball-pitch" r="3.5" style="offset-path:path('M200 150 L200 247')"/>${contact}${throwBall}` : ''}
+    </svg>
+    <div class="field-caption">${caption}</div>
+    ${moving ? scoringEffect(event, attack) : ''}
+    ${event ? `<strong aria-hidden="true" class="field-result ${moving ? 'field-result-pop' : ''}" data-outcome="${event.outcome}">${labels[event.outcome]}${event.runs ? ` · +${event.runs}점` : ''}</strong>` : ''}
+  </div>`;
+}
+
+export function renderLineScore(game, current, animate = false) {
+  const shownScore = current?.score ?? { [game.homeId]: 0, [game.awayId]: 0 };
+  const bump = id => (animate && current?.runs && current.offenseId === id ? ` class="score-bump" style="--fx:${team(id).color}"` : '');
+  return `<div class="line-score"><div class="score-team"><span>${team(game.awayId).short}</span><strong${bump(game.awayId)}>${shownScore[game.awayId]}</strong></div><span class="score-colon">:</span><div class="score-team"><span>${team(game.homeId).short}</span><strong${bump(game.homeId)}>${shownScore[game.homeId]}</strong></div></div>`;
+}
+
+// 득점·홈런 연출. 홈런은 외야 위로 불꽃과 큰 문구, 그 밖의 득점은 '+N점' 문구가 떠오른다.
+export function scoringEffect(event, color) {
+  if (!event?.runs) return '';
+  if (event.outcome === 'HR') {
+    const sparks = Array.from({ length: 18 }, (_, i) => `<i style="--a:${i * 20}deg;--d:${48 + (i % 3) * 18}px;--c:${i % 2 ? color : '#ffd387'}"></i>`).join('');
+    return `<div class="fx-homer" aria-hidden="true" style="--fx:${color}"><span class="fx-flash"></span><span class="fx-sparks">${sparks}</span><strong class="fx-title">${event.runs === 4 ? 'GRAND SLAM!' : 'HOME RUN!'}</strong><em class="fx-runs">+${event.runs}점</em></div>`;
+  }
+  return `<div class="fx-run" aria-hidden="true" style="--fx:${color}"><strong>+${event.runs}</strong><span>득점</span></div>`;
+}
+
+export function renderBoxScore(game) {
+  const rows = [game.awayId, game.homeId];
+  const max = Math.max(...rows.map(id => game.innings[id].length));
+  const inningHeads = Array.from({ length: max }, (_, i) => `<th>${i + 1}</th>`).join('');
+  const scoreRows = rows.map(id => `<tr><th>${team(id).short}</th>${Array.from({ length: max }, (_, i) => `<td>${game.innings[id][i] ?? (game.innings[id][i] === null ? '–' : '')}</td>`).join('')}<td class="total">${game.score[id]}</td><td>${game.hits[id]}</td></tr>`).join('');
+  const hitters = rows.map(id => `<div class="batting-group"><h3>${team(id).name}</h3><table class="batting-table"><thead><tr><th>타자</th><th>타수</th><th>안타</th><th>타점</th><th>홈런</th></tr></thead><tbody>${team(id).hitters.filter(p => game.lineups[id].includes(p.id) || game.removedHitters?.[id]?.includes(p.id)).map(p => { const s = game.batting[p.id]; return `<tr><td>${p.name}</td><td>${s.ab}</td><td>${s.h}</td><td>${s.rbi}</td><td>${s.hr}</td></tr>`; }).join('')}</tbody></table></div>`).join('');
+  return `<section class="panel box-panel"><div class="panel-heading"><div><p class="eyebrow">BOX SCORE</p><h2>경기 기록</h2></div></div><div class="table-wrap"><table class="inning-table"><thead><tr><th>팀</th>${inningHeads}<th>R</th><th>H</th></tr></thead><tbody>${scoreRows}</tbody></table></div><div class="batting-grid">${hitters}</div></section>`;
+}
+
+export function renderTacticReview(game) {
+  const plan = game.tactics[state.teamId] ?? DEFAULT_TACTICS;
+  const label = (group, value) => tacticOptions.find(item => item.group === group).choices.find(([id]) => id === value)?.[1] ?? '균형';
+  const sources = game.events.map(e => e.offenseId === state.teamId ? e.battingSource : e.pitchingSource).filter(Boolean);
+  const summary = ['팀', '개인', '상성', '후반', '득점권'].map(name => `${name} ${sources.filter(source => source === name).length}타석`).join(' · ');
+  const decisions = game.decisions?.filter(item => item.teamId === state.teamId).length ?? 0;
+  return `<section class="panel tactics-review"><div><p class="eyebrow">GAME PLAN REVIEW</p><h2>적용된 전술</h2></div><div class="review-tags"><span>타격 · ${label('batting', plan.batting)}</span><span>투구 · ${label('pitching', plan.pitching)}</span><span>후반 · ${label('late', plan.late)}</span><span>경기 중 변경 · ${decisions}회</span></div><p>${sources.length ? summary : '' }</p></section>`;
+}
+
+export function renderPlays(game, batting) {
+  const mine = team(state.teamId);
+  if (!batting) return `<div class="steal-call"><span>다음 타자를 거르고 1루를 채웁니다.</span><button data-action="ibb">고의사구</button></div>`;
+  const steals = [1, 2].map(base => {
+    const chance = stealChance(game, mine, base);
+    if (chance === null) return '';
+    const runner = mine.hitters.find(player => player.id === game.bases[base - 1]);
+    return `<div class="steal-call"><span>${runner.name} · 주력 ${runner.speed} · 도루 ${runner.steal} · 성공 확률 ${Math.round(chance * 100)}%</span><button data-action="steal" data-base="${base}">${base + 1}루 도루 지시</button></div>`;
+  }).join('');
+  const buntRate = buntChance(game, mine);
+  const sacrifice = buntRate === null ? '' : `<div class="steal-call"><span>희생번트 · 성공 확률 ${Math.round(buntRate * 100)}% · 실패하면 선두 주자 아웃</span><button data-action="bunt">번트 지시</button></div>`;
+  const ordered = game.hitAndRun === mine.id;
+  const hitAndRun = hitAndRunAvailable(game, mine) ? `<div class="steal-call"><span>히트앤드런 · 다음 타석 정교 타격 · 땅볼이면 주자 진루, 삼진이면 주자 위험</span><button data-action="hit-and-run" aria-pressed="${ordered}" class="${ordered ? 'selected' : ''}">${ordered ? '지시 취소' : '히트앤드런'}</button></div>` : '';
+  return steals + sacrifice + hitAndRun;
+}
+
+export function renderSubstitutes(game, mine, batting, player) {
+  const bench = benchPlayers(game, mine);
+  if (!batting || !bench.length) return '';
+  const option = p => `<option value="${p.id}">${p.name} · ${p.bench ?? p.position} · 정교 ${p.contact} / 장타 ${p.power} / 주력 ${p.speed}</option>`;
+  const runners = game.bases.map((id, i) => id ? `<label>${i + 1}루 대주자 · ${mine.hitters.find(p => p.id === id).name}<select data-sub-out="${id}"><option value="">선택</option>${bench.map(option).join('')}</select></label>` : '').join('');
+  return `<div class="substitutes"><label>대타 · ${player.name} 대신<select data-sub-out="${player.id}"><option value="">선택</option>${bench.map(option).join('')}</select></label>${runners}<p>교체된 선수는 이 경기에 다시 나올 수 없습니다.</p></div>`;
+}
+
+export const PITCH_LABELS = { B: '볼', C: '루킹 스트라이크', S: '헛스윙', F: '파울', X: '인플레이' };
+
+export function pitchLog(event) {
+  if (!event?.pitches) return '';
+  let balls = 0, strikes = 0;
+  const chips = [...event.pitches].map((code, i) => {
+    if (code === 'B') balls++;
+    if (code === 'C' || code === 'S' || (code === 'F' && strikes < 2)) strikes++;
+    return `<span class="pitch pitch-${code}" title="${i + 1}구 ${PITCH_LABELS[code]}">${i + 1}구 ${PITCH_LABELS[code]}</span>`;
+  }).join('');
+  return `<div class="pitch-log" aria-label="투구 기록">${chips}<small>${event.pitches.length}구 · 최종 ${Math.min(balls, 4)}볼 ${Math.min(strikes, 3)}스트라이크</small></div>`;
+}
+
+export function matchupLine(hitter, pitcher, batting, pitching) {
+  const { score, grade } = matchup(hitter, pitcher);
+  const line = expectedLine(hitter, pitcher, batting, pitching);
+  return `<p class="matchup-line"><b class="grade-${score >= 8 ? 'hitter' : score <= -8 ? 'pitcher' : 'even'}">상성 · ${grade} (${score > 0 ? '+' : ''}${score})</b> · ${hitter.hand === pitcher.hand ? '같은 손' : '반대 손'} 대결 · 예상 출루율 ${rate(line.obp)} · 피안타율 ${rate(line.avg)} · 삼진율 ${Math.round(line.k * 100)}%</p>`;
+}
+
+export function renderLiveControls(game) {
+  if (game.finished) return '';
+  const mine = team(state.teamId);
+  const plan = game.tactics[mine.id] ?? DEFAULT_TACTICS;
+  const current = game.pitcherIds[mine.id];
+  const batting = (game.half === 'top' ? game.awayId : game.homeId) === mine.id;
+  const player = batting
+    ? mine.hitters.find(p => p.id === game.lineups[mine.id][game.cursor[mine.id] % 9])
+    : mine.pitchers.find(p => p.id === current);
+  const other = team(mine.id === game.homeId ? game.awayId : game.homeId);
+  const rival = batting ? nextPitcher(game, other)
+    : other.hitters.find(p => p.id === game.lineups[other.id][game.cursor[other.id] % 9]);
+  const next = resolvePlan(game, mine.id, player, batting ? 'batting' : 'pitching', rival);
+  const instruction = tacticOptions[batting ? 0 : 1].choices.find(([value]) => value === next.value)[1];
+  return `<div class="live-controls"><h3>벤치 지시</h3>${game.pauseReason ? `<div class="pause-hint">${game.pauseReason}</div>` : ''}${renderPlays(game, batting)}${renderSubstitutes(game, mine, batting, player)}
+    <div class="next-order"><strong>${player.name} ${moraleBadge(player)} · ${batting ? '타격' : '투구'} ${batting && game.hitAndRun === mine.id ? '히트앤드런' : instruction}</strong> (${batting && game.hitAndRun === mine.id ? '작전' : next.source})
+    <p>상대 ${rival.name} · ${handLabel(rival)} · 상성 능력치 ${player[rival.hand]} 대 ${rival[player.hand]}</p>
+    ${batting ? matchupLine(player, rival, next.value, (game.tactics[other.id] ?? DEFAULT_TACTICS).pitching) : matchupLine(rival, player, (game.tactics[other.id] ?? DEFAULT_TACTICS).batting, next.value)}
+    ${playerPlan(player, plan, true)}</div><label for="live-pitcher">마운드 · ${game.pitchCount?.[current] ?? 0}구 · ${game.pitcherFaced[current]}타자 상대 / 피로 기준 ${Math.max(0, fatigueLimit(mine.pitchers.find(p => p.id === current), game.load))}타자</label><select id="live-pitcher">${mine.pitchers.map(p => `<option value="${p.id}" ${p.id === current ? 'selected' : ''} ${game.removedPitchers[mine.id].includes(p.id) ? 'disabled' : ''}>${p.name} · 구위 ${p.stuff} / 제구 ${p.control}${game.removedPitchers[mine.id].includes(p.id) ? ' · 교체됨' : ' · ' + readiness(p, game.load)}</option>`).join('')}</select>${tacticOptions.map(group => `<div class="live-tactic"><span>${group.title}</span><div>${group.choices.map(([value, label]) => `<button data-action="live-tactic" data-group="${group.group}" data-value="${value}" class="${plan[group.group] === value ? 'selected' : ''}" aria-pressed="${plan[group.group] === value}">${label}</button>`).join('')}</div></div>`).join('')}<p>변경한 지시는 다음 타석부터 적용됩니다.</p></div>`;
+}
+
+export function moraleChangesPanel(game) {
+  const all = game.moraleChanges ?? [];
+  if (!all.length) return '';
+  const players = team(state.teamId).hitters.length + team(state.teamId).pitchers.length;
+  const average = Math.round(all.reduce((sum, c) => sum + c.delta, 0) / players * 10) / 10;
+  const personal = all.filter(c => c.reasons.some(r => r !== '승리' && r !== '패배'))
+    .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).slice(0, 8);
+  return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">DRESSING ROOM</p><h2>사기 변화</h2></div><span class="subtle">선수단 평균 ${average > 0 ? '+' : ''}${average}</span></div>
+    ${personal.map(c => `<div class="recent-row"><strong>${c.name}</strong><em class="${c.delta > 0 ? 'win' : ''}">${c.delta > 0 ? '+' : ''}${c.delta} · ${c.reasons.filter(r => r !== '승리' && r !== '패배').join(', ')}</em></div>`).join('') || '<p class="empty">개인 사유로 사기가 크게 바뀐 선수는 없습니다.</p>'}</section>`;
+}
+
+export function renderGame(animate, autoPlaying = false) {
+  const game = state.currentGame;
+  const event = game.events.at(-1) ?? null;
+  const ended = game.finished;
+  const offense = team(game.half === 'top' ? game.awayId : game.homeId);
+  const nextBatterId = game.lineups?.[offense.id]?.[(game.cursor?.[offense.id] ?? 0) % 9];
+  const nextBatter = offense.hitters.find(player => player.id === nextBatterId);
+  const nextSituation = !ended && nextBatter ? `다음 · ${game.inning}회 ${game.half === 'top' ? '초' : '말'} · ${game.outs}아웃 · ${nextBatter.name} 타석` : '';
+  const mine = team(state.teamId);
+  const progress = ended ? 100 : Math.min(98, Math.round(((game.inning - 1 + (game.half === 'bottom' ? 0.5 : 0)) / 9) * 100));
+  return `<div class="shell"><header class="topbar"><div class="top-left">${brandButton()}<button class="back-button" data-action="nav" data-to="home">← 구단 화면</button></div><span class="top-meta">SEASON ${String(state.season).padStart(2, '0')} <span class="divider">/</span> ${game.postseason ? `POSTSEASON ${game.postseason === 'semi' ? 'SEMIFINAL' : 'FINAL'}` : `GAME ${state.round}`}</span></header>
+    <main><div class="game-top"><div><p class="eyebrow">LIVE MATCH CENTER</p><h1>${team(game.awayId).short} <span>vs</span> ${team(game.homeId).short}</h1></div><span class="game-status">${ended ? 'FINAL' : 'IN PROGRESS'}</span></div>
+    <div class="game-grid"><section class="panel watch-panel">${renderLineScore(game, event, animate)}${renderField(game, event, animate)}<div class="play-call"><span>${event ? event.runnerName ?? `${event.batterName} · ${event.pitcherName} 상대` : '플레이 버튼을 눌러 경기를 관전하세요.'}</span><strong>${event ? `${labels[event.outcome]}${event.runs ? ` · ${event.runs}득점` : ''}` : 'PLAY BALL'}</strong>${event?.note ? `<span>${event.hitAndRun ? '히트앤드런 · ' : ''}${event.note}</span>` : ''}${pitchLog(event)}${nextSituation ? `<span>${nextSituation}</span>` : ''}</div><div class="watch-controls"><button data-action="step" ${ended ? 'disabled' : ''}>다음 타석 ›</button><button data-action="auto" ${ended ? 'disabled' : ''}>${autoPlaying ? '일시정지' : '자동 관전 ▶'}</button><button data-action="decision" ${ended ? 'disabled' : ''}>승부처로 ›</button><button data-action="skip" ${ended ? 'disabled' : ''}>결과 바로 보기 »</button></div><div class="speed-controls" role="group" aria-label="자동 관전 속도"><span>자동 관전 속도</span>${SPEEDS.map(v => `<button data-action="speed" data-value="${v}" class="${state.speed === v ? 'selected' : ''}" aria-pressed="${state.speed === v}">${v}x</button>`).join('')}</div><div class="progress"><div style="width:${progress}%"></div></div></section>
+    <aside class="panel game-side">${renderLiveControls(game)}${ended ? `<div class="result-callout"><span>${game.winnerId === null ? '무승부' : game.winnerId === mine.id ? '승리' : '패배'}</span><strong>${team(game.awayId).short} ${game.score[game.awayId]} : ${game.score[game.homeId]} ${team(game.homeId).short}</strong></div><button class="primary" data-action="continue">${game.postseason ? '포스트시즌으로 →' : state.round === schedule.length ? '시즌 결과 보기 →' : '다음 경기 준비 →'}</button>` : ''}<p class="eyebrow">MATCH FEED</p><h2>주요 장면</h2><div class="feed">${game.events.filter(e => e.runs || e.runnerName).slice(-7).reverse().map(e => `<div class="feed-item"><small>${e.inning}회 ${e.half === 'top' ? '초' : '말'}</small><strong>${e.runnerName ?? e.batterName} ${labels[e.outcome]}</strong><span>${e.runs ? `${e.runs}득점` : ''}</span></div>`).join('') || '<p class="empty">경기가 시작되면 주요 장면이 여기에 표시됩니다.</p>'}</div></aside></div>${ended ? `${moraleChangesPanel(game)}${renderTacticReview(game)}${renderBoxScore(game)}` : ''}</main><footer class="foot">경기 장면과 기록표는 동일한 시뮬레이션 결과를 사용합니다.</footer></div>`;
+}

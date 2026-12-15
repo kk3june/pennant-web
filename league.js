@@ -1,0 +1,249 @@
+import { pendingContracts, startNegotiation } from './contract.js';
+import { developPlayers, makeFreeAgents, rng, teamRatings } from './data.js';
+import { money } from './format.js';
+import { cpuSignings, payroll, renewSalaries, settleFinances } from './market.js';
+import { applyGameMorale } from './morale.js';
+import { freshLeague } from './save.js';
+import { benchPlayers, createGame, fatigueLimit, finishGame, secondBaseStealChance, simulateGame, stepGame } from './sim.js';
+import { persist, schedule, state, team, teams } from './store.js';
+
+export const GOALS = {
+  winrate: { text: '5할 승률 이상', check: rec => rec.w >= rec.l },
+  postseason: { text: '포스트시즌 진출 (4위 이내)', check: (rec, rank) => rank <= 4 },
+  final: { text: '결승 진출', check: (rec, rank, finish) => finish === '우승' || finish === '준우승' },
+  champion: { text: '포스트시즌 우승', check: (rec, rank, finish) => finish === '우승' }
+};
+
+export function nextGoal(last) {
+  if (!last) return 'postseason';
+  if (last.finish === '우승') return 'champion';
+  if (last.rank <= 2 || last.finish === '준우승') return 'final';
+  if (last.rank >= 6) return 'winrate';
+  return 'postseason';
+}
+
+state.goal ??= nextGoal(state.history[0]);
+
+export function updateStandings(game) {
+  recordPlayers(game);
+  const home = state.standings[game.homeId];
+  const away = state.standings[game.awayId];
+  home.runs += game.score[game.homeId];
+  home.allowed += game.score[game.awayId];
+  away.runs += game.score[game.awayId];
+  away.allowed += game.score[game.homeId];
+  if (game.winnerId === null) { home.t++; away.t++; }
+  else { state.standings[game.winnerId].w++; state.standings[game.winnerId === game.homeId ? game.awayId : game.homeId].l++; }
+}
+
+export function starterFor(club) {
+  if (club.id === state.teamId) return club.pitchers.find(p => p.id === state.pitcherId);
+  const rotation = club.pitchers.map((_, i) => club.pitchers[(state.round + i) % club.pitchers.length]);
+  return rotation.find(p => !state.load[p.id]) ?? rotation[0];
+}
+
+export function recordPlayers(game) {
+  for (const [id, line] of Object.entries(game.batting)) {
+    const total = state.stats[id] ??= { ab: 0, h: 0, hr: 0, rbi: 0 };
+    for (const key of ['ab', 'h', 'hr', 'rbi']) total[key] += line[key];
+  }
+  for (const [id, faced] of Object.entries(game.pitcherFaced)) {
+    const total = state.stats[id] ??= { games: 0, faced: 0, k: 0 };
+    if (faced) total.games++;
+    total.faced += faced;
+  }
+  applyLoad(game);
+  for (const event of game.events) {
+    if (event.outcome === 'K') state.stats[event.pitcherId].k++;
+  }
+}
+
+export function applyLoad(game) {
+  for (const [id, faced] of Object.entries(game.pitcherFaced)) {
+    state.load[id] = Math.min(24, Math.max(0, (state.load[id] ?? 0) + faced - 9));
+  }
+}
+
+// 정규시즌 1~4위가 단판 4강(1-4, 2-3)과 결승을 치른다. 비기면 정규시즌 상위 팀이 올라간다.
+export function postseasonPairs() {
+  const ps = state.postseason;
+  const bySeed = pair => pair.sort((a, b) => ps.seeds.indexOf(a) - ps.seeds.indexOf(b));
+  if (ps.stage === 'semi') return [[ps.seeds[0], ps.seeds[3]], [ps.seeds[1], ps.seeds[2]]];
+  if (ps.stage === 'final') return [bySeed(ps.games.filter(g => g.stage === 'semi').map(g => g.winnerId))];
+  return [];
+}
+
+export function recordPostseason(game) {
+  applyLoad(game);
+  const ps = state.postseason;
+  const higher = ps.seeds.indexOf(game.homeId) < ps.seeds.indexOf(game.awayId) ? game.homeId : game.awayId;
+  ps.games.push({ stage: ps.stage, homeId: game.homeId, awayId: game.awayId, homeScore: game.score[game.homeId], awayScore: game.score[game.awayId], winnerId: game.winnerId ?? higher });
+}
+
+export function postseasonFinish(id) {
+  const ps = state.postseason;
+  if (!ps?.seeds.includes(id)) return '진출 실패';
+  if (ps.champion === id) return '우승';
+  if (ps.games.some(g => g.stage === 'final' && (g.homeId === id || g.awayId === id))) return ps.stage === 'done' ? '준우승' : '결승';
+  return '4강';
+}
+
+export function advancePostseason() {
+  const ps = state.postseason;
+  if (ps.games.filter(g => g.stage === ps.stage).length < postseasonPairs().length) return;
+  if (ps.stage === 'semi') { ps.stage = 'final'; return; }
+  ps.stage = 'done';
+  ps.champion = ps.games.at(-1).winnerId;
+  const rank = rankRows().findIndex(t => t.id === state.teamId) + 1;
+  const achieved = GOALS[state.goal].check(state.standings[state.teamId], rank, postseasonFinish(state.teamId));
+  state.trust = Math.max(0, Math.min(100, state.trust + (achieved ? 15 : -15)));
+  ps.goal = { id: state.goal, achieved };
+}
+
+export function playPostseason() {
+  if (state.currentGame || state.round !== schedule.length || state.postseason?.stage === 'done') return;
+  state.postseason ??= { stage: 'semi', seeds: rankRows().slice(0, 4).map(t => t.id), games: [] };
+  const ps = state.postseason;
+  for (const [homeId, awayId] of postseasonPairs()) {
+    const isMine = homeId === state.teamId || awayId === state.teamId;
+    const options = {
+      seed: 9000 + state.season * 10000 + (ps.stage === 'semi' ? 0 : 500) + homeId * 11 + awayId,
+      load: state.load,
+      pitchers: { [homeId]: starterFor(team(homeId)).id, [awayId]: starterFor(team(awayId)).id },
+      lineups: isMine ? { [state.teamId]: state.lineup } : {},
+      tactics: isMine ? { [state.teamId]: state.tactics } : {},
+      managedTeamId: isMine ? state.teamId : null
+    };
+    if (isMine) {
+      state.currentGame = createGame(team(homeId), team(awayId), options);
+      state.currentGame.postseason = ps.stage;
+      state.gameHidden = false;
+    } else recordPostseason(simulateGame(team(homeId), team(awayId), options));
+  }
+  if (!state.currentGame) advancePostseason();
+  persist();
+}
+
+export function startNextSeason() {
+  if (state.currentGame || state.round !== schedule.length || state.postseason?.stage !== 'done') return;
+  const rows = rankRows();
+  const ps = state.postseason;
+  state.history.unshift({ season: state.season, rank: rows.findIndex(t => t.id === state.teamId) + 1,
+    champion: ps.champion, finish: postseasonFinish(state.teamId), goal: ps.goal.id, achieved: ps.goal.achieved, ...state.standings[state.teamId] });
+  settleFinances(teams, id => rows.findIndex(t => t.id === id) + 1, postseasonFinish, rng(8800 + state.season));
+  state.season++;
+  const changes = developPlayers(teams, state.stats, state.season, 7000 + state.season * 131, { boostTeamId: ps.goal.achieved ? state.teamId : null });
+  state.postseason = null;
+  state.goal = nextGoal(state.history[0]);
+  for (const change of changes.filter(c => c.kind === 'retire' && c.teamId === state.teamId)) {
+    state.lineup = state.lineup.map(id => id === change.id ? change.replacedBy : id);
+    delete state.tactics.orders?.[change.id];
+  }
+  state.offseason = { season: state.season, changes: changes.filter(c => c.teamId === state.teamId) };
+  renewSalaries(teams.filter(c => c.id !== state.teamId));
+  startNegotiation(team(state.teamId), state.stats);
+  state.market = { season: state.season, freeAgents: makeFreeAgents(state.season), log: [] };
+  cpuSignings(state.market, teams, state.teamId);
+  state.marketMessage = '';
+  state.view = 'home';
+  state.round = 0;
+  state.trackedFrom = 1;
+  state.load = {};
+  state.stats = {};
+  state.results = [];
+  state.standings = freshLeague().standings;
+  state.pitcherId = team(state.teamId).pitchers[0].id;
+  persist();
+}
+
+export function seasonBlocker() {
+  if (state.round !== 0) return '';
+  const mine = team(state.teamId);
+  const pending = pendingContracts(mine).length;
+  if (pending) return `연봉 협상이 남은 선수 ${pending}명`;
+  if (payroll(mine) > mine.finance.operating) return `연봉 총액 ${money(payroll(mine))}이 운영재정 ${money(mine.finance.operating)}을 넘습니다`;
+  return '';
+}
+
+export function playRound() {
+  if (state.round >= schedule.length || state.currentGame || seasonBlocker()) return;
+  const roundPairs = schedule[state.round];
+  for (const [homeId, awayId] of roundPairs) {
+    const isMine = homeId === state.teamId || awayId === state.teamId;
+    const options = {
+      seed: 5000 + (state.season - 1) * 10000 + state.round * 97 + homeId * 11 + awayId,
+      load: state.load,
+      pitchers: { [homeId]: starterFor(team(homeId)).id, [awayId]: starterFor(team(awayId)).id },
+      lineups: isMine ? { [state.teamId]: state.lineup } : {},
+      tactics: isMine ? { [state.teamId]: state.tactics } : {},
+      managedTeamId: isMine ? state.teamId : null
+    };
+    if (isMine) { state.currentGame = createGame(team(homeId), team(awayId), options); state.gameHidden = false; }
+    else updateStandings(simulateGame(team(homeId), team(awayId), options));
+  }
+  state.round++;
+  persist();
+}
+
+export function reportGame() {
+  const game = state.currentGame;
+  if (!game.finished || game.reported) return;
+  if (game.postseason) {
+    recordPostseason(game);
+    advancePostseason();
+  } else {
+    updateStandings(game);
+    state.results.unshift({ round: state.round, homeId: game.homeId, awayId: game.awayId, homeScore: game.score[game.homeId], awayScore: game.score[game.awayId], winnerId: game.winnerId });
+  }
+  const outcome = r => (r.winnerId === null ? 0 : r.winnerId === state.teamId ? 1 : -1);
+  let streak = game.winnerId === null ? 0 : game.winnerId === state.teamId ? 1 : -1;
+  if (!game.postseason && streak) {
+    streak = 0;
+    for (const r of state.results) { if (outcome(r) !== outcome(state.results[0])) break; streak += outcome(r); }
+  }
+  game.moraleChanges = applyGameMorale(team(state.teamId), game, streak);
+  const staff = team(state.teamId).pitchers;
+  const rotation = staff.map((_, i) => staff[(state.round + i) % staff.length]);
+  state.pitcherId = (rotation.find(p => !state.load[p.id]) ?? rotation[0]).id;
+  game.reported = true;
+}
+
+export function benchDecision(game) {
+  if (game.finished) return '';
+  const mine = team(state.teamId);
+  const offenseId = game.half === 'top' ? game.awayId : game.homeId;
+  const close = Math.abs(game.score[game.homeId] - game.score[game.awayId]) <= 2;
+  if (!close) return '';
+  if (offenseId !== mine.id && game.bases.some(Boolean) && game.pitcherFaced[game.pitcherIds[mine.id]] > fatigueLimit(mine.pitchers.find(p => p.id === game.pitcherIds[mine.id]), game.load)) {
+    return '주자가 나갔고 투수의 구위가 떨어지고 있습니다. 교체를 검토하세요.';
+  }
+  if (game.inning < 7) return '';
+  if (game.bases[1] || game.bases[2]) return `후반 접전의 득점권입니다. 다음 타석의 전술${offenseId === mine.id && benchPlayers(game, mine).length ? '과 대타 기용' : ''}을 확인하세요.`;
+  if (secondBaseStealChance(game, mine) !== null) return '후반 접전입니다. 1루 주자의 도루를 검토하세요.';
+  return '';
+}
+
+// 현재 경기를 진행한다. auto가 참이면 자동 관전 중이라 승부처에서 멈출지 판단한다.
+export function progressGame(mode = 'step', auto = false) {
+  const game = state.currentGame;
+  game.pauseReason = '';
+  if (mode === 'finish') {
+    finishGame(game, team(game.homeId), team(game.awayId));
+  } else {
+    do {
+      stepGame(game, team(game.homeId), team(game.awayId));
+      if (auto || mode === 'decision') game.pauseReason = benchDecision(game);
+    } while (mode === 'decision' && !game.finished && !game.pauseReason);
+  }
+  reportGame();
+  persist();
+  return game;
+}
+
+export function ratingsOf(club) {
+  return teamRatings(club, club.id === state.teamId && state.lineup.length ? state.lineup : undefined);
+}
+
+export function rankRows() {
+  return teams.map(t => ({ ...t, ...state.standings[t.id] })).sort((a, b) => (b.w - a.w) || (a.l - b.l) || ((b.runs - b.allowed) - (a.runs - a.allowed)));
+}

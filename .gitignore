@@ -1,2 +1,2 @@
-.cup-data.json
-.cup-data.json.tmp
+.DS_Store
+node_modules/
