@@ -304,7 +304,8 @@ function finishAtBat(game, at, outcome, result, extra) {
   if (result.hit) { line.h++; game.hits[offense.id]++; }
   if (outcome === 'HR') line.hr++;
   if (outcome === 'BB' || outcome === 'IBB') line.bb++;
-  line.rbi += runs;
+  line.rbi += result.rbi ?? runs;
+  if (outcome === 'E') { game.errors ??= {}; game.errors[defense.id] = (game.errors[defense.id] ?? 0) + 1; }
   game.score[offense.id] += runs;
   game.inningRuns += runs;
   if (game.cpuNote) { extra = { ...extra, note: [game.cpuNote, extra.note].filter(Boolean).join(' · ') }; game.cpuNote = null; }
@@ -401,16 +402,30 @@ export function stepGame(game, home, away) {
   const atBat = simulateAtBat(effectiveBatter, effectivePitcher, battingTactic, pitchingTactic, random, at.beforeBases[1] || at.beforeBases[2]);
   let outcome = atBat.outcome;
   let result;
+  let errorOn = null;
   if (['K', 'GO', 'FO'].includes(outcome)) result = { outs: 1, ab: true, bases: [...game.bases], runs: 0 };
   else result = { ...advanceRunners(game.bases, batter.id, outcome), outs: 0, ab: outcome !== 'BB', hit: outcome !== 'BB' };
+  // 실책: 아웃이 될 타구를 놓쳐 타자는 1루, 주자는 한 베이스씩 나아간다. 안타·타점은 아니다.
+  if ((outcome === 'GO' || outcome === 'FO') && random() < errorChance(outcome, batter)) {
+    const [first, second, third] = game.bases;
+    errorOn = outcome;
+    outcome = 'E';
+    result = { bases: [batter.id, first, second], runs: third ? 1 : 0, outs: 0, ab: true, hit: false, rbi: 0 };
+  }
   let note = '';
-  if (hitAndRun) ({ result, note } = applyHitAndRun(game, outcome, result, random, offense));
+  if (errorOn) note = '';
+  else if (hitAndRun) ({ result, note } = applyHitAndRun(game, outcome, result, random, offense));
   else ({ outcome, result, note } = applyRunning(game, outcome, result, random, offense, batter));
   const extra = { battingTactic, pitchingTactic, battingSource, pitchingSource, pitches: atBat.pitches, matchup: matchup(batter, pitcher).score };
   if (hitAndRun) extra.hitAndRun = true;
   if (note) extra.note = note;
   extra.hitX = 70 + Math.round(random() * 260);
   extra.hitY = 45 + Math.round(random() * 140);
+  if (errorOn) {
+    extra.errorOn = errorOn;
+    extra.errorBy = fielderFor(errorOn, extra.hitX);
+    extra.note = `${FIELDER_NAMES[extra.errorBy]} 실책`;
+  }
   return finishAtBat(game, at, outcome, result, extra);
 }
 
@@ -454,6 +469,24 @@ export function cpuPlay(game, home, away) {
   const chasing = (game.tactics[offense.id]?.late ?? 'balanced') === 'chase';
   if (late && !chasing && (lead === 0 || lead === -1) && game.outs === 0 && first && !third && nextBatter(game, offense).power <= CPU.buntPowerMax && (buntChance(game, offense) ?? 0) >= 0.7) return 'bunt';
   return null;
+}
+
+// 실책 확률. 땅볼은 타자가 빠를수록 조금 오른다. 리그 평균 팀당 경기당 약 0.6개를 목표로 한다.
+export const ERROR_RATE = { GO: 0.05, FO: 0.017, speed: 0.0005 };
+
+export function errorChance(kind, batter) {
+  return ERROR_RATE[kind] + (kind === 'GO' ? (batter.speed - 60) * ERROR_RATE.speed : 0);
+}
+
+export const FIELDER_NAMES = { P: '투수', C: '포수', '1B': '1루수', '2B': '2루수', '3B': '3루수', SS: '유격수', LF: '좌익수', CF: '중견수', RF: '우익수' };
+
+// 타구 방향(x)으로 공을 처리하는 수비수를 정한다. 관전 화면의 수비 동작과 같은 기준이다.
+export function fielderFor(kind, x) {
+  if (kind === 'GO') {
+    const pickupX = Math.max(107, Math.min(281, x));
+    return pickupX < 128 ? '3B' : pickupX < 200 ? 'SS' : '2B';
+  }
+  return x < 135 ? 'LF' : x > 265 ? 'RF' : 'CF';
 }
 
 function nextBatter(game, offense) {

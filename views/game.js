@@ -1,7 +1,7 @@
 import { TEAM_INFO } from '../data.js';
 import { labels, rate } from '../format.js';
 import { GAME_SHORTCUTS } from '../keys.js';
-import { DEFAULT_TACTICS, benchPlayers, buntChance, expectedLine, fatigueLimit, hitAndRunAvailable, matchup, nextPitcher, resolvePlan, stealChance } from '../sim.js';
+import { DEFAULT_TACTICS, fielderFor, benchPlayers, buntChance, expectedLine, fatigueLimit, hitAndRunAvailable, matchup, nextPitcher, resolvePlan, stealChance } from '../sim.js';
 import { schedule, state, team } from '../store.js';
 import { brandButton, handLabel, moraleBadge, playerPlan, readiness, tacticOptions } from './dashboard.js';
 
@@ -23,6 +23,8 @@ export function defensivePlay(event) {
   const play = { targets, flight: '', relay: '' };
   if (!event) return play;
   const { outcome } = event;
+  // 실책은 원래 아웃이 될 타구처럼 날아가되, 공을 놓쳐 송구가 없다.
+  if (outcome === 'E') return { ...defensivePlay({ ...event, outcome: event.errorOn ?? 'GO' }), relay: '' };
   if ((outcome === 'SB' || outcome === 'CS') && event.base === 2) {
     targets['3B'] = [99, 165];
     targets.C = [196, 259];
@@ -50,7 +52,7 @@ export function defensivePlay(event) {
   if (outcome === 'GO' || outcome === 'DP') {
     const pickupX = Math.max(107, Math.min(281, x));
     const pickupY = 133 + Math.round(Math.abs(pickupX - 200) * .32);
-    const position = pickupX < 128 ? '3B' : pickupX < 200 ? 'SS' : '2B';
+    const position = fielderFor('GO', x);
     targets[position] = [pickupX, pickupY + 5];
     targets['1B'] = [314, 169];
     targets.P = [232, 183];
@@ -63,7 +65,7 @@ export function defensivePlay(event) {
   const wall = 16 + Math.round((x - 200) ** 2 / 364);
   const depth = outcome === '1B' ? 55 : outcome === 'FO' || outcome === 'SF' ? 20 + (event.hitY ?? 80) % 36 : 12;
   const y = Math.min(121, wall + depth);
-  const outfielder = x < 135 ? 'LF' : x > 265 ? 'RF' : 'CF';
+  const outfielder = fielderFor('FO', x);
   targets[outfielder] = [x, y + 12];
   const backup = outfielder === 'CF' ? (x < 200 ? 'LF' : 'RF') : 'CF';
   const [startX, startY] = fielders[backup];
@@ -173,8 +175,8 @@ export function renderField(game, event, animate) {
   const attack = uniform(offenseId, game);
   const defense = uniform(defenseId, game);
   const isSteal = event?.outcome === 'SB' || event?.outcome === 'CS';
-  const inPlay = ['1B', '2B', '3B', 'HR', 'GO', 'DP', 'FO', 'SF', 'SAC', 'BH', 'BF'].includes(event?.outcome);
-  const hit = ['1B', '2B', '3B', 'HR', 'BH', 'BF'].includes(event?.outcome);
+  const inPlay = ['1B', '2B', '3B', 'HR', 'GO', 'DP', 'FO', 'SF', 'SAC', 'BH', 'BF', 'E'].includes(event?.outcome);
+  const hit = ['1B', '2B', '3B', 'HR', 'BH', 'BF', 'E'].includes(event?.outcome);
   const moving = animate && event;
   const groundOut = moving && ['GO', 'DP', 'SAC'].includes(event.outcome);
   const swing = hit || groundOut ? 'swing-motion batter-exit' : 'swing-motion';
@@ -239,9 +241,9 @@ export function renderBoxScore(game) {
   const rows = [game.awayId, game.homeId];
   const max = Math.max(...rows.map(id => game.innings[id].length));
   const inningHeads = Array.from({ length: max }, (_, i) => `<th>${i + 1}</th>`).join('');
-  const scoreRows = rows.map(id => `<tr><th>${team(id).short}</th>${Array.from({ length: max }, (_, i) => `<td>${game.innings[id][i] ?? (game.innings[id][i] === null ? '–' : '')}</td>`).join('')}<td class="total">${game.score[id]}</td><td>${game.hits[id]}</td></tr>`).join('');
+  const scoreRows = rows.map(id => `<tr><th>${team(id).short}</th>${Array.from({ length: max }, (_, i) => `<td>${game.innings[id][i] ?? (game.innings[id][i] === null ? '–' : '')}</td>`).join('')}<td class="total">${game.score[id]}</td><td>${game.hits[id]}</td><td>${game.errors?.[id] ?? 0}</td></tr>`).join('');
   const hitters = rows.map(id => `<div class="batting-group"><h3>${team(id).name}</h3><table class="batting-table"><thead><tr><th>타자</th><th>타수</th><th>안타</th><th>타점</th><th>홈런</th></tr></thead><tbody>${team(id).hitters.filter(p => game.lineups[id].includes(p.id) || game.removedHitters?.[id]?.includes(p.id)).map(p => { const s = game.batting[p.id]; return `<tr><td>${p.name}</td><td>${s.ab}</td><td>${s.h}</td><td>${s.rbi}</td><td>${s.hr}</td></tr>`; }).join('')}</tbody></table></div>`).join('');
-  return `<section class="panel box-panel"><div class="panel-heading"><div><p class="eyebrow">BOX SCORE</p><h2>경기 기록</h2></div></div><div class="table-wrap"><table class="inning-table"><thead><tr><th>팀</th>${inningHeads}<th>R</th><th>H</th></tr></thead><tbody>${scoreRows}</tbody></table></div><div class="batting-grid">${hitters}</div></section>`;
+  return `<section class="panel box-panel"><div class="panel-heading"><div><p class="eyebrow">BOX SCORE</p><h2>경기 기록</h2></div></div><div class="table-wrap"><table class="inning-table"><thead><tr><th>팀</th>${inningHeads}<th>R</th><th>H</th><th>E</th></tr></thead><tbody>${scoreRows}</tbody></table></div><div class="batting-grid">${hitters}</div></section>`;
 }
 
 export function renderTacticReview(game) {

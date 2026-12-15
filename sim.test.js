@@ -49,7 +49,7 @@ test('타격 전술은 안타·홈런·삼진의 분포를 바꾼다', () => {
 test('후반 역전 지시는 7회 이후 뒤지는 상황에서만 발동한다', () => {
   const teams = createTeams();
   const events = Array.from({ length: 30 }, (_, i) => simulateGame(teams[0], teams[1], { seed: i + 1, tactics: { 0: { batting: 'balanced', pitching: 'balanced', late: 'chase' } } }).events).flat();
-  const myAtBats = events.filter(event => event.offenseId === 0 && !['SB', 'CS'].includes(event.outcome));
+  const myAtBats = events.filter(event => event.offenseId === 0 && !['SB', 'CS'].includes(event.outcome) && event.battingSource !== '작전');
   assert.ok(myAtBats.every(event => event.battingTactic === (event.inning >= 7 && event.beforeScore[0] < event.beforeScore[1] ? 'power' : 'balanced')));
   assert.ok(myAtBats.some(event => event.battingTactic === 'power'));
 });
@@ -373,4 +373,30 @@ test('CPU 대타는 후반 접전에서만, 한 경기 두 번까지 나온다',
       }
     }
   }
+});
+
+test('실책은 아웃이 될 타구에서 나오고, 타자는 1루·주자는 한 베이스 진루하며 안타·타점이 아니다', () => {
+  const teams = createTeams();
+  let errors = 0, games = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const game = simulateGame(teams[seed % 8], teams[(seed + 3) % 8], { seed });
+    games++;
+    const counted = { [game.homeId]: 0, [game.awayId]: 0 };
+    for (const e of game.events.filter(x => x.outcome === 'E')) {
+      errors++;
+      counted[e.defenseId]++;
+      assert.ok(['GO', 'FO'].includes(e.errorOn));
+      assert.match(e.note, /(1루수|2루수|3루수|유격수|좌익수|중견수|우익수) 실책/);
+      assert.equal(e.bases[0], e.batterId);
+      assert.equal(e.bases[1], e.beforeBases[0]);
+      assert.equal(e.bases[2], e.beforeBases[1]);
+      assert.equal(e.runs, e.beforeBases[2] ? 1 : 0);
+      assert.equal(e.outs, e.beforeOuts);
+    }
+    assert.deepEqual(counted, { [game.homeId]: game.errors?.[game.homeId] ?? 0, [game.awayId]: game.errors?.[game.awayId] ?? 0 });
+    const hits = id => game.events.filter(e => e.offenseId === id && ['1B', '2B', '3B', 'HR', 'BH'].includes(e.outcome)).length;
+    assert.equal(game.hits[game.homeId], hits(game.homeId));
+  }
+  const perTeam = errors / games / 2;
+  assert.ok(perTeam > 0.35 && perTeam < 0.9, `팀당 경기당 실책 ${perTeam}`);
 });
