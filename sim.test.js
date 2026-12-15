@@ -50,8 +50,8 @@ test('후반 역전 지시는 7회 이후 뒤지는 상황에서만 발동한다
   const teams = createTeams();
   const events = Array.from({ length: 30 }, (_, i) => simulateGame(teams[0], teams[1], { seed: i + 1, tactics: { 0: { batting: 'balanced', pitching: 'balanced', late: 'chase' } } }).events).flat();
   const myAtBats = events.filter(event => event.offenseId === 0 && !['SB', 'CS'].includes(event.outcome) && event.battingSource !== '작전');
-  assert.ok(myAtBats.every(event => event.battingTactic === (event.inning >= 7 && event.beforeScore[0] < event.beforeScore[1] ? 'power' : 'balanced')));
-  assert.ok(myAtBats.some(event => event.battingTactic === 'power'));
+  assert.ok(myAtBats.every(event => event.battingTactic === (event.inning >= 7 && event.beforeScore[0] < event.beforeScore[1] ? 2 : 0)));
+  assert.ok(myAtBats.some(event => event.battingTactic === 2));
 });
 
 test('투수 교체와 전술 변경은 다음 타석부터 적용되고 재등판은 막는다', () => {
@@ -63,7 +63,7 @@ test('투수 교체와 전술 변경은 다음 타석부터 적용되고 재등�
   assert.equal(changeTactic(game, 0, 'pitching', 'attack'), true);
   const second = stepGame(game, teams[0], teams[1]);
   assert.equal(second.pitcherId, teams[0].pitchers[1].id);
-  assert.equal(second.pitchingTactic, 'attack');
+  assert.equal(second.pitchingTactic, -2);
   assert.equal(changePitcher(game, teams[0], teams[0].pitchers[0].id), false);
   finishGame(game, teams[0], teams[1]);
   assert.equal(game.events.at(-1).score[0], game.score[0]);
@@ -114,13 +114,13 @@ test('타순 변경 뒤에도 개인 지시를 따르고 후반과 득점권에 
     tactics: { 1: { batting: 'balanced', pitching: 'balanced', late: 'chase', orders } }
   });
   game.score[0] = 1;
-  assert.equal(stepGame(structuredClone(game), home, away).battingTactic, 'contact');
+  assert.equal(stepGame(structuredClone(game), home, away).battingTactic, -2);
   game.inning = 7;
-  assert.equal(stepGame(structuredClone(game), home, away).battingTactic, 'power');
+  assert.equal(stepGame(structuredClone(game), home, away).battingTactic, 2);
   game.bases[1] = lineup[8];
   const event = stepGame(JSON.parse(JSON.stringify(game)), home, away);
   assert.equal(event.battingSource, '득점권');
-  assert.equal(event.battingTactic, 'balanced');
+  assert.equal(event.battingTactic, 0);
 });
 
 test('상대 투수 교체에 따라 타자 지시가 전환되고 투수는 타석 방향을 따른다', () => {
@@ -134,11 +134,11 @@ test('상대 투수 교체에 따라 타자 지시가 전환되고 투수는 타
     0: { orders: { [right.id]: { left: 'control', right: 'attack' } } },
     1: { orders: { [batter.id]: { left: 'contact', right: 'power' } } }
   } });
-  assert.equal(stepGame(structuredClone(game), home, away).battingTactic, 'contact');
+  assert.equal(stepGame(structuredClone(game), home, away).battingTactic, -2);
   changePitcher(game, home, right.id);
   const event = stepGame(game, home, away);
-  assert.equal(event.battingTactic, 'power');
-  assert.equal(event.pitchingTactic, 'control');
+  assert.equal(event.battingTactic, 2);
+  assert.equal(event.pitchingTactic, 2);
 });
 
 test('시즌이 끝나면 젊은 선수는 성장하고 노장은 하락하거나 은퇴한다', () => {
@@ -246,7 +246,7 @@ test('히트앤드런은 다음 한 타석에만 걸리고 땅볼이면 주자�
     game.bases = [runner, null, null];
     assert.equal(orderHitAndRun(game, away), true);
     const event = stepGame(game, home, away);
-    assert.equal(event.battingTactic, 'contact');
+    assert.equal(event.battingTactic, -2);
     assert.equal(event.hitAndRun, true);
     assert.equal(game.hitAndRun, null);
     outcomes.add(event.outcome);

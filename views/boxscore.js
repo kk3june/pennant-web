@@ -1,8 +1,8 @@
 // 경기 기록: 점수판, 박스스코어, 주요 장면, 투구 기록, 경기 후 사기 변화.
 import { innings } from '../format.js';
-import { DEFAULT_TACTICS, PITCH_TYPES, buntChance, hitAndRunAvailable, stealChance } from '../sim.js';
+import { DEFAULT_TACTICS, PITCH_TYPES, buntChance, hitAndRunAvailable, stealChance, tacticLevel } from '../sim.js';
 import { state, team } from '../store.js';
-import { tacticOptions } from './common.js';
+import { tacticLabel, tacticOptions } from './common.js';
 import { PITCH_LABELS, countAfter, pitchText } from './field.js';
 
 export function renderLineScore(game, current, animate = false) {
@@ -39,13 +39,12 @@ export function tacticEffects(game, teamId) {
     const minus = mine.filter(e => e.fx.includes(bad)).length;
     if (plus || minus) lines.push(`${name} · ${goodLabel} ${plus} / ${badLabel} ${minus}`);
   }
-  const plate = game.events.filter(e => e.offenseId === teamId && e.pitches && e.approach && e.approach !== 'balanced');
+  const plate = game.events.filter(e => e.offenseId === teamId && e.pitches && e.approach !== undefined && tacticLevel(e.approach) !== 0);
   if (plate.length) {
     const pitches = plate.reduce((sum, e) => sum + e.pitches.length, 0);
-    const label = { aggressive: '적극 공략', patient: '기다리기' };
-    const byKind = Object.keys(label).map(kind => {
-      const list = plate.filter(e => e.approach === kind);
-      return list.length ? `${label[kind]} ${list.length}타석 · 볼넷 ${list.filter(e => e.outcome === 'BB').length} · 삼진 ${list.filter(e => e.outcome === 'K').length}` : '';
+    const byKind = [['적극 공략', 1], ['기다리기', -1]].map(([name, sign]) => {
+      const list = plate.filter(e => Math.sign(tacticLevel(e.approach)) === sign);
+      return list.length ? `${name} ${list.length}타석 · 볼넷 ${list.filter(e => e.outcome === 'BB').length} · 삼진 ${list.filter(e => e.outcome === 'K').length}` : '';
     }).filter(Boolean);
     lines.push(`${byKind.join(' / ')} · 타석당 ${(pitches / plate.length).toFixed(1)}구`);
   }
@@ -54,12 +53,11 @@ export function tacticEffects(game, teamId) {
 
 export function renderTacticReview(game) {
   const plan = { ...DEFAULT_TACTICS, ...game.tactics[state.teamId] };
-  const label = (group, value) => tacticOptions.find(item => item.group === group).choices.find(([id]) => id === value)?.[1] ?? '균형';
   const sources = game.events.map(e => e.offenseId === state.teamId ? e.battingSource : e.pitchingSource).filter(Boolean);
   const summary = ['팀', '개인', '상성', '후반', '득점권'].map(name => `${name} ${sources.filter(source => source === name).length}타석`).join(' · ');
   const decisions = game.decisions?.filter(item => item.teamId === state.teamId).length ?? 0;
   const effects = tacticEffects(game, state.teamId);
-  return `<section class="panel tactics-review"><div><p class="eyebrow">GAME PLAN REVIEW</p><h2>적용된 전술</h2></div><div class="review-tags">${tacticOptions.map(group => `<span>${group.title} · ${label(group.group, plan[group.group])}</span>`).join('')}<span>경기 중 변경 · ${decisions}회</span></div><p>${sources.length ? summary : '' }</p>${effects.length ? `<h3>전술 효과</h3><ul class="tactic-effects">${effects.map(line => `<li>${line}</li>`).join('')}</ul>` : ''}</section>`;
+  return `<section class="panel tactics-review"><div><p class="eyebrow">GAME PLAN REVIEW</p><h2>적용된 전술</h2></div><div class="review-tags">${tacticOptions.map(group => `<span>${group.title} · ${tacticLabel(group.group, plan[group.group])}</span>`).join('')}<span>경기 중 변경 · ${decisions}회</span></div><p>${sources.length ? summary : '' }</p>${effects.length ? `<h3>전술 효과</h3><ul class="tactic-effects">${effects.map(line => `<li>${line}</li>`).join('')}</ul>` : ''}</section>`;
 }
 
 export function renderPlays(game, batting) {

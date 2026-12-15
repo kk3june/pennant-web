@@ -1,12 +1,33 @@
 import { inBullpen } from './roster.js';
 import { alignDefense, fieldValue } from './fielding.js';
 import { traitShift } from './traits.js';
-export const DEFAULT_TACTICS = { batting: 'balanced', pitching: 'balanced', late: 'balanced', approach: 'balanced', running: 'balanced', infield: 'normal', shift: 'none' };
+// 눈금 전술(batting·pitching·approach·running)은 -3~+3 정수다. 0이 기본이고 양 끝으로 갈수록 효과와 부작용이 함께 커진다.
+// batting: -정교 ↔ +장타, pitching: -유인구 ↔ +정면 승부, approach: -기다리기 ↔ +적극 공략, running: -안전 ↔ +적극
+export const DEFAULT_TACTICS = { batting: 0, pitching: 0, late: 'balanced', approach: 0, running: 0, infield: 'normal', shift: 'none' };
+export const LEVEL_MAX = 3;
+export const LEVEL_GROUPS = ['batting', 'pitching', 'approach', 'running'];
+const LEVELS = [-3, -2, -1, 0, 1, 2, 3];
 export const TACTIC_VALUES = {
-  batting: ['balanced', 'contact', 'power'], pitching: ['balanced', 'attack', 'control'], late: ['balanced', 'chase', 'protect'],
-  approach: ['balanced', 'aggressive', 'patient'], running: ['balanced', 'aggressive', 'conservative'],
-  infield: ['normal', 'in', 'dp'], shift: ['none', 'power', 'all']
+  batting: LEVELS, pitching: LEVELS, approach: LEVELS, running: LEVELS,
+  late: ['balanced', 'chase', 'protect'], infield: ['normal', 'in', 'dp'], shift: ['none', 'power', 'all']
 };
+// 예전 저장 기록의 이름 지시를 눈금으로 옮긴다.
+const LEGACY_LEVELS = { balanced: 0, contact: -2, power: 2, attack: -2, control: 2, patient: -2, aggressive: 2, conservative: -2 };
+
+const legacy = value => (typeof value === 'string' && Object.hasOwn(LEGACY_LEVELS, value) ? LEGACY_LEVELS[value] : value);
+
+// 눈금 값으로 바꾼다. 숫자·숫자 글자·예전 이름을 받고, 범위를 벗어나면 끝값으로 자른다.
+export function tacticLevel(value) {
+  const n = Number(legacy(value));
+  return value !== '' && value !== null && Number.isFinite(n) ? Math.max(-LEVEL_MAX, Math.min(LEVEL_MAX, Math.round(n))) : 0;
+}
+
+// 그룹에 맞는 값인지 확인하고 저장할 형태로 돌려준다. 맞지 않으면 null.
+export function normalizeTactic(group, value) {
+  if (!LEVEL_GROUPS.includes(group)) return TACTIC_VALUES[group]?.includes(value) ? value : null;
+  const n = value === '' || value === null ? NaN : Number(legacy(value));
+  return Number.isInteger(n) && Math.abs(n) <= LEVEL_MAX ? n : null;
+}
 
 export function fatigueLimit(pitcher, load = {}) {
   return Math.round(18 + (pitcher.stamina - 60) / 4) - (load[pitcher.id] ?? 0);
@@ -15,16 +36,17 @@ export function fatigueLimit(pitcher, load = {}) {
 export function resolvePlan(game, teamId, player, group, rival) {
   const plan = game.tactics[teamId] ?? DEFAULT_TACTICS;
   const order = plan.orders?.[player.rosterId ?? player.id];
-  if ((game.bases[1] || game.bases[2]) && order?.scoring) return { value: order.scoring, source: '득점권' };
+  if ((game.bases[1] || game.bases[2]) && order?.scoring !== undefined && order.scoring !== '') return { value: tacticLevel(order.scoring), source: '득점권' };
   const opponent = teamId === game.homeId ? game.awayId : game.homeId;
   const margin = game.score[teamId] - game.score[opponent];
   if (game.inning >= 7) {
-    if (plan.late === 'chase' && margin < 0) return { value: group === 'batting' ? 'power' : 'attack', source: '후반' };
-    if (plan.late === 'protect' && margin > 0) return { value: group === 'batting' ? 'contact' : 'control', source: '후반' };
+    if (plan.late === 'chase' && margin < 0) return { value: group === 'batting' ? 2 : -2, source: '후반' };
+    if (plan.late === 'protect' && margin > 0) return { value: group === 'batting' ? -2 : 2, source: '후반' };
   }
-  if (rival && order?.[rival.hand]) return { value: order[rival.hand], source: '상성' };
-  if (order?.normal) return { value: order.normal, source: '개인' };
-  return { value: plan[group], source: '팀' };
+  const set = value => value !== undefined && value !== null && value !== '';
+  if (rival && set(order?.[rival.hand])) return { value: tacticLevel(order[rival.hand]), source: '상성' };
+  if (set(order?.normal)) return { value: tacticLevel(order.normal), source: '개인' };
+  return { value: tacticLevel(plan[group]), source: '팀' };
 }
 
 // 상성: 좌우 조합(같은 손이면 투수 유리), 좌우 상대 능력치, 정교-구위·선구안-제구·장타-변화구 대결로 정한다. 양수면 타자 우세.
@@ -42,12 +64,32 @@ export function matchup(hitter, pitcher) {
   return { score, grade: score >= 8 ? '타자 우세' : score <= -8 ? '투수 우세' : '대등' };
 }
 
-// 타석 적극성. zone: 존 안 공 스윙(2스트라이크 전), chase: 존 밖 공 스윙.
+// 눈금 효과. u는 0~1(눈금/3). 이득은 u에 비례하고 부작용은 u²로 커져서, 끝값이 늘 최선이 되지 않고
+// 상대(투수 제구, 타자 성향)에 따라 알맞은 눈금이 달라진다.
+// 타석 적극성. zone: 존 안 공 스윙(2스트라이크 전), chase: 존 밖 공 스윙, exploit: 제구 좋은 투수가 존 안으로 들어오는 정도.
 // 적극 공략은 제구 좋은 투수(존 안 공이 많음)에게, 기다리기는 제구 나쁜 투수에게 유리하다.
-const APPROACH_EFFECTS = { balanced: {}, aggressive: { zone: 0.1, chase: 0.04 }, patient: { zone: -0.14, chase: -0.07 } };
+export function approachEffects(level) {
+  const u = Math.abs(tacticLevel(level)) / LEVEL_MAX;
+  if (level > 0) return { zone: 0.15 * u, chase: 0.02 * u + 0.05 * u * u, exploit: 0 };
+  if (level < 0) return { zone: -0.21 * u, chase: -0.1 * u + 0.02 * u * u, exploit: 0.0045 * u };
+  return { zone: 0, chase: 0, exploit: 0 };
+}
 
-const BATTING_EFFECTS = { balanced: {}, contact: { chase: -0.02, contact: 0.04, hit: 0.005, power: -0.05 }, power: { swing: 0.04, contact: -0.06, hit: -0.01, power: 0.08 } };
-const PITCHING_EFFECTS = { balanced: {}, attack: { zone: -0.03, contact: -0.05, power: 0.02 }, control: { zone: 0.06, contact: 0.03, hit: 0.008 } };
+// 타격 방침. 정교(-): 맞히기·안타↑, 장타↓. 장타(+): 장타↑, 맞히기·안타↓.
+export function battingEffects(level) {
+  const u = Math.abs(tacticLevel(level)) / LEVEL_MAX;
+  if (level > 0) return { swing: 0.05 * u, contact: -0.04 * u - 0.05 * u * u, hit: -0.02 * u * u, power: 0.12 * u };
+  if (level < 0) return { chase: -0.03 * u, contact: 0.06 * u, hit: 0.01 * u - 0.012 * u * u, power: -0.03 * u - 0.06 * u * u };
+  return {};
+}
+
+// 투구 방침. 유인구(-): 존 밖·헛스윙↑, 볼넷·장타 허용↑. 정면 승부(+): 존 안↑, 맞는 공↑.
+export function pitchingEffects(level) {
+  const u = Math.abs(tacticLevel(level)) / LEVEL_MAX;
+  if (level < 0) return { zone: -0.03 * u - 0.03 * u * u, contact: -0.075 * u, power: 0.01 * u + 0.03 * u * u, fastball: 0.12 * u };
+  if (level > 0) return { zone: 0.09 * u, contact: 0.025 * u + 0.02 * u * u, hit: 0.01 * u * u };
+  return {};
+}
 
 // 구종. zone: 스트라이크존 진입, look: 존 안 공에 방망이가 덜 나감, chase: 존 밖 유인, contact: 맞히기,
 // gb: 땅볼 쪽으로, power: 장타, split: 반대 손 타자 상대 추가 효과, speed: 직구 대비 구속 차이(km/h)
@@ -88,11 +130,11 @@ export function pitchSpeed(pitcher, type, random) {
 }
 
 // 볼카운트에 따라 구종을 고른다. 유리하면 변화구, 불리하면 직구가 많다.
-export function choosePitch(pitcher, balls, strikes, random, pitching = 'balanced') {
+export function choosePitch(pitcher, balls, strikes, random, pitching = 0) {
   const list = repertoire(pitcher);
   const behind = balls >= 2 && balls > strikes;
   const ahead = strikes > balls;
-  let fastball = 0.52 + (behind ? 0.2 : 0) - (ahead ? 0.14 : 0) + (pitching === 'attack' ? 0.08 : 0) - (pitcher.breaking - 60) * 0.004;
+  let fastball = 0.52 + (behind ? 0.2 : 0) - (ahead ? 0.14 : 0) + (pitchingEffects(pitching).fastball ?? 0) - (pitcher.breaking - 60) * 0.004;
   fastball = Math.max(0.2, Math.min(0.85, fastball));
   if (random() < fastball) return 'FF';
   return list[1 + Math.floor(random() * (list.length - 1))];
@@ -100,11 +142,13 @@ export function choosePitch(pitcher, balls, strikes, random, pitching = 'balance
 
 // 공 하나마다 구종을 고르고 존 안/밖, 스윙, 컨택, 파울, 인플레이를 판정한다.
 // 투구 기록: B 볼, C 루킹 스트라이크, S 헛스윙, F 파울, X 인플레이. types에는 공마다 [구종, 구속]을 담는다.
-export function simulateAtBat(hitter, pitcher, batting, pitching, random, scoring, approach = 'balanced') {
+export function simulateAtBat(hitter, pitcher, batting, pitching, random, scoring, approach = 0) {
+  batting = tacticLevel(batting);
+  pitching = tacticLevel(pitching);
   const m = matchup(hitter, pitcher).score / 100;
-  const look = APPROACH_EFFECTS[approach] ?? {};
-  const bat = BATTING_EFFECTS[batting] ?? {};
-  const pit = PITCHING_EFFECTS[pitching] ?? {};
+  const look = approachEffects(tacticLevel(approach));
+  const bat = battingEffects(batting);
+  const pit = pitchingEffects(pitching);
   let balls = 0, strikes = 0, pitches = '';
   const types = [];
   while (pitches.length < 20) {
@@ -113,12 +157,12 @@ export function simulateAtBat(hitter, pitcher, batting, pitching, random, scorin
     const split = fx.split && hitter.hand !== pitcher.hand ? fx.split : {};
     types.push([type, pitchSpeed(pitcher, type, random)]);
     // 기다리는 타자에게 제구 좋은 투수는 존 안으로 카운트를 잡으러 들어온다.
-    const exploit = approach === 'patient' ? Math.max(0, pitcher.control - 60) * 0.003 : 0;
+    const exploit = Math.max(0, pitcher.control - 60) * look.exploit;
     const zone = 0.45 + (pitcher.control - 60) * 0.004 + (pit.zone ?? 0) + fx.zone + exploit + (balls === 3 ? 0.1 : 0) - (strikes === 2 && balls < 2 ? 0.1 : 0);
     const inZone = random() < zone;
     const swing = inZone
-      ? 0.68 + (strikes === 2 ? 0.18 : (look.zone ?? 0)) + (bat.swing ?? 0) + fx.look
-      : 0.3 - (hitter.eye - 60) * 0.006 + (pitcher.breaking - 60) * 0.003 + (strikes === 2 ? 0.12 : 0) + (bat.swing ?? 0) + (bat.chase ?? 0) + fx.chase + (split.chase ?? 0) + (look.chase ?? 0);
+      ? 0.68 + (strikes === 2 ? 0.18 : look.zone) + (bat.swing ?? 0) + fx.look
+      : 0.3 - (hitter.eye - 60) * 0.006 + (pitcher.breaking - 60) * 0.003 + (strikes === 2 ? 0.12 : 0) + (bat.swing ?? 0) + (bat.chase ?? 0) + fx.chase + (split.chase ?? 0) + look.chase;
     if (random() >= swing) {
       if (inZone) { pitches += 'C'; strikes++; } else { pitches += 'B'; balls++; }
     } else {
@@ -137,7 +181,7 @@ export function simulateAtBat(hitter, pitcher, batting, pitching, random, scorin
 }
 
 // 같은 상성으로 600타석을 고정 시드로 돌려 예상 타율(=투수 피안타율)·출루율·삼진율을 낸다.
-export function expectedLine(hitter, pitcher, batting = 'balanced', pitching = 'balanced', approach = 'balanced') {
+export function expectedLine(hitter, pitcher, batting = 0, pitching = 0, approach = 0) {
   let seed = 20261215;
   const random = () => {
     seed = (seed + 0x6D2B79F5) >>> 0;
@@ -279,7 +323,8 @@ export function changePitcher(game, team, pitcherId) {
 }
 
 export function changeTactic(game, teamId, group, value) {
-  if (game.finished || ![game.homeId, game.awayId].includes(teamId) || !TACTIC_VALUES[group]?.includes(value)) return false;
+  value = normalizeTactic(group, value);
+  if (game.finished || ![game.homeId, game.awayId].includes(teamId) || value === null) return false;
   game.tactics[teamId] ??= { ...DEFAULT_TACTICS };
   game.tactics[teamId][group] = value;
   game.decisions.push({ afterEvent: game.events.length, teamId, kind: group, value });
@@ -442,8 +487,13 @@ function applyHitAndRun(game, outcome, result, random, offense) {
   return { result, note: '' };
 }
 
-// 주루 지시. attempt: 추가 진루 시도 확률 변화, risk: 시도했을 때 아웃 확률 변화.
-export const RUNNING = { balanced: { attempt: 0, risk: 0 }, aggressive: { attempt: 0.2, risk: 0.05 }, conservative: { attempt: -0.2, risk: -0.04 } };
+// 주루 지시(눈금). attempt: 추가 진루 시도 확률 변화, risk: 시도했을 때 아웃 확률 변화. 적극 쪽 위험은 u²로 커진다.
+export function runningEffects(level) {
+  const n = tacticLevel(level), u = Math.abs(n) / LEVEL_MAX;
+  if (n > 0) return { attempt: 0.3 * u, risk: 0.02 * u + 0.07 * u * u };
+  if (n < 0) return { attempt: -0.3 * u, risk: -0.05 * u };
+  return { attempt: 0, risk: 0 };
+}
 // 내야 수비. 전진 수비는 3루 주자를 묶고, 병살 대형은 병살을 늘리지만 내야를 빠지는 타구가 생긴다.
 export const INFIELD = { holdIn: 0.12, dpBonus: 0.12 };
 
@@ -453,7 +503,7 @@ function applyRunning(game, outcome, result, random, offense, batter, plan = {})
   const runner = id => offense.hitters.find(p => p.id === id);
   const [first, second, third] = game.bases;
   const outs = game.outs;
-  const run = RUNNING[plan.running] ?? RUNNING.balanced;
+  const run = runningEffects(plan.running ?? 0);
   const arm = plan.arm ?? 0;
   // 추가 진루를 시도하면 base(기본 아웃 확률)에 주력·지시·송구를 더해 아웃 여부를 정한다.
   const thrownOut = (r, base) => random() < Math.max(0.01, base + run.risk + arm * 0.004 - (r.speed - 60) * 0.003);
@@ -533,12 +583,12 @@ export function stepGame(game, home, away) {
   const effectiveBatter = bat ? { ...batter, contact: batter.contact + bat, power: batter.power + bat, eye: batter.eye + bat } : batter;
   const battingPlan = resolvePlan(game, offense.id, batter, 'batting', pitcher);
   const { value: pitchingTactic, source: pitchingSource } = resolvePlan(game, defense.id, pitcher, 'pitching', batter);
-  const battingTactic = hitAndRun ? 'contact' : battingPlan.value;
+  const battingTactic = hitAndRun ? -2 : battingPlan.value;
   const battingSource = hitAndRun ? '작전' : battingPlan.source;
   const random = () => nextRandom(game);
   const lead = game.score[offense.id] - game.score[defense.id];
   const team = { approach: teamTactic(game, offense, 'approach', () => cpuApproach(pitcher)),
-    running: teamTactic(game, offense, 'running', () => (game.inning >= 7 && lead < 0 ? 'aggressive' : 'balanced')),
+    running: teamTactic(game, offense, 'running', () => (game.inning >= 7 && lead < 0 ? 2 : 0)),
     infield: teamTactic(game, defense, 'infield', () => cpuInfield(game, batter, -lead)),
     shift: teamTactic(game, defense, 'shift', () => (pullRate(batter) >= CPU.shiftPull ? 'all' : 'none')) };
   const atBat = simulateAtBat(effectiveBatter, effectivePitcher, battingTactic, pitchingTactic, random, at.beforeBases[1] || at.beforeBases[2], team.approach);
@@ -706,8 +756,8 @@ export function fielderFor(kind, x) {
 }
 
 // 당겨치는 비율: 장타력이 정교함보다 높을수록 당겨 친다. 타격 방침도 영향을 준다.
-export function pullRate(hitter, batting = 'balanced') {
-  const lean = batting === 'power' ? 0.1 : batting === 'contact' ? -0.1 : 0;
+export function pullRate(hitter, batting = 0) {
+  const lean = tacticLevel(batting) * 0.05;
   return Math.max(0.25, Math.min(0.8, 0.5 + (hitter.power - hitter.contact) * 0.012 + lean));
 }
 
@@ -746,11 +796,11 @@ function alignmentPlay(outcome, game, batter, hitX, plan, random) {
 // 팀 전술 하나를 정한다. 지정한 값이 있으면 그 값, 없으면 CPU 구단은 상황 판단(auto), 사용자 구단은 기본값.
 function teamTactic(game, team, group, auto) {
   const set = game.tactics[team.id]?.[group];
-  if (set) return set;
+  if (set !== undefined && set !== null) return LEVEL_GROUPS.includes(group) ? tacticLevel(set) : set;
   return team.id === game.managedTeamId ? DEFAULT_TACTICS[group] : auto();
 }
 
-const cpuApproach = pitcher => (pitcher.control >= CPU.aggressiveControl ? 'aggressive' : pitcher.control <= CPU.patientControl ? 'patient' : 'balanced');
+const cpuApproach = pitcher => (pitcher.control >= CPU.aggressiveControl ? 2 : pitcher.control <= CPU.patientControl ? -2 : 0);
 
 // CPU 내야 수비: 후반 접전에 3루 주자가 있으면 전진, 1루 주자만 있고 타자가 느리면 병살 대형.
 function cpuInfield(game, batter, lead) {
@@ -781,7 +831,7 @@ export function bunt(game, home, away) {
   const runs = third ? 1 : 0;
   const n = nextRandom(game);
   const hitChance = Math.max(0.02, 0.05 + (at.batter.speed - 60) * 0.003);
-  const extra = { battingTactic: 'bunt', battingSource: '작전', pitchingTactic: 'balanced', pitchingSource: '작전', pitches: 'X', hitX: 200, hitY: 225 };
+  const extra = { battingTactic: 'bunt', battingSource: '작전', pitchingTactic: 0, pitchingSource: '작전', pitches: 'X', hitX: 200, hitY: 225 };
   game.decisions.push({ afterEvent: game.events.length, teamId: offense.id, kind: 'bunt', value: at.batter.id });
   if (n < hitChance) return finishAtBat(game, at, 'BH', { bases: pushed, runs, outs: 0, ab: true, hit: true }, extra);
   if (n < chance) return finishAtBat(game, at, 'SAC', { bases: [null, first, second], runs, outs: 1 }, extra);
@@ -795,7 +845,7 @@ export function intentionalWalk(game, home, away, teamId) {
   const at = beginAtBat(game, home, away);
   game.decisions.push({ afterEvent: game.events.length, teamId, kind: 'ibb', value: at.batter.id });
   return finishAtBat(game, at, 'IBB', { ...advanceRunners(game.bases, at.batter.id, 'BB'), outs: 0 },
-    { battingTactic: 'balanced', battingSource: '작전', pitchingTactic: 'balanced', pitchingSource: '작전' });
+    { battingTactic: 0, battingSource: '작전', pitchingTactic: 0, pitchingSource: '작전' });
 }
 
 export function finishGame(game, home, away) {

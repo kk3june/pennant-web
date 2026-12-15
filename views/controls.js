@@ -4,7 +4,7 @@ import { GAME_SHORTCUTS } from '../keys.js';
 import { DEFAULT_TACTICS, benchPlayers, buntChance, expectedLine, fatigueLimit, hitAndRunAvailable, matchup, nextPitcher, pullRate, resolvePlan, shiftOn, stealChance } from '../sim.js';
 import { state, team } from '../store.js';
 import { pitchLog, renderPlays } from './boxscore.js';
-import { handLabel, moraleBadge, pitchNames, playerPlan, readiness, tacticGroup, tacticOptions } from './common.js';
+import { handLabel, moraleBadge, pitchNames, playerPlan, readiness, tacticGroup, tacticLabel, tacticOptions } from './common.js';
 import { PITCH_LABELS, countAfter, pitchText } from './field.js';
 
 export function renderSubstitutes(game, mine, batting, player) {
@@ -35,7 +35,7 @@ function benchContext(game) {
     : other.hitters.find(p => p.id === game.lineups[other.id][game.cursor[other.id] % 9]);
   const next = resolvePlan(game, mine.id, player, batting ? 'batting' : 'pitching', rival);
   const hitAndRun = batting && game.hitAndRun === mine.id;
-  const instruction = hitAndRun ? '히트앤드런' : tacticOptions[batting ? 0 : 1].choices.find(([value]) => value === next.value)[1];
+  const instruction = hitAndRun ? '히트앤드런' : tacticLabel(batting ? 'batting' : 'pitching', next.value);
   return { mine, plan, current, batting, player, other, rival, next, hitAndRun, instruction };
 }
 

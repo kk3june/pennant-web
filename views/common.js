@@ -4,7 +4,7 @@ import { era, innings, labels, money } from '../format.js';
 import { ratingsOf } from '../league.js';
 import { payroll } from '../market.js';
 import { isUnhappy, leaders, moodLabel, moodOf, moodTone, squadMood } from '../morale.js';
-import { DEFAULT_TACTICS, PITCH_TYPES, fatigueLimit, repertoire } from '../sim.js';
+import { DEFAULT_TACTICS, LEVEL_MAX, PITCH_TYPES, fatigueLimit, repertoire, tacticLevel } from '../sim.js';
 import { schedule, state, team, teams } from '../store.js';
 import { TRAITS, traitOf, traitShift } from '../traits.js';
 
@@ -91,7 +91,8 @@ export function pitchNames(pitcher) {
 
 export function playerPlan(player, plan, open = false) {
   const batting = player.position !== undefined;
-  const choices = tacticOptions[batting ? 0 : 1].choices;
+  const group = batting ? 'batting' : 'pitching';
+  const choices = [-3, -2, -1, 0, 1, 2, 3].map(n => [String(n), tacticLabel(group, n)]);
   const ratings = batting
     ? { 정교: player.contact, 장타: player.power, 선구안: player.eye, 찬스: player.clutch, 주력: player.speed, 도루: player.steal }
     : { 구위: player.stuff, 제구: player.control, 변화구: player.breaking, 위기관리: player.composure, 체력: player.stamina };
@@ -103,7 +104,7 @@ export function playerPlan(player, plan, open = false) {
   const controls = [['normal', '평소'], ['scoring', '득점권'], ['left', left], ['right', right]].map(([key, title]) => `
     <label>${title}<select aria-label="${player.name} ${title}" data-player="${player.id}" data-order="${key}">
       <option value="">${key === 'normal' ? '팀 방침' : '기존 지시'}</option>
-      ${choices.map(([value, name]) => `<option value="${value}" ${order[key] === value ? 'selected' : ''}>${name}</option>`).join('')}
+      ${choices.map(([value, name]) => `<option value="${value}" ${order[key] !== undefined && order[key] !== '' && String(tacticLevel(order[key])) === value ? 'selected' : ''}>${name}</option>`).join('')}
     </select></label>`).join('');
   return `<div class="player-plan">
     <div class="skills">${Object.entries(ratings).map(([name, score]) => `<span style="--score:${score}%">${name} <b class="${score >= 75 ? 'elite' : ''}">${score}</b></span>`).join('')}</div>
@@ -130,33 +131,23 @@ export function readiness(p, load) {
   return `${load?.[p.id] ? '회복 중' : '정상'} · ${limit}타자 초과 시 구위 저하`;
 }
 
-// side: offense(공격 때 쓰는 지시), defense(수비 때), both(경기 운영). 앞 두 개(batting, pitching)는 선수 개인 지시와 같은 목록이다.
+// side: offense(공격 때 쓰는 지시), defense(수비 때), both(경기 운영).
+// levels가 있으면 -3~+3 눈금 슬라이더(left: - 쪽 이름, right: + 쪽 이름, hint: 눈금별 효과), 없으면 choices 버튼.
+// 앞 두 개(batting, pitching)는 선수 개인 지시에도 쓴다.
 export const tacticOptions = [
-  { group: 'batting', side: 'offense', title: '타격 방침', choices: [
-    ['balanced', '균형', '기본 타격 확률'],
-    ['contact', '정교', '안타↑ · 홈런↓ · 삼진↓'],
-    ['power', '장타', '장타↑ · 안타↓ · 삼진↑']
-  ] },
-  { group: 'pitching', side: 'defense', title: '투구 방침', choices: [
-    ['balanced', '균형', '기본 투구 확률'],
-    ['attack', '공격', '삼진↑ · 볼넷·홈런↑'],
-    ['control', '제구', '볼넷↓ · 피안타↑ · 삼진↓']
-  ] },
+  { group: 'batting', side: 'offense', title: '타격 방침', levels: { zero: '균형', left: '정교', right: '장타',
+    hint: n => (n < 0 ? '안타↑ · 삼진↓ · 장타↓' : n > 0 ? '장타↑ · 안타↓ · 삼진↑' : '기본 타격') } },
+  { group: 'pitching', side: 'defense', title: '투구 방침', levels: { zero: '균형', left: '유인구', right: '정면 승부',
+    hint: n => (n < 0 ? '헛스윙↑ · 볼넷↑ · 장타 허용↑' : n > 0 ? '볼넷↓ · 맞는 공↑' : '기본 투구') } },
   { group: 'late', side: 'both', title: '7회 이후 운영', choices: [
     ['balanced', '기본', '기존 방침 유지'],
-    ['chase', '역전 우선', '뒤질 때 장타·공격 투구'],
-    ['protect', '리드 수비', '앞설 때 정교·제구 중심']
+    ['chase', '역전 우선', '뒤질 때 장타 2·유인구 2'],
+    ['protect', '리드 수비', '앞설 때 정교 2·정면 승부 2']
   ] },
-  { group: 'approach', side: 'offense', title: '타석 적극성', choices: [
-    ['balanced', '보통', '기본 스윙'],
-    ['aggressive', '적극 공략', '빠른 카운트 승부 · 제구형 투수에 강함 · 볼넷↓'],
-    ['patient', '기다리기', '볼넷↑ · 제구 나쁜 투수에 강함 · 제구형에 루킹 삼진']
-  ] },
-  { group: 'running', side: 'offense', title: '주루', choices: [
-    ['balanced', '보통', '주력대로 진루'],
-    ['aggressive', '적극 주루', '한 베이스 더 · 외야 송구가 좋으면 아웃 위험'],
-    ['conservative', '안전 주루', '추가 진루 시도↓ · 주루사↓']
-  ] },
+  { group: 'approach', side: 'offense', title: '타석 적극성', levels: { zero: '보통', left: '기다리기', right: '적극 공략',
+    hint: n => (n < 0 ? '볼넷↑ · 제구 나쁜 투수에 강함 · 제구형에 루킹 삼진' : n > 0 ? '빠른 승부 · 제구형 투수에 강함 · 볼넷↓' : '기본 스윙') } },
+  { group: 'running', side: 'offense', title: '주루', levels: { zero: '보통', left: '안전', right: '적극',
+    hint: n => (n < 0 ? '추가 진루 시도↓ · 주루사↓' : n > 0 ? '한 베이스 더 · 외야 송구가 좋으면 아웃 위험' : '주력대로 진루') } },
   { group: 'infield', side: 'defense', title: '내야 수비 위치', choices: [
     ['normal', '정상', '기본 위치'],
     ['in', '전진 수비', '3루 주자 땅볼 득점 차단 · 내야 안타↑'],
@@ -171,10 +162,37 @@ export const tacticOptions = [
 
 export const TACTIC_SIDES = [['offense', '공격'], ['defense', '수비'], ['both', '경기 운영']];
 
-// 전술 선택 버튼 묶음. action: tactic(경기 전) 또는 live-tactic(경기 중), plan: 지금 값, compact: 설명 생략
+const optionOf = group => tacticOptions.find(item => item.group === group);
+
+// 눈금·선택 값의 이름. 예: 장타 2, 유인구 1, 균형, 전진 수비
+export function tacticLabel(group, value) {
+  const option = optionOf(group);
+  if (!option.levels) return option.choices.find(([id]) => id === value)?.[1] ?? option.choices[0][1];
+  const n = tacticLevel(value);
+  return n === 0 ? option.levels.zero : `${n < 0 ? option.levels.left : option.levels.right} ${Math.abs(n)}`;
+}
+
+// 전술 조절 묶음. action: tactic(경기 전) 또는 live-tactic(경기 중), plan: 지금 값, compact: 버튼 설명 생략
+// 눈금 전술은 가로 슬라이더(-3~+3, 한 칸씩 맞춰 멈춤)로, 나머지는 버튼으로 보여 준다.
 export function tacticGroup(group, plan, action, compact = false) {
   const current = plan[group.group] ?? DEFAULT_TACTICS[group.group];
+  if (group.levels) {
+    const n = tacticLevel(current);
+    const { left, right, hint } = group.levels;
+    return `<div class="tactic-group tactic-range"><h3>${group.title} <output>${tacticLabel(group.group, n)}</output></h3><div class="range-row"><span>${left}</span><input type="range" min="-${LEVEL_MAX}" max="${LEVEL_MAX}" step="1" value="${n}" data-range="${action}" data-group="${group.group}" aria-label="${group.title}" aria-valuetext="${tacticLabel(group.group, n)}"><span>${right}</span></div><small class="range-hint">${hint(n)}</small></div>`;
+  }
   return `<div class="tactic-group"><h3>${group.title}</h3><div class="tactic-choices">${group.choices.map(([value, label, note]) => `<button class="tactic-choice ${current === value ? 'selected' : ''}" data-action="${action}" data-group="${group.group}" data-value="${value}" aria-pressed="${current === value}"><strong>${label}</strong>${compact ? '' : `<small>${note}</small>`}</button>`).join('')}</div></div>`;
+}
+
+// 슬라이더를 끄는 중에 이름과 효과 설명만 바꾼다(다시 그리지 않는다).
+export function previewRange(input) {
+  const option = optionOf(input.dataset.group);
+  const n = tacticLevel(input.value);
+  const box = input.closest?.('.tactic-range');
+  if (!option?.levels || !box) return;
+  box.querySelector('output').textContent = tacticLabel(option.group, n);
+  box.querySelector('.range-hint').textContent = option.levels.hint(n);
+  input.setAttribute('aria-valuetext', tacticLabel(option.group, n));
 }
 
 export const dateOf = number => gameDate(state.season, number, schedule.length);

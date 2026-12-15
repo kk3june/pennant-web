@@ -93,7 +93,11 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   assert.match(root.innerHTML, /전술 보드/);
   click('tactic', { group: 'batting', value: 'power' });
   click('tactic', { group: 'late', value: 'protect' });
-  assert.match(root.innerHTML, /aria-pressed="true"><strong>장타/);
+  assert.match(root.innerHTML, /<output>장타 2<\/output>/);
+  // 슬라이더: 손을 떼면(change) 눈금 값으로 저장한다.
+  listeners.change({ target: { dataset: { range: 'tactic', group: 'approach' }, value: '-1' } });
+  assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).tactics.approach, -1);
+  assert.match(root.innerHTML, /<output>기다리기 1<\/output>/);
   let reachedDecision = false;
   let playsTested = false;
   for (let round = 1; round <= 14; round++) {
@@ -117,11 +121,14 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
       click('live-tactic', { group: 'shift', value: 'all' });
       assert.match(root.innerHTML, /bench-sheet open/);
       assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).currentGame.tactics[0].shift, 'all');
+      listeners.change({ target: { dataset: { range: 'live-tactic', group: 'running' }, value: '3' } });
+      assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).currentGame.tactics[0].running, 3);
+      assert.match(root.innerHTML, /<output>적극 3<\/output>/);
       click('sheet-close');
       assert.doesNotMatch(root.innerHTML, /bench-sheet open/);
       listeners.change({ target: { id: 'live-pitcher', value: 't0p1' } });
-      listeners.change({ target: { dataset: { player: 't0p1', order: 'normal' }, value: 'control' } });
-      assert.match(root.innerHTML, /투구 제구<\/strong> \(개인\)/);
+      listeners.change({ target: { dataset: { player: 't0p1', order: 'normal' }, value: '2' } });
+      assert.match(root.innerHTML, /투구 정면 승부 2<\/strong> \(개인\)/);
       click('step');
       assert.match(root.innerHTML, /field-ball ball-pitch/);
       assert.match(root.innerHTML, /pitch-log/);
@@ -132,7 +139,7 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
       assert.match(root.innerHTML, /aria-pressed="true">4x/);
       const live = JSON.parse(storage.get('pennant-mvp-v1')).currentGame;
       assert.equal(live.events[0].pitcherId, 't0p1');
-      assert.equal(live.events[0].pitchingTactic, 'control');
+      assert.equal(live.events[0].pitchingTactic, 2);
       for (let i = 0; i < 200 && !root.innerHTML.includes('2루 도루 지시'); i++) click('step');
       assert.match(root.innerHTML, /2루 도루 지시/);
       assert.match(root.innerHTML, /대타 · /);

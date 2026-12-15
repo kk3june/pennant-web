@@ -2,7 +2,7 @@ import { ROSTER } from './roster.js';
 import { DEFAULT_TRAINING, INTENSITY, TEAM_FOCUS, isFieldKey } from './training.js';
 import { LINEUP_POSITIONS, ensureFielding } from './fielding.js';
 import { RATING_KEYS, SEASON_LENGTHS, TEAM_INFO, createTeams, fitPayroll, makeFreeAgents, rng, salaryFor } from './data.js';
-import { DEFAULT_TACTICS } from './sim.js';
+import { DEFAULT_TACTICS, LEVEL_GROUPS, tacticLevel } from './sim.js';
 
 export const SAVE_KEY = 'pennant-mvp-v1';
 export const BACKUP_KEY = 'pennant-mvp-v1-backup';
@@ -34,6 +34,11 @@ export function migrate(saved) {
     if (state.currentGame) { state.currentGame.finished = true; state.currentGame.reported = true; state.currentGame.decisions = []; }
   }
   state.tactics = { ...DEFAULT_TACTICS, ...state.tactics };
+  // 예전 이름 지시(정교·제구 등)를 -3~+3 눈금으로 옮긴다.
+  for (const group of LEVEL_GROUPS) state.tactics[group] = tacticLevel(state.tactics[group]);
+  for (const order of Object.values(state.tactics.orders ?? {})) {
+    for (const key of Object.keys(order)) if (order[key] !== '') order[key] = tacticLevel(order[key]);
+  }
   state.season ??= 1;
   state.teams ??= createTeams();
   const defaultTeams = createTeams();

@@ -6,7 +6,7 @@ import { myAlignment, playPostseason, playRound, reportGame, startNextSeason, sy
 import { acquire, buyPlayer, releasePlayer, sellForCash, sellPlayer } from '../market.js';
 import { makePromise } from '../morale.js';
 import { freshLeague, saveLeague } from '../save.js';
-import { DEFAULT_TACTICS, bunt, changePitcher, changeTactic, intentionalWalk, orderHitAndRun, steal, substitute } from '../sim.js';
+import { DEFAULT_TACTICS, bunt, changePitcher, changeTactic, intentionalWalk, normalizeTactic, orderHitAndRun, steal, substitute, tacticLevel } from '../sim.js';
 import { persist, setSeasonLength, setStorageNotice, state, team, teams } from '../store.js';
 import { closeDialog, confirmImport, dismissDialog, exportLeague, importLeague, openDialog } from './dialog.js';
 import { ui } from './hooks.js';
@@ -91,7 +91,11 @@ export const ACTIONS = {
     [state.lineup[from], state.lineup[to]] = [state.lineup[to], state.lineup[from]];
     save();
   },
-  tactic: b => { state.tactics[b.dataset.group] = b.dataset.value; save(); },
+  tactic: b => {
+    const value = normalizeTactic(b.dataset.group, b.dataset.value);
+    if (value !== null) state.tactics[b.dataset.group] = value;
+    save();
+  },
   offer: negotiateOffers,
   'offer-all': negotiateOffers,
   talk: b => {
@@ -187,6 +191,12 @@ export function onChange(e) {
     return;
   }
   if (state.currentGame) revealResult();
+  // 전술 슬라이더: 손을 떼면 적용한다(tactic: 경기 전, live-tactic: 경기 중).
+  if (data.range) {
+    if (data.range === 'tactic') ACTIONS.tactic({ dataset: { group: data.group, value: target.value } });
+    else ACTIONS['live-tactic']({ dataset: { group: data.group, value: Number(target.value) } });
+    return;
+  }
   const { player, order } = data;
   if (player && order) {
     stop();
@@ -194,7 +204,7 @@ export function onChange(e) {
     const plan = game ? game.tactics[state.teamId] : state.tactics;
     plan.orders ??= {};
     plan.orders[player] ??= {};
-    if (target.value) plan.orders[player][order] = target.value;
+    if (target.value !== '') plan.orders[player][order] = tacticLevel(target.value);
     else delete plan.orders[player][order];
     if (game) game.decisions.push({ afterEvent: game.events.length, teamId: state.teamId, kind: order, player, value: target.value });
     persist();
