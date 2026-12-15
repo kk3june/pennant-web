@@ -8,7 +8,7 @@ import { brandButton, handLabel, moraleBadge, pitchNames, playerPlan, readiness,
 export const SPEEDS = [0.5, 1, 2, 4];
 
 // 자동 관전 간격(1배속): 투구 1.2초, 결과는 삼진·볼넷 1.7초·타구 2.4초, 득점이 나면 0.6초 더.
-export const AUTO_MS = { pitch: 1200, quickResult: 1700, result: 2400, runs: 600 };
+export const AUTO_MS = { pitch: 1800, quickResult: 1900, result: 2400, runs: 600 };
 
 export const basesOnField = [[200, 254], [309, 171], [200, 91], [91, 171]];
 
@@ -160,8 +160,15 @@ export function pitchPath(type = 'FF', lefty = false) {
 function pitchBall(event, index, slow = true) {
   const [type, speed] = event?.pitchTypes?.[index] ?? ['FF', 145];
   const lefty = team(event.defenseId)?.pitchers.find(p => p.id === event.pitcherId)?.hand === 'left';
-  const duration = ((slow ? 0.42 : 0.24) * 145 / speed).toFixed(2);
+  const duration = ((slow ? 0.55 : 0.24) * 145 / speed).toFixed(2);
   return `<circle class="field-ball ball-pitch" r="3.5" style="offset-path:path('${pitchPath(type, lefty)}');animation-duration:${duration}s"/>`;
+}
+
+// 던지는 순간 띄우는 구종·구속 표시. 다음 공까지 남아 있어 읽을 시간이 충분하다.
+function pitchTag(event, index, animate) {
+  const [type, speed] = event?.pitchTypes?.[index] ?? [];
+  if (!type) return '';
+  return `<span aria-hidden="true" class="pitch-tag ${animate ? 'pitch-tag-pop' : ''}" data-type="${type}"><b>${PITCH_TYPES[type].name}</b> ${speed}km</span>`;
 }
 
 export function pitchText(event, index) {
@@ -192,7 +199,8 @@ export function renderPitchField(game, event, shown, animate) {
     </svg>
     ${countBoard(balls, strikes, event.beforeOuts)}
     <div class="field-caption">${caption}</div>
-    <strong aria-hidden="true" class="field-result ${animate ? 'field-result-pop' : ''}" data-outcome="pitch-${code}">${[pitchText(event, shown - 1), PITCH_LABELS[code]].filter(Boolean).join(' · ')}</strong>
+    ${pitchTag(event, shown - 1, animate)}
+    <strong aria-hidden="true" class="field-result ${animate ? 'field-result-pop' : ''}" data-outcome="pitch-${code}">${shown}구 ${PITCH_LABELS[code]}</strong>
   </div>`;
 }
 
@@ -245,6 +253,7 @@ export function renderField(game, event, animate) {
     </svg>
     ${countBoard(finalCount.balls, finalCount.strikes, event?.outs ?? game.outs)}
     <div class="field-caption">${caption}</div>
+    ${event?.pitchTypes ? pitchTag(event, event.pitchTypes.length - 1, moving) : ''}
     ${moving ? scoringEffect(event, attackColor) : ''}
     ${event ? `<strong aria-hidden="true" class="field-result ${moving ? 'field-result-pop' : ''}" data-outcome="${event.outcome}">${labels[event.outcome]}${event.runs ? ` · +${event.runs}점` : ''}</strong>` : ''}
   </div>`;

@@ -29,11 +29,13 @@ function autoDelay() {
 // 다음 공 하나를 보여 준다. 지금 타석의 공을 다 보여 줬으면 다음 타석을 계산하고 첫 공부터 보여 준다.
 function nextPitch() {
   const game = state.currentGame;
+  // 경기가 끝나 화면을 나간 뒤 남은 버튼·타이머가 눌려도 아무 일도 하지 않는다.
+  if (!game) { stop(); return; }
   if (revealing()) shownPitches++;
-  else if (!game.finished) shownPitches = pitchTotal(progressGame('step', Boolean(timer)).events.at(-1)) > 1 ? 1 : null;
+  else if (!game.finished) shownPitches = pitchTotal(progressGame('step').events.at(-1)) > 1 ? 1 : null;
   if (!revealing()) {
     shownPitches = null;
-    if (game.pauseReason || game.finished) stop();
+    if (game.finished) stop();
   }
   render(true);
 }
@@ -57,15 +59,16 @@ function selectTeam(id) {
 
 // 화면 경로: intro·clubs(구단 선택 전), game(경기), 그 밖에는 구단 메뉴 이름. 주소 해시와 브라우저 기록에 맞춘다.
 function advanceGame(mode = 'step') {
+  if (!state.currentGame) { stop(); return; }
   // 공을 보여 주던 타석이 있으면 '다음 타석'은 먼저 그 타석의 결과를 보여 준다.
   if (mode === 'step' && revealing()) {
     shownPitches = null;
-    if (state.currentGame.pauseReason || state.currentGame.finished) stop();
+    if (state.currentGame.finished) stop();
     render(true);
     return;
   }
   shownPitches = null;
-  const game = progressGame(mode, Boolean(timer));
+  const game = progressGame(mode);
   if (game.pauseReason || game.finished) stop();
   render(mode !== 'finish');
 }
@@ -195,6 +198,15 @@ function render(animate = false) {
   patch(document.getElementById('app'), renderStorageNotice() + (state.teamId === null ? renderPicker() : state.currentGame && !state.gameHidden ? renderGame(animate, Boolean(timer), revealing() ? shownPitches : null) : renderDashboard()) + renderDialog());
   syncHistory();
   document.querySelector?.('.side-nav .selected')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+  if (animate) matchAnimationSpeed();
+}
+
+// 자동 관전 중에는 야구장 애니메이션도 배속에 맞춰 재생한다. 그래야 4배속에서도 판정이 다음 공 전에 보인다.
+function matchAnimationSpeed() {
+  const rate = timer ? state.speed : 1;
+  for (const el of document.querySelectorAll?.('.watch-panel') ?? []) {
+    for (const animation of el.getAnimations?.({ subtree: true }) ?? []) animation.playbackRate = rate;
+  }
 }
 
 window.addEventListener?.('popstate', () => {

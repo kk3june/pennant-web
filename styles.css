@@ -130,7 +130,7 @@ table { border-collapse: collapse; width: 100%; }
 @keyframes trail { 0%, 100% { opacity: 0; } 45% { opacity: .85; } }
 @keyframes field-result-pop { from { opacity: 0; transform: translateY(5px) scale(.9); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .field *, .field-result-pop { animation: none !important; }
+  .field *, .field-result-pop, .pitch-tag-pop { animation: none !important; }
   .field-ball, .ball-trail, .sprite-route:has(.runner-exit) { display: none; }
 }
 .field-caption { position: absolute; bottom: 13px; left: 16px; padding: 5px 9px; background: #13241fc9; border-radius: 4px; color: #e7e8d9; font-size: 11px; font-weight: 700; }
@@ -410,11 +410,11 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 
 /* 1구씩 보기: 공이 조금 더 천천히 들어오고 타자는 공이 올 때 스윙한다. */
 .field[data-view="pitch"] .pitch-motion { animation-duration: .4s; }
-.field[data-view="pitch"] .ball-pitch { animation-duration: .42s; animation-timing-function: ease-in; }
-.field[data-view="pitch"] .swing-motion { animation: swing-motion .26s .3s ease-out; }
-.field[data-view="pitch"] .field-result-pop { animation-delay: .5s; }
-.ball-foul { animation: ball-flight .5s .42s ease-out both; }
-.foul-trail { animation-delay: .42s; animation-duration: .5s; }
+.field[data-view="pitch"] .ball-pitch { animation-duration: .55s; animation-timing-function: ease-in; }
+.field[data-view="pitch"] .swing-motion { animation: swing-motion .26s .4s ease-out; }
+.field[data-view="pitch"] .field-result-pop { animation-delay: .62s; }
+.ball-foul { animation: ball-flight .5s .55s ease-out both; }
+.foul-trail { animation-delay: .55s; animation-duration: .5s; }
 .field-result[data-outcome="pitch-B"] { border-color: #5f97ab; color: #bfe6f3; }
 .field-result:is([data-outcome="pitch-C"], [data-outcome="pitch-S"]) { border-color: #c47a6a; color: #f6c4b8; }
 .field-result[data-outcome="pitch-F"] { border-color: #b5a066; color: #efdca7; }
@@ -437,3 +437,8 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .leader-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 18px; margin-bottom: 14px; }
 .leader-board h3 { margin: 10px 0 4px; font-size: 13px; color: #e0ad6b; }
 .leader-board .recent-row.mine strong { color: #f3d6ab; }
+
+.pitch-tag { position: absolute; top: 12px; right: 12px; padding: 6px 10px; border-radius: 6px; background: #13241fe0; border: 1px solid #3f5a55; color: #e7e8d9; font-size: 13px; }
+.pitch-tag b { margin-right: 4px; color: #f3d6ab; font-size: 15px; }
+.pitch-tag[data-type="FF"] b { color: #f2a68b; }
+.pitch-tag-pop { animation: field-result-pop .2s ease-out both; }

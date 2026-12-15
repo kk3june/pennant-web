@@ -9,6 +9,7 @@ test('다음 공과 다음 타석 버튼: 투구 중 다음 타석은 그 타석
   globalThis.localStorage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) };
   globalThis.window = { location: {} };
   await import('./app.js?pitch');
+  globalThis.__pitchListeners = listeners;
   const click = (action, extras = {}) => listeners.click({ target: { closest() { return { dataset: { action, ...extras }, disabled: false }; } } });
   const game = () => JSON.parse(storage.get('pennant-mvp-v1')).currentGame;
   click('select', { id: '2' });
@@ -28,4 +29,16 @@ test('다음 공과 다음 타석 버튼: 투구 중 다음 타석은 그 타석
   do { click('pitch'); } while (!/data-view="pitch"/.test(root.innerHTML) && ++guard < 400);
   click('live-tactic', { group: 'batting', value: 'power' });
   assert.doesNotMatch(root.innerHTML, /data-view="pitch"/);
+});
+
+test('진행 중인 경기가 없을 때 경기 진행 버튼이 눌려도 멈추지 않는다', async () => {
+  const { state } = await import('./store.js');
+  const listeners = globalThis.__pitchListeners;
+  assert.ok(listeners, '앞 테스트가 앱을 띄운다');
+  const saved = state.currentGame;
+  state.currentGame = null;
+  for (const action of ['pitch', 'step', 'decision', 'skip']) {
+    listeners.click({ target: { closest() { return { dataset: { action }, disabled: false }; } } });
+  }
+  state.currentGame = saved;
 });

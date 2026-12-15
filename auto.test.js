@@ -50,6 +50,18 @@ test('자동 관전은 공을 하나씩 보여 주고, 결과는 마지막 공�
     const count = timers.length;
     click('step');
     assert.equal(timers.length, count, '수동 진행은 자동 관전을 다시 켜지 않는다');
+
+    // 자동 관전은 승부처에서도 멈추지 않고 경기 끝까지 간다(여러 경기).
+    for (let played = 0; played < 6; played++) {
+      if (played) { click('continue'); click('play'); }
+      click('auto');
+      for (let guard = 0; guard < 2000 && !game().finished; guard++) {
+        const before = timers.length;
+        timers.at(-1).fn();
+        assert.ok(game().finished || timers.length === before + 1, `${played + 1}경기: 자동 관전이 멈추지 않는다`);
+      }
+      assert.ok(game().finished);
+    }
   } finally {
     globalThis.setTimeout = realSet;
     globalThis.clearTimeout = realClear;

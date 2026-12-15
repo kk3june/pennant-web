@@ -215,23 +215,34 @@ export function reportGame() {
   game.reported = true;
 }
 
+// 승부처 판단. 같은 상황으로는 한 번만 멈춘다: 투수 교체 검토는 투수마다 한 번,
+// 득점권·도루 검토는 반 이닝마다 한 번. 이미 멈췄던 상황이면 빈 문자열을 돌려준다.
 export function benchDecision(game) {
   if (game.finished) return '';
   const mine = team(state.teamId);
   const offenseId = game.half === 'top' ? game.awayId : game.homeId;
   const close = Math.abs(game.score[game.homeId] - game.score[game.awayId]) <= 2;
   if (!close) return '';
-  if (offenseId !== mine.id && game.bases.some(Boolean) && game.pitcherFaced[game.pitcherIds[mine.id]] > fatigueLimit(mine.pitchers.find(p => p.id === game.pitcherIds[mine.id]), game.load)) {
-    return '주자가 나갔고 투수의 구위가 떨어지고 있습니다. 교체를 검토하세요.';
+  game.pauseSeen ??= {};
+  const once = (key, text) => {
+    if (game.pauseSeen[key]) return '';
+    game.pauseSeen[key] = true;
+    return text;
+  };
+  const half = `${game.inning}${game.half}`;
+  const pitcherId = game.pitcherIds[mine.id];
+  if (offenseId !== mine.id && game.bases.some(Boolean) && game.pitcherFaced[pitcherId] > fatigueLimit(mine.pitchers.find(p => p.id === pitcherId), game.load)) {
+    const text = once(`tired-${pitcherId}`, '주자가 나갔고 투수의 구위가 떨어지고 있습니다. 교체를 검토하세요.');
+    if (text) return text;
   }
   if (game.inning < 7) return '';
-  if (game.bases[1] || game.bases[2]) return `후반 접전의 득점권입니다. 다음 타석의 전술${offenseId === mine.id && benchPlayers(game, mine).length ? '과 대타 기용' : ''}을 확인하세요.`;
-  if (secondBaseStealChance(game, mine) !== null) return '후반 접전입니다. 1루 주자의 도루를 검토하세요.';
+  if (game.bases[1] || game.bases[2]) return once(`risp-${half}`, `후반 접전의 득점권입니다. 다음 타석의 전술${offenseId === mine.id && benchPlayers(game, mine).length ? '과 대타 기용' : ''}을 확인하세요.`);
+  if (secondBaseStealChance(game, mine) !== null) return once(`steal-${half}`, '후반 접전입니다. 1루 주자의 도루를 검토하세요.');
   return '';
 }
 
-// 현재 경기를 진행한다. auto가 참이면 자동 관전 중이라 승부처에서 멈출지 판단한다.
-export function progressGame(mode = 'step', auto = false) {
+// 현재 경기를 진행한다. mode가 decision이면 다음 승부처(또는 경기 끝)까지 진행한다. 자동 관전은 승부처에서 멈추지 않는다.
+export function progressGame(mode = 'step') {
   const game = state.currentGame;
   game.pauseReason = '';
   if (mode === 'finish') {
@@ -239,7 +250,7 @@ export function progressGame(mode = 'step', auto = false) {
   } else {
     do {
       stepGame(game, team(game.homeId), team(game.awayId));
-      if (auto || mode === 'decision') game.pauseReason = benchDecision(game);
+      if (mode === 'decision') game.pauseReason = benchDecision(game);
     } while (mode === 'decision' && !game.finished && !game.pauseReason);
   }
   reportGame();
