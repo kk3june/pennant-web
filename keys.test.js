@@ -5,8 +5,8 @@ import { shortcutFor } from './keys.js';
 const key = (k, extra = {}) => ({ key: k, target: { tagName: 'BODY' }, ...extra });
 const game = { inGame: true, dialogOpen: false };
 
-test('경기 화면 단축키는 다음 타석·자동 관전·승부처로 바뀐다', () => {
-  assert.equal(shortcutFor(key('ArrowRight'), game), 'step');
+test('경기 화면 단축키는 다음 공·다음 타석·자동 관전·승부처로 바뀐다', () => {
+  assert.equal(shortcutFor(key('ArrowRight'), game), 'pitch');
   assert.equal(shortcutFor(key('n'), game), 'step');
   assert.equal(shortcutFor(key(' '), game), 'auto');
   assert.equal(shortcutFor(key('D'), game), 'decision');
@@ -64,7 +64,8 @@ test('경기 화면은 결과를 화면 낭독기에 알리고 단축키를 안�
   click('step');
   assert.match(root.innerHTML, /class="play-call" aria-live="polite"/);
   assert.match(root.innerHTML, /<span class="sr-only">\d+회 (초|말), \S+ \d+ 대 \S+ \d+\.<\/span>/);
-  assert.match(root.innerHTML, /aria-keyshortcuts="ArrowRight N"/);
+  assert.match(root.innerHTML, /data-action="step" aria-keyshortcuts="N"/);
+  assert.match(root.innerHTML, /data-action="pitch" aria-keyshortcuts="ArrowRight"/);
   assert.match(root.innerHTML, /<kbd>Space<\/kbd> 자동 관전/);
   click('skip');
   assert.doesNotMatch(root.innerHTML, /shortcut-hint/);

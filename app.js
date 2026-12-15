@@ -7,21 +7,40 @@ import { BACKUP_KEY, MAX_IMPORT_BYTES, SAVE_KEY, exportSave, freshLeague, parseI
 import { DEFAULT_TACTICS, bunt, changePitcher, changeTactic, intentionalWalk, orderHitAndRun, steal, substitute } from './sim.js';
 import { persist, setStorageNotice, state, storageNotice, team, teams } from './store.js';
 import { VIEWS, renderDashboard, renderPicker } from './views/dashboard.js';
-import { renderGame } from './views/game.js';
+import { AUTO_MS, renderGame } from './views/game.js';
 import { patch } from './dom.js';
 import { shortcutFor } from './keys.js';
 
 let timer = null;
 
-// 자동 관전 간격: 1배속 기준 한 타석 3.4초 + 공 하나당 0.75초(평균 약 6초).
+// 마지막 타석에서 지금까지 보여 준 공 수. null이면 타석 결과까지 모두 보여 준 상태다. 화면 상태라 저장하지 않는다.
+let shownPitches = null;
+const lastEvent = () => state.currentGame?.events.at(-1) ?? null;
+const pitchTotal = event => event?.pitches?.length ?? 0;
+const revealing = () => shownPitches !== null && shownPitches < pitchTotal(lastEvent());
+
 function autoDelay() {
-  const pitches = state.currentGame?.events.at(-1)?.pitches?.length ?? 1;
-  return Math.round((3400 + pitches * 750) / state.speed);
+  const event = lastEvent();
+  let ms = AUTO_MS.pitch;
+  if (event && !revealing()) ms = (['K', 'BB', 'IBB'].includes(event.outcome) ? AUTO_MS.quickResult : AUTO_MS.result) + (event.runs ? AUTO_MS.runs : 0);
+  return Math.round(ms / state.speed);
+}
+
+// 다음 공 하나를 보여 준다. 지금 타석의 공을 다 보여 줬으면 다음 타석을 계산하고 첫 공부터 보여 준다.
+function nextPitch() {
+  const game = state.currentGame;
+  if (revealing()) shownPitches++;
+  else if (!game.finished) shownPitches = pitchTotal(progressGame('step', Boolean(timer)).events.at(-1)) > 1 ? 1 : null;
+  if (!revealing()) {
+    shownPitches = null;
+    if (game.pauseReason || game.finished) stop();
+  }
+  render(true);
 }
 
 function startAuto() {
   stop();
-  const tick = () => { timer = setTimeout(() => { advanceGame(); if (timer) tick(); }, autoDelay()); };
+  const tick = () => { timer = setTimeout(() => { nextPitch(); if (timer) tick(); }, autoDelay()); };
   tick();
 }
 
@@ -38,6 +57,14 @@ function selectTeam(id) {
 
 // 화면 경로: intro·clubs(구단 선택 전), game(경기), 그 밖에는 구단 메뉴 이름. 주소 해시와 브라우저 기록에 맞춘다.
 function advanceGame(mode = 'step') {
+  // 공을 보여 주던 타석이 있으면 '다음 타석'은 먼저 그 타석의 결과를 보여 준다.
+  if (mode === 'step' && revealing()) {
+    shownPitches = null;
+    if (state.currentGame.pauseReason || state.currentGame.finished) stop();
+    render(true);
+    return;
+  }
+  shownPitches = null;
   const game = progressGame(mode, Boolean(timer));
   if (game.pauseReason || game.finished) stop();
   render(mode !== 'finish');
@@ -165,7 +192,7 @@ function confirmImport() {
 function focusSoon(selector) { document.querySelector?.(selector)?.focus?.(); }
 
 function render(animate = false) {
-  patch(document.getElementById('app'), renderStorageNotice() + (state.teamId === null ? renderPicker() : state.currentGame && !state.gameHidden ? renderGame(animate, Boolean(timer)) : renderDashboard()) + renderDialog());
+  patch(document.getElementById('app'), renderStorageNotice() + (state.teamId === null ? renderPicker() : state.currentGame && !state.gameHidden ? renderGame(animate, Boolean(timer), revealing() ? shownPitches : null) : renderDashboard()) + renderDialog());
   syncHistory();
   document.querySelector?.('.side-nav .selected')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
 }
@@ -244,6 +271,9 @@ document.getElementById('app').addEventListener('click', (e) => {
   }
   if (action === 'play') { playRound(); render(); }
   if (action === 'step') advanceGame();
+  if (action === 'pitch') nextPitch();
+  // 벤치 지시는 지금 보던 타석의 결과를 먼저 보여 준 뒤 적용한다.
+  if (['steal', 'bunt', 'ibb', 'hit-and-run', 'live-tactic', 'continue'].includes(action)) shownPitches = null;
   const game = state.currentGame;
   const play = {
     steal: () => steal(game, team(state.teamId), Number(button.dataset.base ?? 1)),
@@ -288,6 +318,7 @@ document.getElementById('app').addEventListener('click', (e) => {
 
 document.getElementById('app').addEventListener('change', (e) => {
   if (e.target.dataset?.import !== undefined) { importLeague(e.target); return; }
+  if (state.currentGame) shownPitches = null;
   const { player, order } = e.target.dataset ?? {};
   if (player && order) {
     stop();
@@ -319,7 +350,7 @@ document.getElementById('app').addEventListener('change', (e) => {
 render();
 
 document.addEventListener?.('keydown', (e) => {
-  const inGame = Boolean(state.teamId !== null && state.currentGame && !state.gameHidden && !state.currentGame.finished);
+  const inGame = Boolean(state.teamId !== null && state.currentGame && !state.gameHidden && (!state.currentGame.finished || revealing()));
   const action = shortcutFor(e, { inGame, dialogOpen: Boolean(dialog) });
   if (!action) return;
   const button = document.querySelector?.(`[data-action="${action}"]`);
