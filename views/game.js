@@ -123,7 +123,7 @@ export function renderField(game, event, animate) {
     <circle class="field-ball ball-hit" r="3.5" style="offset-path:path('${flight}')"/>` : '';
   const throwBall = relay ? `<circle class="field-ball ball-throw" r="3.5" style="offset-path:path('${relay}')"/>` : '';
   const caption = event ? `${event.inning}회 ${event.half === 'top' ? '초' : '말'} · ${event.outs ?? event.beforeOuts}아웃` : '경기 시작 전';
-  return `<div class="field" data-play="${event?.outcome ?? ''}">
+  return `<div class="field" data-play="${event?.outcome ?? ''}" data-replay="${game.events.length}">
     <svg viewBox="0 0 400 302" role="img" aria-label="${caption}, ${bases.map((id, i) => id ? `${i + 1}루 주자 있음` : '').filter(Boolean).join(', ') || '주자 없음'}">
       <defs><pattern id="mowing" width="40" height="24" patternUnits="userSpaceOnUse"><rect width="40" height="24" fill="#2d6448"/><path d="M0 0h40v12H0z" fill="#376e4e"/></pattern></defs>
       <rect width="400" height="302" fill="#18342e"/>
@@ -148,7 +148,7 @@ export function renderField(game, event, animate) {
 export function renderLineScore(game, current, animate = false) {
   const shownScore = current?.score ?? { [game.homeId]: 0, [game.awayId]: 0 };
   const bump = id => (animate && current?.runs && current.offenseId === id ? ` class="score-bump" style="--fx:${team(id).color}"` : '');
-  return `<div class="line-score"><div class="score-team"><span>${team(game.awayId).short}</span><strong${bump(game.awayId)}>${shownScore[game.awayId]}</strong></div><span class="score-colon">:</span><div class="score-team"><span>${team(game.homeId).short}</span><strong${bump(game.homeId)}>${shownScore[game.homeId]}</strong></div></div>`;
+  return `<div class="line-score" data-replay="${game.events.length}"><div class="score-team"><span>${team(game.awayId).short}</span><strong${bump(game.awayId)}>${shownScore[game.awayId]}</strong></div><span class="score-colon">:</span><div class="score-team"><span>${team(game.homeId).short}</span><strong${bump(game.homeId)}>${shownScore[game.homeId]}</strong></div></div>`;
 }
 
 // 득점·홈런 연출. 홈런은 외야 위로 불꽃과 큰 문구, 그 밖의 득점은 '+N점' 문구가 떠오른다.

@@ -198,7 +198,7 @@ export function playerPlan(player, plan, open = false) {
     </select></label>`).join('');
   return `<div class="player-plan">
     <div class="skills">${Object.entries(ratings).map(([name, score]) => `<span style="--score:${score}%">${name} <b class="${score >= 75 ? 'elite' : ''}">${score}</b></span>`).join('')}</div>
-    <details class="orders-toggle" ${open ? 'open' : ''}><summary>개인 지시${Object.values(order).filter(Boolean).length ? ` · ${Object.values(order).filter(Boolean).length}개 설정` : ''}</summary><div class="orders">${controls}</div></details>
+    <details class="orders-toggle" data-key="${player.id}" ${open ? 'open' : ''}><summary>개인 지시${Object.values(order).filter(Boolean).length ? ` · ${Object.values(order).filter(Boolean).length}개 설정` : ''}</summary><div class="orders">${controls}</div></details>
   </div>`;
 }
 

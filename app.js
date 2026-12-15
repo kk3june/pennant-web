@@ -8,6 +8,7 @@ import { DEFAULT_TACTICS, bunt, changePitcher, changeTactic, intentionalWalk, or
 import { persist, setStorageNotice, state, storageNotice, team, teams } from './store.js';
 import { VIEWS, renderDashboard, renderPicker } from './views/dashboard.js';
 import { renderGame } from './views/game.js';
+import { patch } from './dom.js';
 
 let timer = null;
 
@@ -98,7 +99,7 @@ function renderStorageNotice() {
 }
 
 function render(animate = false) {
-  document.getElementById('app').innerHTML = renderStorageNotice() + (state.teamId === null ? renderPicker() : state.currentGame && !state.gameHidden ? renderGame(animate, Boolean(timer)) : renderDashboard());
+  patch(document.getElementById('app'), renderStorageNotice() + (state.teamId === null ? renderPicker() : state.currentGame && !state.gameHidden ? renderGame(animate, Boolean(timer)) : renderDashboard()));
   syncHistory();
   document.querySelector?.('.side-nav .selected')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
 }

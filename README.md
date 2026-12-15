@@ -40,6 +40,7 @@ Node.js 20 이상에서 `npm start`를 실행한 뒤 `http://localhost:4173`을 
 - `store.js` / `save.js` — 리그 상태와 브라우저 저장(손상·버전 불일치 시 백업 후 새 리그, 저장 실패 알림)
 - `league.js` — 시즌·포스트시즌·경기 진행 규칙(화면과 무관)
 - `views/dashboard.js`, `views/game.js` — 구단 운영 화면과 경기 관전 화면
+- `dom.js` — 바뀐 부분만 고치는 화면 갱신(펼침·포커스·스크롤 유지, `data-replay` 영역은 통째로 교체해 애니메이션 재생)
 - `sim.js`, `data.js`, `market.js`, `contract.js`, `morale.js` — 경기 엔진과 선수·재정·계약·사기 규칙
 - `server.js` — 개발용 정적 파일 서버
 
