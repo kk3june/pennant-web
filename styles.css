@@ -431,3 +431,6 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 @media (max-width: 540px) { .count-board { top: 6px; left: 6px; padding: 5px 7px; font-size: 10px; gap: 3px; } .count-board i { width: 7px; height: 7px; } }
 .repertoire { display: block; margin-top: 4px; color: #9fb3ac; font-size: 11px; }
 .live-controls .repertoire { margin: 10px 0 4px; }
+.season-length { display: flex; gap: 8px; margin-bottom: 4px; }
+.season-length button { flex: 1; padding: 10px 0; border: 1px solid #3a4b4c; border-radius: 7px; background: transparent; color: #d6dcd6; font-weight: 800; }
+.season-length button.selected { border-color: #e0ad6b; background: #3a2f22; color: #f3d6ab; }

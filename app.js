@@ -5,7 +5,7 @@ import { acquire, groupOf, sellPlayer } from './market.js';
 import { makePromise } from './morale.js';
 import { BACKUP_KEY, MAX_IMPORT_BYTES, SAVE_KEY, exportSave, freshLeague, parseImport, saveLeague } from './save.js';
 import { DEFAULT_TACTICS, bunt, changePitcher, changeTactic, intentionalWalk, orderHitAndRun, steal, substitute } from './sim.js';
-import { persist, setStorageNotice, state, storageNotice, team, teams } from './store.js';
+import { persist, setSeasonLength, setStorageNotice, state, storageNotice, team, teams } from './store.js';
 import { VIEWS, renderDashboard, renderPicker } from './views/dashboard.js';
 import { AUTO_MS, renderGame } from './views/game.js';
 import { patch } from './dom.js';
@@ -267,6 +267,14 @@ document.getElementById('app').addEventListener('click', (e) => {
       delete state.tactics.orders?.[result.outId];
       delete state.marketRelease[group];
     }
+    persist(); render();
+  }
+  if (action === 'season-length') {
+    const games = Number(button.dataset.value);
+    const now = state.teamId === null || (state.round === 0 && !state.currentGame && !state.postseason);
+    if (now) { setSeasonLength(games); delete state.nextSeasonLength; }
+    else if (games === state.seasonLength) delete state.nextSeasonLength;
+    else state.nextSeasonLength = games;
     persist(); render();
   }
   if (action === 'play') { playRound(); render(); }

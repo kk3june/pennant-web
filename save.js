@@ -1,4 +1,4 @@
-import { TEAM_INFO, createTeams, fitPayroll, makeFreeAgents, rng, salaryFor } from './data.js';
+import { SEASON_LENGTHS, TEAM_INFO, createTeams, fitPayroll, makeFreeAgents, rng, salaryFor } from './data.js';
 import { DEFAULT_TACTICS } from './sim.js';
 
 export const SAVE_KEY = 'pennant-mvp-v1';
@@ -56,6 +56,8 @@ export function migrate(saved) {
   state.stats ??= {};
   state.load ??= {};
   state.trackedFrom ??= state.round + (state.currentGame && !state.currentGame.reported ? 0 : 1);
+  if (!SEASON_LENGTHS.includes(state.seasonLength)) state.seasonLength = 14;
+  if (state.nextSeasonLength !== undefined && !SEASON_LENGTHS.includes(state.nextSeasonLength)) delete state.nextSeasonLength;
   state.trust ??= 50;
   state.speed ??= 1;
   return state;

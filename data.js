@@ -129,7 +129,9 @@ export function developPlayers(clubs, stats, season, seed, options = {}) {
       return;
     }
     const line = stats[p.id];
-    const played = group === 'hitters' ? (line?.ab ?? 0) >= 30 : (line?.faced ?? 0) >= 40;
+    // 출전으로 인정하는 기준은 14경기 시즌 기준값을 시즌 길이에 비례해 늘린다.
+    const scale = (options.seasonGames ?? 14) / 14;
+    const played = group === 'hitters' ? (line?.ab ?? 0) >= 30 * scale : (line?.faced ?? 0) >= 40 * scale;
     const bonus = (played && p.age <= 27 ? 0.8 : 0) + (club.id === options.boostTeamId && p.age <= 27 ? 1 : 0);
     let total = 0;
     for (const key of RATING_KEYS[group]) {
@@ -143,7 +145,15 @@ export function developPlayers(clubs, stats, season, seed, options = {}) {
   return changes;
 }
 
-export function makeSchedule(teamCount = 8) {
+export const SEASON_LENGTHS = [14, 28, 42];
+
+// cycles: 홈·원정 2연전 일정(팀 수 8이면 14경기)을 몇 번 반복할지.
+export function makeSchedule(teamCount = 8, cycles = 1) {
+  const once = baseSchedule(teamCount);
+  return Array.from({ length: cycles }, () => once.map(round => round.map(pair => [...pair]))).flat();
+}
+
+function baseSchedule(teamCount) {
   const ring = Array.from({ length: teamCount }, (_, i) => i);
   const firstHalf = [];
   for (let round = 0; round < teamCount - 1; round++) {

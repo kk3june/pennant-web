@@ -1,5 +1,5 @@
 import { offersFor, pendingContracts } from '../contract.js';
-import { playerOverall, teamRatings } from '../data.js';
+import { SEASON_LENGTHS, playerOverall, teamRatings } from '../data.js';
 import { josa, labels, money, ordinal } from '../format.js';
 import { GOALS, postseasonFinish, postseasonPairs, rankRows, ratingsOf, seasonBlocker, starterFor } from '../league.js';
 import { acquisitionCost, payroll } from '../market.js';
@@ -143,6 +143,7 @@ export function clubPreview(club) {
       <section class="panel"><div class="panel-heading"><div><p class="eyebrow">TEAM RATING</p><h2>팀 능력치</h2></div></div>
         ${ratingRow('overall', '종합')}${ratingRow('batting', '타격')}${ratingRow('pitching', '투수')}${ratingRow('running', '주루')}
         <p class="card-note">${difficulty[1]}</p></section>
+      ${seasonLengthPanel()}
       <section class="panel market-panel"><div class="panel-heading"><div><p class="eyebrow">KEY PLAYERS</p><h2>주요 선수</h2></div></div>
         <h3>타자</h3>${top(club.hitters, 3).map(playerRow).join('')}
         <h3>투수</h3>${top(club.pitchers, 2).map(playerRow).join('')}</section>
@@ -168,16 +169,28 @@ export function importControl(label) {
   return `<label class="file-button"><input class="sr-only" type="file" accept=".json,application/json" data-import>${label}</label>`;
 }
 
+// 시즌 길이. 시즌 첫 경기 전이면 바로 바꾸고, 시즌 중이면 다음 시즌부터 적용한다.
+export function seasonLengthPanel() {
+  const now = state.teamId === null || (state.round === 0 && !state.currentGame && !state.postseason);
+  const chosen = state.nextSeasonLength ?? state.seasonLength;
+  const note = now ? '시즌 첫 경기 전이라 바로 적용됩니다. 경기 수가 많을수록 선수 성장에 필요한 출전 기준도 늘어납니다.'
+    : state.nextSeasonLength ? `이번 시즌은 ${state.seasonLength}경기, 다음 시즌부터 ${state.nextSeasonLength}경기입니다.`
+      : `이번 시즌은 ${state.seasonLength}경기입니다. 바꾸면 다음 시즌부터 적용됩니다.`;
+  return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">SEASON LENGTH</p><h2>시즌 길이</h2></div></div>
+    <div class="season-length" role="group" aria-label="정규시즌 경기 수">${SEASON_LENGTHS.map(n => `<button data-action="season-length" data-value="${n}" class="${chosen === n ? 'selected' : ''}" aria-pressed="${chosen === n}">${n}경기</button>`).join('')}</div>
+    <p class="card-note">${note}</p></section>`;
+}
+
 export function renderPicker() {
   if (state.pickStep === 'club' && teams[state.pickClubId]) return clubPreview(teams[state.pickClubId]);
   if (state.pickStep === 'clubs') {
     return `<div class="shell pick-shell"><header class="topbar"><div class="top-left">${brandButton()}</div><span class="top-meta">FICTIONAL BASEBALL LEAGUE</span></header>
-  <section class="pick-hero pick-step"><button class="back-button" data-action="nav" data-to="intro">← 처음으로</button><p class="eyebrow">STEP 1 · CHOOSE YOUR CLUB</p><h1>운영할 구단을 고르세요</h1><p>8개 가상 구단 중 하나를 맡아 14경기 정규시즌과 포스트시즌에 도전합니다. 팀 능력치는 선수 능력치로 계산한 값입니다.</p></section>
+  <section class="pick-hero pick-step"><button class="back-button" data-action="nav" data-to="intro">← 처음으로</button><p class="eyebrow">STEP 1 · CHOOSE YOUR CLUB</p><h1>운영할 구단을 고르세요</h1><p>8개 가상 구단 중 하나를 맡아 ${schedule.length}경기 정규시즌과 포스트시즌에 도전합니다. 팀 능력치는 선수 능력치로 계산한 값입니다.</p></section>
   <section class="pick-grid">${teams.map(t => `<button class="club-card" data-action="preview" data-id="${t.id}" style="--club:${t.color}"><span class="club-icon">${t.short.slice(0, 1)}</span><span class="club-city">${t.city}</span><strong>${t.short}</strong><span class="club-rating">종합 ${teamRatings(t).overall} · 타격 ${teamRatings(t).batting} · 투수 ${teamRatings(t).pitching}</span><span class="club-arrow">구단 정보 보기 ↗</span></button>`).join('')}</section>
   <footer class="foot">PENNANT · 브라우저에서 바로 시작하는 가상 야구 리그</footer></div>`;
   }
   return `<div class="shell pick-shell"><header class="topbar"><div class="top-left">${brandButton()}</div><span class="top-meta">FICTIONAL BASEBALL LEAGUE</span></header>
-  <section class="pick-hero"><p class="eyebrow">YOUR CLUB. YOUR CALL.</p><h1>야구의 다음 장면을<br><em>직접 결정하세요.</em></h1><p>컴퓨터가 운영하는 7개 구단과 홈·원정 14경기를 치러 리그 우승에 도전하세요.</p><button class="primary guest-start" data-action="guest-start">게스트로 바로 시작 →</button><div class="intro-import">${importControl('다른 기기의 기록 불러오기')}</div></section>
+  <section class="pick-hero"><p class="eyebrow">YOUR CLUB. YOUR CALL.</p><h1>야구의 다음 장면을<br><em>직접 결정하세요.</em></h1><p>컴퓨터가 운영하는 7개 구단과 홈·원정 ${schedule.length}경기를 치러 리그 우승에 도전하세요.</p><button class="primary guest-start" data-action="guest-start">게스트로 바로 시작 →</button><div class="intro-import">${importControl('다른 기기의 기록 불러오기')}</div></section>
   <footer class="foot">PENNANT · 브라우저에서 바로 시작하는 가상 야구 리그</footer></div>`;
 }
 
@@ -438,7 +451,7 @@ export function renderView(view, next, rank) {
   if (view === 'contracts') return `<div class="content-grid"><div>${negotiationPanel() || contractsOverview()}</div><div class="league-side">${financePanel()}${moraleSummary()}</div></div>`;
   if (view === 'market') return `<div class="content-grid"><div>${marketPanel() || closedMarket()}</div><div class="league-side">${financePanel()}</div></div>`;
   if (view === 'league') return `<div class="content-grid"><div>${standingsPanel()}${recentPanel()}</div><div class="league-side">${seasonPanel()}</div></div>`;
-  if (view === 'club') return `<div class="content-grid"><div>${goalPanel()}${offseasonPanel()}</div><div class="league-side">${financePanel()}${ratingsPanel()}</div></div>`;
+  if (view === 'club') return `<div class="content-grid"><div>${goalPanel()}${offseasonPanel()}${seasonLengthPanel()}</div><div class="league-side">${financePanel()}${ratingsPanel()}</div></div>`;
   return `<div class="content-grid"><div>${inboxPanel()}${recentPanel()}</div><div class="league-side">${roundPanel(next, rank)}${standingsPanel()}</div></div>`;
 }
 

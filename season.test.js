@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeSchedule } from './data.js';
+
+test('시즌 일정은 14경기 단위로 반복되고 모든 팀이 홈·원정을 같은 수만큼 치른다', () => {
+  for (const cycles of [1, 2, 3]) {
+    const schedule = makeSchedule(8, cycles);
+    assert.equal(schedule.length, 14 * cycles);
+    for (let id = 0; id < 8; id++) {
+      const games = schedule.flat().filter(pair => pair.includes(id));
+      assert.equal(games.length, 14 * cycles);
+      assert.equal(games.filter(([home]) => home === id).length, 7 * cycles);
+    }
+    for (const round of schedule) assert.equal(new Set(round.flat()).size, 8, '한 라운드에 모든 팀이 한 번씩');
+  }
+});
+
+test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 중에 바꾸면 다음 시즌부터 적용한다', async () => {
+  const listeners = {};
+  const root = { innerHTML: '', addEventListener(type, callback) { listeners[type] = callback; } };
+  globalThis.document = { getElementById() { return root; } };
+  const storage = new Map();
+  globalThis.localStorage = { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) };
+  globalThis.window = { location: {} };
+  await import('./app.js?season');
+  const click = (action, extras = {}) => listeners.click({ target: { closest() { return { dataset: { action, ...extras }, disabled: false }; } } });
+  const saved = () => JSON.parse(storage.get('pennant-mvp-v1'));
+
+  click('guest-start');
+  assert.match(root.innerHTML, /14경기 정규시즌/);
+  click('preview', { id: '4' });
+  assert.match(root.innerHTML, /시즌 길이/);
+  click('season-length', { value: '28' });
+  assert.equal(saved().seasonLength, 28);
+  assert.match(root.innerHTML, /data-value="28" class="selected"/);
+  click('select', { id: '4' });
+  assert.match(root.innerHTML, /OF 28 GAMES/);
+
+  for (let i = 0; i < 28; i++) {
+    click('play');
+    click('skip');
+    click('continue');
+    if (i === 3) {
+      click('view', { view: 'club' });
+      click('season-length', { value: '42' });
+      assert.equal(saved().seasonLength, 28, '시즌 중에는 이번 시즌 길이를 바꾸지 않는다');
+      assert.equal(saved().nextSeasonLength, 42);
+      assert.match(root.innerHTML, /다음 시즌부터 42경기/);
+      click('view', { view: 'home' });
+    }
+  }
+  const season = saved();
+  assert.equal(season.round, 28);
+  assert.ok(season.standings.every(row => row.w + row.l + row.t === 28));
+
+  click('next-season');
+  for (let i = 0; i < 4 && !root.innerHTML.includes('data-action="next-season"'); i++) {
+    click('postseason');
+    if (saved().currentGame) { click('skip'); click('continue'); }
+  }
+  click('next-season');
+  const next = saved();
+  assert.equal(next.season, 2);
+  assert.equal(next.seasonLength, 42);
+  assert.equal(next.nextSeasonLength, undefined);
+  assert.match(root.innerHTML, /OF 42 GAMES/);
+});

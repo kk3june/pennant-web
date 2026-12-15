@@ -5,7 +5,7 @@ import { cpuSignings, payroll, renewSalaries, settleFinances } from './market.js
 import { applyGameMorale } from './morale.js';
 import { freshLeague } from './save.js';
 import { benchPlayers, createGame, fatigueLimit, finishGame, secondBaseStealChance, simulateGame, stepGame } from './sim.js';
-import { persist, schedule, state, team, teams } from './store.js';
+import { persist, schedule, setSeasonLength, state, team, teams } from './store.js';
 
 export const GOALS = {
   winrate: { text: '5할 승률 이상', check: rec => rec.w >= rec.l },
@@ -132,7 +132,7 @@ export function startNextSeason() {
     champion: ps.champion, finish: postseasonFinish(state.teamId), goal: ps.goal.id, achieved: ps.goal.achieved, ...state.standings[state.teamId] });
   settleFinances(teams, id => rows.findIndex(t => t.id === id) + 1, postseasonFinish, rng(8800 + state.season));
   state.season++;
-  const changes = developPlayers(teams, state.stats, state.season, 7000 + state.season * 131, { boostTeamId: ps.goal.achieved ? state.teamId : null });
+  const changes = developPlayers(teams, state.stats, state.season, 7000 + state.season * 131, { boostTeamId: ps.goal.achieved ? state.teamId : null, seasonGames: schedule.length });
   state.postseason = null;
   state.goal = nextGoal(state.history[0]);
   for (const change of changes.filter(c => c.kind === 'retire' && c.teamId === state.teamId)) {
@@ -146,6 +146,7 @@ export function startNextSeason() {
   cpuSignings(state.market, teams, state.teamId);
   state.marketMessage = '';
   state.view = 'home';
+  if (state.nextSeasonLength) { setSeasonLength(state.nextSeasonLength); delete state.nextSeasonLength; }
   state.round = 0;
   state.trackedFrom = 1;
   state.load = {};
