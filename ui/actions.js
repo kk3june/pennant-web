@@ -238,6 +238,12 @@ export function onChange(e) {
   }
   if (data.bench && target.value !== '') { state.lineup[Number(target.value)] = data.bench; save(); }
   if (data.subOut && target.value) { stop(); substitute(state.currentGame, team(state.teamId), data.subOut, target.value); save(); }
+  if (data.subPair !== undefined && target.value) {
+    const [outId, inId] = target.value.split('|');
+    stop();
+    substitute(state.currentGame, team(state.teamId), outId, inId);
+    save();
+  }
   if (target.name === 'starter') { state.pitcherId = target.value; save(); }
   if (target.id === 'live-pitcher') { stop(); changePitcher(state.currentGame, team(state.teamId), target.value); save(); }
 }

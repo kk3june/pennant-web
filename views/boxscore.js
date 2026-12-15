@@ -1,6 +1,6 @@
 // 경기 기록: 점수판, 박스스코어, 주요 장면, 투구 기록, 경기 후 사기 변화.
 import { innings } from '../format.js';
-import { DEFAULT_TACTICS, PITCH_TYPES, buntChance, hitAndRunAvailable, stealChance, tacticLevel } from '../sim.js';
+import { DEFAULT_TACTICS, PITCH_TYPES, buntChance, hitAndRunAvailable, pullRate, stealChance, tacticLevel } from '../sim.js';
 import { state, team } from '../store.js';
 import { tacticLabel, tacticOptions } from './common.js';
 import { PITCH_LABELS, countAfter, pitchText } from './field.js';
@@ -60,22 +60,32 @@ export function renderTacticReview(game) {
   return `<section class="panel tactics-review"><div><p class="eyebrow">GAME PLAN REVIEW</p><h2>적용된 전술</h2></div><div class="review-tags">${tacticOptions.map(group => `<span>${group.title} · ${tacticLabel(group.group, plan[group.group])}</span>`).join('')}<span>경기 중 변경 · ${decisions}회</span></div><p>${sources.length ? summary : '' }</p>${effects.length ? `<h3>전술 효과</h3><ul class="tactic-effects">${effects.map(line => `<li>${line}</li>`).join('')}</ul>` : ''}</section>`;
 }
 
-export function renderPlays(game, batting) {
-  const mine = team(state.teamId);
-  if (!batting) return `<div class="steal-call"><span>다음 타자를 거르고 1루를 채웁니다.</span><button data-action="ibb">고의사구</button></div>`;
-  const steals = [1, 2].map(base => {
-    const chance = stealChance(game, mine, base);
-    if (chance === null) return '';
-    const runner = mine.hitters.find(player => player.id === game.bases[base - 1]);
-    return `<div class="steal-call"><span>${runner.name} · 주력 ${runner.speed} · 도루 ${runner.steal} · 성공 확률 ${Math.round(chance * 100)}%</span><button data-action="steal" data-base="${base}">${base + 1}루 도루 지시</button></div>`;
-  }).join('');
-  const buntRate = buntChance(game, mine);
-  const sacrifice = buntRate === null ? '' : `<div class="steal-call"><span>희생번트 · 성공 확률 ${Math.round(buntRate * 100)}% · 실패하면 선두 주자 아웃</span><button data-action="bunt">번트 지시</button></div>`;
-  const ordered = game.hitAndRun === mine.id;
-  const hitAndRun = hitAndRunAvailable(game, mine) ? `<div class="steal-call"><span>히트앤드런 · 다음 타석 정교 타격 · 땅볼이면 주자 진루, 삼진이면 주자 위험</span><button data-action="hit-and-run" aria-pressed="${ordered}" class="${ordered ? 'selected' : ''}">${ordered ? '지시 취소' : '히트앤드런'}</button></div>` : '';
-  return steals + sacrifice + hitAndRun;
-}
+// 벤치 작전 버튼. 상황이 바뀌어도 레이아웃이 흔들리지 않도록 늘 네 칸을 그리고,
+// 지금 쓸 수 없는 작전은 끄고 이유를 보여 준다. 공격: 2루 도루·3루 도루·번트·히트앤드런, 수비: 고의사구·전진 수비·병살 대형·시프트
+const playButton = (attrs, title, note, enabled, pressed = null) =>
+  `<button class="play-btn${pressed ? ' selected' : ''}" ${attrs}${pressed === null ? '' : ` aria-pressed="${pressed}"`}${enabled ? '' : ' disabled'}><strong>${title}</strong><small>${note}</small></button>`;
 
+export function renderPlays(game, batting, rival = null) {
+  const mine = team(state.teamId);
+  if (!batting) {
+    const plan = { ...DEFAULT_TACTICS, ...game.tactics[mine.id] };
+    const [first, , third] = game.bases;
+    const pull = rival ? Math.round(pullRate(rival) * 100) : null;
+    // 켜고 끄는 수비 지시. 다시 누르면 기본값(정상)으로 돌아간다.
+    const toggle = (group, on, title, note) => playButton(`data-action="live-tactic" data-group="${group}" data-value="${plan[group] === on ? DEFAULT_TACTICS[group] : on}"`, title, note, true, plan[group] === on);
+    return `<div class="play-grid">${playButton('data-action="ibb"', '고의사구', '타자를 거르고 1루를 채웁니다', true)}${toggle('infield', 'in', '전진 수비', third && game.outs < 2 ? '3루 주자 땅볼 득점 차단' : '3루 주자 있을 때 효과')}${toggle('infield', 'dp', '병살 대형', first && game.outs < 2 ? '병살↑ · 사이로 빠지는 안타↑' : '1루 주자 있을 때 효과')}${toggle('shift', 'all', '시프트', pull === null ? '당겨치는 타자에게 유리' : `타자 당겨치기 ${pull}%`)}</div>`;
+  }
+  const steal = base => {
+    const chance = stealChance(game, mine, base);
+    const runner = mine.hitters.find(player => player.id === game.bases[base - 1]);
+    const note = chance === null ? (runner ? `${base + 1}루가 비어야 합니다` : `${base}루 주자 없음`) : `${runner.name} · 주력 ${runner.speed} · 도루 ${runner.steal} · 성공 ${Math.round(chance * 100)}%`;
+    return playButton(`data-action="steal" data-base="${base}"`, `${base + 1}루 도루`, note, chance !== null);
+  };
+  const buntRate = buntChance(game, mine);
+  const ordered = game.hitAndRun === mine.id;
+  const hitAndRun = hitAndRunAvailable(game, mine);
+  return `<div class="play-grid">${steal(1)}${steal(2)}${playButton('data-action="bunt"', '희생번트', buntRate === null ? '주자가 있고 2아웃 전에만' : `성공 ${Math.round(buntRate * 100)}% · 실패 시 선두 주자 아웃`, buntRate !== null)}${playButton('data-action="hit-and-run"', ordered ? '히트앤드런 취소' : '히트앤드런', hitAndRun || ordered ? '다음 타석 정교 타격 · 땅볼이면 주자 진루' : '1루 주자만 있을 때', hitAndRun || ordered, ordered)}</div>`;
+}
 
 export function pitchLog(event, shown = event?.pitches?.length) {
   if (!event?.pitches) return '';

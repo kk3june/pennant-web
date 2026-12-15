@@ -152,12 +152,16 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
       const live = JSON.parse(storage.get('pennant-mvp-v1')).currentGame;
       assert.equal(live.events[0].pitcherId, 't0p1');
       assert.equal(live.events[0].pitchingTactic, 2);
-      for (let i = 0; i < 200 && !root.innerHTML.includes('2루 도루 지시'); i++) click('step');
-      assert.match(root.innerHTML, /2루 도루 지시/);
+      // 작전 버튼은 늘 네 칸이고, 쓸 수 있을 때만 켜진다(레이아웃이 흔들리지 않게).
+      assert.equal(root.innerHTML.match(/class="play-btn/g).length, 4);
+      const stealReady = () => /class="play-btn" data-action="steal" data-base="1">/.test(root.innerHTML);
+      for (let i = 0; i < 200 && !stealReady(); i++) click('step');
+      assert.ok(stealReady());
+      assert.equal(root.innerHTML.match(/class="play-btn/g).length, 4);
       assert.match(root.innerHTML, /대타 · /);
-      assert.match(root.innerHTML, /1루 대주자/);
+      assert.match(root.innerHTML, /1루 .+ → /);
       const runnerOut = JSON.parse(storage.get('pennant-mvp-v1')).currentGame.bases[0];
-      listeners.change({ target: { dataset: { subOut: runnerOut }, value: 't0h10' } });
+      listeners.change({ target: { dataset: { subPair: '' }, value: `${runnerOut}|t0h10` } });
       assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).currentGame.bases[0], 't0h10');
       assert.match(root.innerHTML, /주력 \d+ · 도루 \d+/);
       click('steal');
@@ -184,10 +188,11 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
       for (let i = 0; i < 40 && !root.innerHTML.includes('data-action="ibb"'); i++) click('step');
       click('ibb');
       assert.match(root.innerHTML, /고의사구/);
-      for (let i = 0; i < 200 && !(root.innerHTML.includes('data-action="hit-and-run"') && root.innerHTML.includes('data-action="bunt"')); i++) click('step');
-      if (root.innerHTML.includes('data-action="bunt"')) {
+      const ready = () => /class="play-btn" data-action="hit-and-run" aria-pressed="false">/.test(root.innerHTML) && /class="play-btn" data-action="bunt">/.test(root.innerHTML);
+      for (let i = 0; i < 200 && !ready(); i++) click('step');
+      if (ready()) {
         click('hit-and-run');
-        assert.match(root.innerHTML, /aria-pressed="true" class="selected">지시 취소/);
+        assert.match(root.innerHTML, /data-action="hit-and-run" aria-pressed="true"><strong>히트앤드런 취소/);
         assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).currentGame.hitAndRun, 0);
         click('bunt');
         assert.match(root.innerHTML, /희생번트|번트 안타|번트 실패/);

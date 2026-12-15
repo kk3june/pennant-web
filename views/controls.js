@@ -7,12 +7,16 @@ import { pitchLog, renderPlays } from './boxscore.js';
 import { handLabel, moraleBadge, pitchNames, playerPlan, readiness, tacticGroup, tacticLabel, tacticOptions } from './common.js';
 import { PITCH_LABELS, countAfter, pitchText } from './field.js';
 
+// 대타·대주자 선택. 주자 수가 바뀌어도 레이아웃이 그대로이도록 늘 두 칸(대타, 대주자)을 그린다.
+// 대주자는 '주자|후보' 짝을 한 목록에서 고른다.
 export function renderSubstitutes(game, mine, batting, player) {
+  if (!batting) return '';
   const bench = benchPlayers(game, mine);
-  if (!batting || !bench.length) return '';
-  const option = p => `<option value="${p.id}">${p.name} · ${p.bench ?? p.position} · 정교 ${p.contact} / 장타 ${p.power} / 주력 ${p.speed}</option>`;
-  const runners = game.bases.map((id, i) => id ? `<label>${i + 1}루 대주자 · ${mine.hitters.find(p => p.id === id).name}<select data-sub-out="${id}"><option value="">선택</option>${bench.map(option).join('')}</select></label>` : '').join('');
-  return `<div class="substitutes"><label>대타 · ${player.name} 대신<select data-sub-out="${player.id}"><option value="">선택</option>${bench.map(option).join('')}</select></label>${runners}<p>교체된 선수는 이 경기에 다시 나올 수 없습니다.</p></div>`;
+  const option = (value, p, prefix = '') => `<option value="${value}">${prefix}${p.name} · ${p.bench ?? p.position} · 정교 ${p.contact} / 장타 ${p.power} / 주력 ${p.speed}</option>`;
+  const runners = game.bases.map((id, i) => id && { base: i + 1, runner: mine.hitters.find(p => p.id === id) }).filter(Boolean);
+  const pairs = runners.flatMap(({ base, runner }) => bench.map(p => option(`${runner.id}|${p.id}`, p, `${base}루 ${runner.name} → `))).join('');
+  const why = !bench.length ? '남은 후보 없음' : !runners.length ? '주자 없음' : '';
+  return `<div class="substitutes"><label>대타 · ${player.name} 대신<select data-sub-out="${player.id}" ${bench.length ? '' : 'disabled'}><option value="">${bench.length ? '선택' : '남은 후보 없음'}</option>${bench.map(p => option(p.id, p)).join('')}</select></label><label>대주자<select data-sub-pair ${why ? 'disabled' : ''}><option value="">${why || '주자와 후보 선택'}</option>${pairs}</select></label><p>교체된 선수는 이 경기에 다시 나올 수 없습니다.</p></div>`;
 }
 
 export function matchupLine(hitter, pitcher, batting, pitching, approach = 'balanced') {
@@ -47,31 +51,28 @@ function sprayLine(hitter, batting, plan, defending) {
   return `<p class="spray-line">${hitter.name} 타구 성향 · ${side}으로 당겨치기 ${pull}%${pull >= 62 ? ' (시프트 유리)' : pull <= 40 ? ' (시프트 불리)' : ''}${shift}</p>`;
 }
 
-const toggle = (group, on, off, label, plan) => {
-  const active = plan[group] === on;
-  return `<button class="${active ? 'selected' : ''}" data-action="live-tactic" data-group="${group}" data-value="${active ? off : on}" aria-pressed="${active}">${label}</button>`;
-};
 
-// 상황에 맞는 원터치 지시. 하단 작전 바에 최대 두 개까지 보여 준다.
+// 하단 작전 바의 원터치 지시. 늘 두 칸이고 칸마다 크기가 같아 상황이 바뀌어도 바가 흔들리지 않는다.
+// 공격: 도루(가능한 베이스) · 번트 또는 히트앤드런, 수비: 전진 수비 또는 병살 대형 · 고의사구
+const dockButton = (attrs, title, note, enabled = true, pressed = null) =>
+  `<button class="dock-play${pressed ? ' selected' : ''}" ${attrs}${pressed === null ? '' : ` aria-pressed="${pressed}"`}${enabled ? '' : ' disabled'}><b>${title}</b><small>${note}</small></button>`;
+
 function quickPlays(game, ctx) {
-  const { mine, plan, batting, rival } = ctx;
-  const list = [];
+  const { mine, plan, batting } = ctx;
   if (batting) {
-    for (const base of [1, 2]) {
-      const chance = stealChance(game, mine, base);
-      if (chance !== null) list.push(`<button data-action="steal" data-base="${base}">${base + 1}루 도루 ${Math.round(chance * 100)}%</button>`);
-    }
+    const base = [1, 2].find(b => stealChance(game, mine, b) !== null);
+    const steal = base ? dockButton(`data-action="steal" data-base="${base}"`, `${base + 1}루 도루`, `${Math.round(stealChance(game, mine, base) * 100)}%`) : dockButton('data-action="steal" data-base="1"', '도루', '주자 없음', false);
     const bunt = buntChance(game, mine);
-    if (bunt !== null) list.push(`<button data-action="bunt">번트 ${Math.round(bunt * 100)}%</button>`);
-    if (hitAndRunAvailable(game, mine)) list.push(`<button data-action="hit-and-run" aria-pressed="${ctx.hitAndRun}" class="${ctx.hitAndRun ? 'selected' : ''}">히트앤드런</button>`);
-  } else {
-    const [first, , third] = game.bases;
-    if (third && game.outs < 2) list.push(toggle('infield', 'in', 'normal', '전진 수비', plan));
-    else if (first && game.outs < 2) list.push(toggle('infield', 'dp', 'normal', '병살 대형', plan));
-    if (pullRate(rival) >= 0.62 || shiftOn(plan.shift, rival)) list.push(toggle('shift', 'all', 'none', '시프트', plan));
-    list.push('<button data-action="ibb">고의사구</button>');
+    const second = bunt !== null ? dockButton('data-action="bunt"', '번트', `${Math.round(bunt * 100)}%`)
+      : hitAndRunAvailable(game, mine) || ctx.hitAndRun ? dockButton('data-action="hit-and-run"', '히트앤드런', ctx.hitAndRun ? '취소' : '지시', true, ctx.hitAndRun)
+        : dockButton('data-action="bunt"', '번트', '주자 없음', false);
+    return steal + second;
   }
-  return list.slice(0, 2).join('');
+  const third = game.bases[2];
+  const [group, on, title] = third ? ['infield', 'in', '전진 수비'] : ['infield', 'dp', '병살 대형'];
+  const active = plan[group] === on;
+  return dockButton(`data-action="live-tactic" data-group="${group}" data-value="${active ? 'normal' : on}"`, title, active ? '켜짐' : '꺼짐', true, active)
+    + dockButton('data-action="ibb"', '고의사구', '타자 거르기');
 }
 
 // 하단 작전 바에 띄울 경고: 후반 접전 득점권, 지친 투수.
@@ -93,19 +94,27 @@ export function renderBench(game, partial = false, open = false) {
   return `${dock}<div class="bench-sheet${open ? ' open' : ''}" id="bench-sheet">${renderLiveControls(game, partial, ctx)}</div>${open ? '<div class="sheet-backdrop" data-action="sheet-close" aria-hidden="true"></div>' : ''}`;
 }
 
+// 벤치 상태 한 줄: 승부처 알림, 타석 진행 중 안내, 다음 타석 안내 중 하나. 늘 같은 자리·같은 높이로 그린다.
+function benchStatus(game, partial, ctx) {
+  if (game.pauseReason && !partial) return `<p class="bench-status pause-hint" role="status">승부처 · ${game.pauseReason}</p>`;
+  if (partial) return '<p class="bench-status" role="status">타석 진행 중입니다. 지시하면 이 타석 결과를 먼저 보여 주고 다음 타석부터 적용합니다.</p>';
+  return `<p class="bench-status" role="status">다음 타석 · ${ctx.batting ? ctx.player.name : ctx.rival.name} 타석 · 지시는 이 타석부터 적용됩니다.</p>`;
+}
+
 export function renderLiveControls(game, partial = false, ctx = benchContext(game)) {
   if (game.finished) return '';
   const { mine, plan, current, batting, player, other, rival, next, hitAndRun, instruction } = ctx;
   const side = batting ? 'offense' : 'defense';
-  const groups = (wanted, compact) => tacticOptions.filter(group => wanted.includes(group.side)).map(group => tacticGroup(group, plan, 'live-tactic', compact)).join('');
+  // skip: 작전 버튼 칸에 이미 있는 지시(수비의 내야 위치·시프트)는 빼고 그린다.
+  const groups = (wanted, compact, skip = []) => tacticOptions.filter(group => wanted.includes(group.side) && !skip.includes(group.group)).map(group => tacticGroup(group, plan, 'live-tactic', compact)).join('');
   const otherPlan = { ...DEFAULT_TACTICS, ...game.tactics[other.id] };
-  return `<div class="live-controls"><div class="sheet-head"><h3>벤치 지시 · ${batting ? '공격' : '수비'}</h3><button class="sheet-close" data-action="sheet-close">닫기 ▼</button></div>${game.pauseReason && !partial ? `<div class="pause-hint">${game.pauseReason}</div>` : ''}${partial ? '<p class="pitch-hint">타석 진행 중입니다. 지시하면 이 타석 결과를 먼저 보여 주고 다음 타석부터 적용합니다.</p>' : ''}
+  return `<div class="live-controls"><div class="sheet-head"><h3>벤치 지시 · ${batting ? '공격' : '수비'}</h3><button class="sheet-close" data-action="sheet-close">닫기 ▼</button></div>${benchStatus(game, partial, ctx)}
     <div class="next-order"><strong>${player.name} ${moraleBadge(player)} · ${batting ? '타격' : '투구'} ${instruction}</strong> (${hitAndRun ? '작전' : next.source})
     <p>상대 ${rival.name} · ${handLabel(rival)} · 상성 능력치 ${player[rival.hand]} 대 ${rival[player.hand]}</p>
     ${batting ? matchupLine(player, rival, next.value, otherPlan.pitching, plan.approach) : matchupLine(rival, player, otherPlan.batting, next.value)}
     ${batting ? sprayLine(player, next.value, plan, false) : sprayLine(rival, otherPlan.batting, plan, true)}</div>
-    ${renderPlays(game, batting)}
-    <div class="sheet-tactics">${groups([side, 'both'], true)}</div>
+    ${renderPlays(game, batting, rival)}
+    <div class="sheet-tactics">${batting ? groups([side, 'both'], true) : groups(['defense', 'both'], true, ['infield', 'shift'])}</div>
     ${renderSubstitutes(game, mine, batting, player)}<p class="repertoire">마운드 구종 · ${pitchNames(mine.pitchers.find(p => p.id === current))}</p><label for="live-pitcher">마운드 · ${game.pitchCount?.[current] ?? 0}구 · ${game.pitcherFaced[current]}타자 상대 / 피로 기준 ${Math.max(0, fatigueLimit(mine.pitchers.find(p => p.id === current), game.load))}타자</label><select id="live-pitcher">${mine.pitchers.map(p => `<option value="${p.id}" ${p.id === current ? 'selected' : ''} ${game.removedPitchers[mine.id].includes(p.id) ? 'disabled' : ''}>${p.name} · 구위 ${p.stuff} / 제구 ${p.control}${game.removedPitchers[mine.id].includes(p.id) ? ' · 교체됨' : ' · ' + readiness(p, game.load)}</option>`).join('')}</select>
     <details class="orders-toggle" data-key="other-side"><summary>${batting ? '수비' : '공격'} 전술 미리 정하기</summary><div class="sheet-tactics">${groups([batting ? 'defense' : 'offense'], true)}</div></details>
     ${playerPlan(player, plan, false)}<p>변경한 지시는 다음 타석부터 적용됩니다.</p></div>`;
