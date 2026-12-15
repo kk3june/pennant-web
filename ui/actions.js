@@ -132,7 +132,7 @@ export const ACTIONS = {
     save();
   },
   'offer-accept': b => afterMarket(respondOffer(state.market, teams, team(state.teamId), b.dataset.id, 'accept', rng(1)), 'listingMessage'),
-  'offer-counter': b => afterMarket(respondOffer(state.market, teams, team(state.teamId), b.dataset.id, 'counter', rng(9100 + state.season * 1000 + state.round * 17 + (state.market.tick ?? 0))), 'listingMessage'),
+  'offer-counter': b => afterMarket(respondOffer(state.market, teams, team(state.teamId), b.dataset.id, 'counter', rng(9100 + state.season * 1000 + state.round * 17 + (state.market.tick ?? 0) * 7 + Number(b.dataset.ask ?? 0) * 10), b.dataset.ask), 'listingMessage'),
   'offer-reject': b => afterMarket(respondOffer(state.market, teams, team(state.teamId), b.dataset.id, 'reject', rng(1)), 'listingMessage'),
   release: b => afterMarket(releasePlayer(state.market, team(state.teamId), b.dataset.id)),
   'pitcher-up': b => movePitcher(b.dataset.id, -1),
@@ -210,6 +210,13 @@ export function onChange(e) {
     return;
   }
   if (state.currentGame) revealResult();
+  // 역제안 금액 슬라이더: 손을 떼면 그 금액을 기억해 둔다.
+  if (data.counter) {
+    const offer = state.market.offers?.find(o => o.id === data.counter);
+    if (offer) offer.draft = Math.round(Number(target.value) * 10) / 10;
+    save();
+    return;
+  }
   // 전술 슬라이더: 손을 떼면 적용한다(tactic: 경기 전, live-tactic: 경기 중).
   if (data.range) {
     if (data.range === 'tactic') ACTIONS.tactic({ dataset: { group: data.group, value: target.value } });

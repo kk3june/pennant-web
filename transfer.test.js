@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createTeams, playerOverall, rng } from './data.js';
 import { releasePlayer, salePrice } from './market.js';
 import { applyGameMorale, concerns, leaders } from './morale.js';
-import { LISTING_MOOD, OFFER, closeListings, listPlayer, marketTick, offersFor, respondOffer, unlistPlayer } from './transfer.js';
+import { LISTING_MOOD, OFFER, askLimit, closeListings, effectiveCeiling, interestLabel, listPlayer, marketTick, offersFor, respondOffer, unlistPlayer } from './transfer.js';
 
 const setup = () => {
   const teams = createTeams();
@@ -77,28 +77,60 @@ test('수락하면 이적료를 받고 선수가 상대 구단으로 간다. 리
   assert.equal(mate.mood, mood + LISTING_MOOD.leaderSold);
 });
 
-test('역제안은 한 번만, 구단 한도 안이면 바로 이적하고 넘으면 거둬들이거나 고수한다', () => {
-  const { teams, mine, market } = setup();
-  const star = best(mine);
-  listPlayer(market, mine, star);
-  const [offer] = untilOffer(market, teams, mine, star);
-  offer.ceiling = offer.amount * 2;
-  const ask = Math.round(offer.amount * (1 + OFFER.counter) * 10) / 10;
-  const r = respondOffer(market, teams, mine, offer.id, 'counter', rng(1));
+test('역제안: 한도 안이면 그 금액에 이적, 조금 넘으면 중간 금액, 많이 넘으면 물러나고 두 번까지만', () => {
+  const fresh = () => {
+    const ctx = setup();
+    const p = best(ctx.mine);
+    listPlayer(ctx.market, ctx.mine, p);
+    const [offer] = untilOffer(ctx.market, ctx.teams, ctx.mine, p);
+    for (const o of offersFor(ctx.market, p)) if (o !== offer) ctx.market.offers.splice(ctx.market.offers.indexOf(o), 1);
+    return { ...ctx, p, offer };
+  };
+  // 한도 안: 부른 금액으로 이적
+  let c = fresh();
+  c.offer.ceiling = c.offer.amount * 2;
+  const ask = Math.round(c.offer.amount * 1.3 * 10) / 10;
+  let r = respondOffer(c.market, c.teams, c.mine, c.offer.id, 'counter', rng(1), ask);
   assert.equal(r.ok, true, r.message);
-  assert.ok(!mine.hitters.includes(star));
+  assert.ok(!c.mine.hitters.includes(c.p));
   assert.match(r.message, new RegExp(`${ask}억`));
 
-  const next = setup();
-  const p = best(next.mine);
-  listPlayer(next.market, next.mine, p);
-  const [o] = untilOffer(next.market, next.teams, next.mine, p);
-  o.ceiling = o.amount;
-  respondOffer(next.market, next.teams, next.mine, o.id, 'counter', () => 0.9);
-  assert.ok(next.mine.hitters.includes(p));
-  const held = offersFor(next.market, p).find(x => x.id === o.id);
-  assert.ok(held?.countered, '고수하면 제안이 남고 다시 역제안할 수 없다');
-  assert.equal(respondOffer(next.market, next.teams, next.mine, o.id, 'counter', () => 0.9).ok, false);
+  // 한도를 조금 넘음: 중간 금액으로 다시 제안하고 제안이 남는다
+  c = fresh();
+  c.offer.ceiling = Math.round(c.offer.amount * 1.2 * 10) / 10;
+  const before = c.offer.amount;
+  r = respondOffer(c.market, c.teams, c.mine, c.offer.id, 'counter', rng(1), Math.round(c.offer.ceiling * 1.1 * 10) / 10);
+  assert.match(r.message, /이면 하겠습니다/);
+  assert.ok(c.offer.amount > before && c.offer.amount <= c.offer.ceiling);
+  assert.equal(c.offer.counters, 1);
+  // 두 번째(마지막)도 한도를 크게 넘으면 물러나고, 이번 시즌 다시 제안하지 않는다
+  c.offer.ceiling = c.offer.amount / 1.3;
+  r = respondOffer(c.market, c.teams, c.mine, c.offer.id, 'counter', () => 0.99, askLimit(c.offer, c.p));
+  assert.match(r.message, /물러났습니다/);
+  assert.equal(offersFor(c.market, c.p).length, 0);
+  for (let i = 0; i < 30; i++) marketTick(c.market, c.teams, c.mine, rng(500 + i));
+  assert.ok(offersFor(c.market, c.p).every(o => o.clubId !== c.offer.clubId));
+
+  // 많이 넘지만 운이 좋으면 처음 금액을 고수한다
+  c = fresh();
+  c.offer.ceiling = c.offer.amount;
+  r = respondOffer(c.market, c.teams, c.mine, c.offer.id, 'counter', () => 0.99, Math.round(c.offer.amount * 1.3 * 10) / 10);
+  assert.match(r.message, /고수합니다/);
+  assert.ok(offersFor(c.market, c.p).includes(c.offer));
+  // 역제안은 시세의 150%를 넘겨 부를 수 없다
+  assert.equal(askLimit(c.offer, c.p), Math.max(c.offer.amount, Math.round(salePrice(c.p) * OFFER.askMax * 10) / 10));
+});
+
+test('경쟁 제안이 있으면 구단 한도가 오르고, 관심도를 단계로 보여 준다', () => {
+  const { teams, mine, market } = setup();
+  const p = best(mine);
+  listPlayer(market, mine, p);
+  const offer = { id: 'x', playerId: p.id, clubId: 1, amount: 10, ceiling: 12, counters: 0, expires: 99 };
+  market.offers = [offer];
+  const alone = effectiveCeiling(market, offer, teams[1]);
+  market.offers.push({ ...offer, id: 'y', clubId: 2 }, { ...offer, id: 'z', clubId: 3 });
+  assert.ok(effectiveCeiling(market, offer, teams[1]) > alone);
+  assert.deepEqual([0.8, 0.5, 0.2].map(interestLabel), ['높음', '보통', '낮음']);
 });
 
 test('이적을 원하던 선수의 제안을 거절하면 실망하고, 매물로 있는 동안 원치 않는 선수는 경기마다 처진다', () => {

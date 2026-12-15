@@ -3,7 +3,7 @@ import { playerOverall } from '../data.js';
 import { money } from '../format.js';
 import { PRICE, acquisitionCost, buyPrice, findPlayer, groupOf, isCore, lockedThisWindow, payroll, salePrice, severance } from '../market.js';
 import { transferWindowOpen } from '../league.js';
-import { OFFER, offersFor as transferOffers } from '../transfer.js';
+import { OFFER, askLimit, interestLabel, offersFor as transferOffers } from '../transfer.js';
 import { GROUP_NAMES, ROSTER, canLose, hasRoom, rosterSize } from '../roster.js';
 import { state, team, teams } from '../store.js';
 import { moraleBadge } from './common.js';
@@ -63,11 +63,37 @@ function ownRow(p, mine, open) {
     <span class="offer-buttons">${open ? `<button data-action="list" data-id="${p.id}" ${locked || short ? 'disabled' : ''}>${listLabel}</button>` : ''}<button data-action="release" data-id="${p.id}" ${short ? 'disabled' : ''}>방출 ${money(severance(p))}</button></span></div>`;
 }
 
+// 역제안 금액: 슬라이더로 정해 둔 값, 없으면 제안가와 시세 중 높은 쪽에서 10% 더(상한 안에서)
+export function counterDraft(offer, player) {
+  const limit = askLimit(offer, player);
+  const base = offer.draft ?? Math.max(offer.amount * 1.1, salePrice(player));
+  return Math.round(Math.max(offer.amount, Math.min(limit, base)) * 10) / 10;
+}
+export const counterLabel = (ask, player) => `${money(ask)} · 시세 ${Math.round(ask / salePrice(player) * 100)}%`;
+
+// 역제안 슬라이더를 끄는 동안 금액 표시와 버튼 글자를 바로 바꾼다(다시 그리지 않는다).
+export function previewCounter(input) {
+  const row = input.closest?.('.offer-row');
+  if (!row) return;
+  const ask = Math.round(Number(input.value) * 10) / 10;
+  row.querySelector('output').textContent = `${money(ask)} · 시세 ${Math.round(ask / Number(input.dataset.base) * 100)}%`;
+  const button = row.querySelector('[data-action="offer-counter"]');
+  button.dataset.ask = String(ask);
+  button.textContent = button.textContent.replace(/^[\d.]+억/, money(ask));
+}
+
 // 매물로 내놓은 선수와 들어온 제안
 function listedRow(p, mine) {
   const offers = transferOffers(state.market, p);
-  const offerRows = offers.map(o => `<div class="offer-row"><span><b>${team(o.clubId).short}</b> · ${money(o.amount)}<small>${o.countered ? '역제안 끝' : `시세의 ${Math.round(o.amount / salePrice(p) * 100)}%`} · ${o.expires - state.market.tick}경기일 남음</small></span>
-    <span class="offer-buttons"><button data-action="offer-accept" data-id="${o.id}">수락</button><button data-action="offer-counter" data-id="${o.id}" ${o.countered ? 'disabled' : ''}>+${Math.round(OFFER.counter * 100)}% 역제안</button><button data-action="offer-reject" data-id="${o.id}">거절</button></span></div>`).join('');
+  const offerRows = offers.map(o => {
+    const left = OFFER.counters - (o.counters ?? (o.countered ? OFFER.counters : 0));
+    const limit = askLimit(o, p);
+    const ask = counterDraft(o, p);
+    const rivals = offers.length - 1;
+    return `<div class="offer-row"><span><b>${team(o.clubId).short}</b> · ${money(o.amount)}<small>관심 ${interestLabel(o.interest ?? 0.5)} · 시세의 ${Math.round(o.amount / salePrice(p) * 100)}%${rivals ? ` · 경쟁 제안 ${rivals}건` : ''} · ${o.expires - state.market.tick}경기일 남음</small></span>
+    ${left > 0 && limit > o.amount ? `<label class="counter-range"><span>역제안 금액 <output>${counterLabel(ask, p)}</output></span><input type="range" min="${o.amount}" max="${limit}" step="0.1" value="${ask}" data-counter="${o.id}" data-base="${salePrice(p)}" aria-label="${team(o.clubId).short}에 부를 역제안 금액"></label>` : ''}
+    <span class="offer-buttons"><button data-action="offer-accept" data-id="${o.id}">수락</button><button data-action="offer-counter" data-id="${o.id}" data-ask="${ask}" ${left > 0 && limit > o.amount ? '' : 'disabled'}>${left > 0 ? `${money(ask)} 역제안 (${left}회)` : '역제안 끝'}</button><button data-action="offer-reject" data-id="${o.id}">거절</button></span></div>`;
+  }).join('');
   return `<div class="listed-player"><div class="market-row"><div><strong>${p.name} ${moraleBadge(p)}</strong><small>${p.position ?? '투수'} · ${p.age}세 · 종합 ${playerOverall(p)} · 연봉 ${money(p.salary)} · 시세 ${money(salePrice(p))}${p.transferRequest ? ' · 이적 희망' : ''}</small></div>
     <span class="offer-buttons"><button data-action="unlist" data-id="${p.id}">매물 내리기</button><button data-action="release" data-id="${p.id}" ${canLose(mine, groupOf(p)) ? '' : 'disabled'}>방출 ${money(severance(p))}</button></span></div>
     ${offerRows || '<p class="empty">아직 문의가 없습니다. 경기일마다 관심 있는 구단이 제안합니다.</p>'}</div>`;
@@ -83,7 +109,7 @@ export function listingPanel() {
     ${state.listingMessage ? `<p class="pause-hint">${state.listingMessage}</p>` : ''}
     ${listed.length ? listed.map(p => listedRow(p, mine)).join('') : `<p class="empty">${open ? '매물로 내놓은 선수가 없습니다.' : '이적 마감으로 매물을 받지 않습니다.'}</p>`}
     <details class="orders-toggle"><summary>내 선수 ${open ? '매물 등록·' : ''}방출</summary><h3>타자</h3>${own('hitters')}<h3>투수</h3>${own('pitchers')}</details>
-    <p class="card-note">매물로 내놓으면 경기일마다 선수가 필요한 구단이 제안합니다. 수락하면 이적료를 받고, 역제안은 한 번만 할 수 있으며 구단이 받아들이면 바로 이적합니다(너무 높으면 제안을 거둬들일 수 있음).
+    <p class="card-note">매물로 내놓으면 경기일마다 선수가 필요한 구단이 제안합니다. 수락하면 이적료를 받습니다. 역제안은 제안마다 두 번까지, 시세의 150%까지 부를 수 있습니다. 구단 한도 안이면 바로 이적하고, 조금 넘으면 중간 금액을 다시 제시하며, 많이 넘을수록 협상에서 물러날 가능성이 커집니다. 관심이 높거나 경쟁 제안이 있으면 구단이 더 버팁니다.
       원치 않는 선수를 매물로 내놓으면 사기가 떨어지고 매물로 있는 동안 조금씩 더 떨어집니다. 리더를 내놓거나 팔면 선수단 전체가 동요합니다. 이적을 원하던 선수는 반기지만, 매물에서 내리거나 제안을 거절하면 실망합니다.</p></section>`;
 }
 

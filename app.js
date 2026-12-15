@@ -5,6 +5,7 @@ import { state } from './store.js';
 import { renderDashboard } from './views/dashboard.js';
 import { previewRange } from './views/common.js';
 import { renderGame } from './views/game.js';
+import { previewCounter } from './views/office.js';
 import { renderPicker } from './views/picker.js';
 import { onChange, onClick } from './ui/actions.js';
 import { dialogKind, renderDialog, renderStorageNotice } from './ui/dialog.js';
@@ -31,7 +32,10 @@ const root = document.getElementById('app');
 root.addEventListener('click', onClick);
 root.addEventListener('change', onChange);
 // 전술 슬라이더를 끄는 동안 눈금 이름과 효과 설명을 바로 바꿔 보여 준다.
-root.addEventListener('input', e => { if (e.target.dataset?.range) previewRange(e.target); });
+root.addEventListener('input', e => {
+  if (e.target.dataset?.range) previewRange(e.target);
+  if (e.target.dataset?.counter) previewCounter(e.target);
+});
 window.addEventListener?.('popstate', onPopState);
 
 render();
