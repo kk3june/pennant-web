@@ -35,9 +35,9 @@ export function migrate(saved) {
   state.teams ??= createTeams();
   const defaultTeams = createTeams();
   for (const club of state.teams) {
-    // 구단명·약칭·연고지·색상은 코드(TEAM_INFO)가 정한다. 저장된 옛 값은 매번 최신 값으로 맞춘다.
-    const { name, short, city, color } = TEAM_INFO[club.id];
-    Object.assign(club, { name, short, city, color });
+    // 구단명·약칭·연고지·색상·유니폼은 코드(TEAM_INFO)가 정한다. 저장된 옛 값은 매번 최신 값으로 맞춘다.
+    const { name, short, city, color, kit, alt } = TEAM_INFO[club.id];
+    Object.assign(club, { name, short, city, color, kit: { ...kit }, alt: { ...alt } });
     club.hitters.push(...defaultTeams[club.id].hitters.slice(club.hitters.length));
     for (const p of [...club.hitters, ...club.pitchers]) p.salary ??= salaryFor(p);
     if (!club.finance || club.finance.cash !== undefined) {
@@ -91,9 +91,10 @@ export function exportSave(state, now = new Date()) {
 // 화면은 저장된 문자열을 HTML에 그대로 넣으므로, 게임이 만들지 않는 특수문자가 든 파일은 받지 않는다.
 const UNSAFE = /[<>"'`&\\]/;
 const COLOR = /^#[0-9a-f]{3,8}$/i;
+const COLOR_KEYS = new Set(['color', 'jersey', 'cap', 'trim', 'pants']);
 
 function unsafeValue(value, key = '') {
-  if (typeof value === 'string') return UNSAFE.test(value) || (key === 'color' && !COLOR.test(value));
+  if (typeof value === 'string') return UNSAFE.test(value) || (COLOR_KEYS.has(key) && !COLOR.test(value));
   if (typeof value === 'number') return !Number.isFinite(value);
   if (value === null || typeof value === 'boolean') return false;
   if (typeof value !== 'object') return true;

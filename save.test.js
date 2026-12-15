@@ -91,7 +91,7 @@ test('내보낸 기록은 그대로 다시 가져올 수 있다', () => {
   const result = parseImport(text, state.teams.length);
   assert.equal(result.error, undefined);
   assert.deepEqual(result.data, JSON.parse(JSON.stringify(state)));
-  assert.deepEqual(result.summary, { season: 1, round: 0, clubName: '광주 파이어' });
+  assert.deepEqual(result.summary, { season: 1, round: 0, clubName: '광주 재규어스' });
   assert.equal(parseImport(JSON.stringify(state), 8).error, undefined, '감싸지 않은 저장 데이터도 받는다');
 });
 
@@ -109,6 +109,8 @@ test('기록 파일이 아니거나 구조가 다르거나 화면에 코드를 �
   check(attr, /허용되지 않는/);
   const css = good(); css.teams[2].color = 'red;background:url(//evil)';
   check(css, /허용되지 않는/);
+  const kit = good(); kit.teams[3].kit.jersey = 'url(//evil)';
+  check(kit, /허용되지 않는/);
   const key = good(); key.stats['<b>'] = {};
   check(key, /허용되지 않는/);
   assert.match(parseImport('x'.repeat(6 * 1024 * 1024), 8).error, /너무 크거나/);
@@ -152,6 +154,8 @@ test('앱에서 기록을 불러오면 확인 후 지금 기록을 백업하고 
 test('저장된 구단명과 색상은 불러올 때 코드의 최신 값으로 바뀐다', () => {
   const old = JSON.parse(JSON.stringify(migrate(null)));
   Object.assign(old.teams[0], { name: '옛 구단', short: '옛', city: '옛도시', color: '#000000' });
+  delete old.teams[0].kit;
   const state = migrate(old);
-  assert.deepEqual([state.teams[0].name, state.teams[0].short, state.teams[0].city, state.teams[0].color], ['서울 스톰', '스톰', '서울', '#e56a47']);
+  assert.deepEqual([state.teams[0].name, state.teams[0].short, state.teams[0].city, state.teams[0].color], ['서울 유니콘즈', '유니콘즈', '서울', '#d6336c']);
+  assert.equal(state.teams[0].kit.jersey, '#9e1b46');
 });

@@ -20,7 +20,7 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   assert.match(root.innerHTML, /게스트로 바로 시작/);
   click('guest-start');
   click('preview', { id: '0' });
-  assert.match(root.innerHTML, /서울 스톰/);
+  assert.match(root.innerHTML, /서울 유니콘즈/);
   assert.match(root.innerHTML, /주요 선수/);
   assert.match(root.innerHTML, /구단 재정/);
   assert.match(root.innerHTML, /난이도 <b>(쉬움|보통|어려움)<\/b>/);

@@ -1,3 +1,4 @@
+import { TEAM_INFO } from '../data.js';
 import { labels, rate } from '../format.js';
 import { GAME_SHORTCUTS } from '../keys.js';
 import { DEFAULT_TACTICS, benchPlayers, buntChance, expectedLine, fatigueLimit, hitAndRunAvailable, matchup, nextPitcher, resolvePlan, stealChance } from '../sim.js';
@@ -74,15 +75,34 @@ export function defensivePlay(event) {
   return play;
 }
 
-export function playerSprite(x, y, color, role, path = '', action = '') {
+// 구단마다 고유 유니폼을 입는다. 두 팀 상의 색이 비슷하면 원정팀만 보조 유니폼으로 갈아입는다.
+function colorDistance(a, b) {
+  const rgb = hex => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const [x, y] = [rgb(a), rgb(b)];
+  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+}
+
+export function uniform(teamId, game) {
+  const club = team(teamId);
+  const kit = club.kit ?? TEAM_INFO[teamId].kit;
+  if (!game || teamId === game.homeId) return kit;
+  const home = team(game.homeId).kit ?? TEAM_INFO[game.homeId].kit;
+  return colorDistance(kit.jersey, home.jersey) < 110 ? (club.alt ?? TEAM_INFO[teamId].alt) : kit;
+}
+
+// kit: 유니폼 색 묶음, 또는 구단 번호(그 구단의 기본 유니폼).
+export function playerSprite(x, y, kit, role, path = '', action = '') {
+  if (typeof kit === 'number') kit = uniform(kit);
   const position = path ? `class="sprite-route" style="offset-path:path('${path}')"` : `transform="translate(${x} ${y})"`;
-  return `<g data-role="${role}" ${position} color="${color}">
+  return `<g data-role="${role}" ${position} color="${kit.jersey}">
     <ellipse cy="2" rx="8" ry="3" fill="#102a21" opacity=".57"/>
     <g class="pixel-player ${action}">
       <path d="M-5 0v-4h2v-4h-3v-6h-2v-5h3v-6h3v-2h7v2h3v5h-2v5h3v5h-4v6h3v4h-7v-5h-3v5z" fill="#163039"/>
       <path d="M-5-19h10v5H-5z" fill="#efb989"/>
-      <path d="M-5-24h10v5H-5zm10 4h4v2H5zM-5-14H5v8H-5zm-2 1h2v5h-2zm12 0h3v5H5z" fill="currentColor"/>
-      <path d="M-4-6h9v2H3v3H0v-3h-1v3h-3z" fill="#f0e4cb"/>
+      <path d="M-5-24h10v5H-5zm10 4h4v2H5z" fill="${kit.cap}"/>
+      <path d="M-5-14H5v8H-5zm-2 1h2v5h-2zm12 0h3v5H5z" fill="${kit.jersey}"/>
+      <path d="M-5-12h10v1H-5zm-2 3h2v1h-2zm12 0h3v1H5z" fill="${kit.trim}"/>
+      <path d="M-4-6h9v2H3v3H0v-3h-1v3h-3z" fill="${kit.pants}"/>
       ${role === 'batter' ? '<path d="M8-13h2v-4h2v-4h2v-4h2v6h-2v4h-2v4h-4z" fill="#e8bf82"/>' : ''}
     </g></g>`;
 }
@@ -121,8 +141,8 @@ export function countBoard(balls, strikes, outs) {
 // 타석 도중 한 구를 보여 주는 장면. 결과가 나오기 전이므로 주자·아웃은 타석 시작 때 그대로다.
 export function renderPitchField(game, event, shown, animate) {
   const code = event.pitches[shown - 1];
-  const attack = team(event.offenseId).color;
-  const defense = team(event.defenseId).color;
+  const attack = uniform(event.offenseId, game);
+  const defense = uniform(event.defenseId, game);
   const bases = event.beforeBases;
   const runners = bases.map((id, i) => id ? playerSprite(...basesOnField[i + 1], attack, 'runner') : '').join('');
   const defenders = Object.entries(fielders).map(([position, [x, y]]) => playerSprite(x, y, defense, position === 'P' ? 'pitcher' : 'fielder', '', animate && position === 'P' ? 'pitch-motion' : '')).join('');
@@ -148,8 +168,10 @@ export function renderPitchField(game, event, shown, animate) {
 export function renderField(game, event, animate) {
   const bases = event?.bases ?? game.bases;
   const offenseId = event?.offenseId ?? (game.half === 'top' ? game.awayId : game.homeId);
-  const attack = team(offenseId).color;
-  const defense = team(offenseId === game.homeId ? game.awayId : game.homeId).color;
+  const defenseId = offenseId === game.homeId ? game.awayId : game.homeId;
+  const attackColor = team(offenseId).color;
+  const attack = uniform(offenseId, game);
+  const defense = uniform(defenseId, game);
   const isSteal = event?.outcome === 'SB' || event?.outcome === 'CS';
   const inPlay = ['1B', '2B', '3B', 'HR', 'GO', 'DP', 'FO', 'SF', 'SAC', 'BH', 'BF'].includes(event?.outcome);
   const hit = ['1B', '2B', '3B', 'HR', 'BH', 'BF'].includes(event?.outcome);
@@ -192,7 +214,7 @@ export function renderField(game, event, animate) {
     </svg>
     ${countBoard(finalCount.balls, finalCount.strikes, event?.outs ?? game.outs)}
     <div class="field-caption">${caption}</div>
-    ${moving ? scoringEffect(event, attack) : ''}
+    ${moving ? scoringEffect(event, attackColor) : ''}
     ${event ? `<strong aria-hidden="true" class="field-result ${moving ? 'field-result-pop' : ''}" data-outcome="${event.outcome}">${labels[event.outcome]}${event.runs ? ` · +${event.runs}점` : ''}</strong>` : ''}
   </div>`;
 }
