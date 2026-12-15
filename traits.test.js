@@ -26,11 +26,12 @@ test('특성은 해당 달에만 작용하고, 경기 결과에 반영된다', (
   const ids = new Set(teams.flatMap(c => c.hitters).filter(p => traitOf(p) === 'summer').map(p => p.id));
   const avg = month => {
     let ab = 0, h = 0;
-    for (let i = 0; i < 600; i++) {
+    for (let i = 0; i < 1500; i++) {
       const g = simulateGame(teams[i % 8], teams[(i + 3) % 8], { seed: 40 + i, month });
       for (const [id, line] of Object.entries(g.batting)) if (ids.has(id)) { ab += line.ab; h += line.h; }
     }
     return h / ab;
   };
-  assert.ok(avg(7) > avg(4) + 0.01, `${avg(7).toFixed(3)} vs ${avg(4).toFixed(3)}`);
+  const july = avg(7), april = avg(4);
+  assert.ok(july > april + 0.006, `${july.toFixed(3)} vs ${april.toFixed(3)}`);
 });

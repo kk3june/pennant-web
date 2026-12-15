@@ -507,7 +507,16 @@ export function stepGame(game, home, away) {
   // 실책: 아웃이 될 타구를 놓쳐 타자는 1루, 주자는 한 베이스씩 나아간다. 안타·타점은 아니다.
   const hitX = 70 + Math.round(random() * 260);
   const hitY = 45 + Math.round(random() * 140);
-  const glove = outcome === 'GO' || outcome === 'FO' ? fielderAt(game, defense, fielderFor(outcome, hitX)) : null;
+  // 수비 범위: 숙련도가 기준보다 높으면 안타성 타구를 아웃으로, 낮으면 잡을 타구를 안타로 만든다.
+  let rangeNote = '';
+  const reach = rangePlay(outcome, game, defense, hitX, random);
+  if (reach) {
+    outcome = reach.outcome;
+    rangeNote = reach.note;
+    if (['GO', 'FO'].includes(outcome)) result = { outs: 1, ab: true, bases: [...game.bases], runs: 0 };
+    else result = { ...advanceRunners(game.bases, batter.id, outcome), outs: 0, ab: true, hit: true };
+  }
+  const glove = !reach && (outcome === 'GO' || outcome === 'FO') ? fielderAt(game, defense, fielderFor(outcome, hitX)) : null;
   if (glove && random() < errorChance(outcome, batter, glove.value)) {
     const [first, second, third] = game.bases;
     errorOn = outcome;
@@ -516,11 +525,14 @@ export function stepGame(game, home, away) {
   }
   let note = '';
   if (errorOn) note = '';
+  else if (reach && ['GO', 'FO'].includes(outcome)) note = rangeNote;
   else if (hitAndRun) ({ result, note } = applyHitAndRun(game, outcome, result, random, offense));
   else ({ outcome, result, note } = applyRunning(game, outcome, result, random, offense, batter));
   const extra = { battingTactic, pitchingTactic, battingSource, pitchingSource, pitches: atBat.pitches, pitchTypes: atBat.types, matchup: matchup(batter, pitcher).score };
   if (hitAndRun) extra.hitAndRun = true;
+  if (rangeNote && !note) note = rangeNote;
   if (note) extra.note = note;
+  if (reach) extra.rangeBy = reach.pos;
   extra.hitX = hitX;
   extra.hitY = hitY;
   if (errorOn) {
@@ -606,6 +618,25 @@ export const ERROR_RATE = { GO: 0.05, FO: 0.017, speed: 0.0005, pivot: 68, perPo
 export function errorChance(kind, batter, fielding = ERROR_RATE.pivot) {
   const base = ERROR_RATE[kind] + (kind === 'GO' ? (batter.speed - 60) * ERROR_RATE.speed : 0);
   return base * Math.max(0.4, Math.min(3, 1 + (ERROR_RATE.pivot - fielding) * ERROR_RATE.perPoint));
+}
+
+// 수비 범위. 단타는 내야수, 2루타는 외야수가 잘하면 막고(1B→GO, 2B→1B),
+// 땅볼·뜬공 아웃은 그 수비수가 못하면 안타가 된다(GO→1B, FO→1B). 기준보다 1 높으면 save, 낮으면 miss씩.
+// 아웃 타구가 안타보다 훨씬 많으므로 놓치는 쪽(miss)을 막는 쪽(save)보다 작게 둬 리그 전체 득점을 유지한다.
+export const RANGE = { save: 0.006, miss: 0.0022, max: 0.14 };
+
+export function rangePlay(outcome, game, defense, hitX, random) {
+  const kind = { '1B': 'GO', GO: 'GO', '2B': 'FO', FO: 'FO' }[outcome];
+  if (!kind) return null;
+  const pos = fielderFor(kind, hitX);
+  const glove = fielderAt(game, defense, pos);
+  const diff = glove.value - ERROR_RATE.pivot;
+  const name = glove.player ? ` ${glove.player.name}` : '';
+  const hit = outcome === '1B' || outcome === '2B';
+  const chance = Math.min(RANGE.max, Math.abs(diff) * (diff > 0 ? RANGE.save : RANGE.miss));
+  if (hit && diff > 0 && random() < chance) return outcome === '1B' ? { outcome: 'GO', pos, note: `${FIELDER_NAMES[pos]}${name} 호수비` } : { outcome: '1B', pos, note: `${FIELDER_NAMES[pos]}${name} 빠른 처리로 단타` };
+  if (!hit && diff < 0 && random() < chance) return { outcome: '1B', pos, note: `${FIELDER_NAMES[pos]}${name} 수비 범위 밖 안타` };
+  return null;
 }
 
 // 그 자리를 지키는 수비수와 숙련도

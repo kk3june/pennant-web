@@ -65,3 +65,28 @@ test('맡은 포지션은 저절로 조금씩, 수비 훈련으로 고른 포지
   const other = FIELD_POSITIONS.find(pos => pos !== target && pos !== p.position);
   assert.equal(p.field[other], before[other], '맡지도 훈련하지도 않은 포지션은 그대로');
 });
+
+test('수비 범위: 잘하는 수비수는 안타를 막고, 못하는 수비수는 잡을 타구를 놓친다', async () => {
+  const { rangePlay } = await import('./sim.js');
+  const teams = createTeams();
+  const game = createGame(teams[0], teams[1], { seed: 1 });
+  const setAll = value => { for (const p of teams[0].hitters) for (const pos of FIELD_POSITIONS) p.field[pos] = value; };
+  let seed = 7;
+  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const count = (outcome, value) => { setAll(value); let n = 0; for (let i = 0; i < 4000; i++) if (rangePlay(outcome, game, teams[0], 100 + (i % 200), random)) n++; return n; };
+  assert.ok(count('1B', 92) > 200, '잘하는 내야수는 단타를 땅볼 아웃으로');
+  assert.equal(count('GO', 92), 0, '잘하는 수비수는 아웃을 놓치지 않는다');
+  assert.ok(count('GO', 35) > 150, '못하는 수비수는 땅볼을 안타로');
+  assert.equal(count('1B', 35), 0, '못하는 수비수는 안타를 막지 못한다');
+  assert.equal(count('HR', 92) + count('BB', 35) + count('K', 35), 0, '홈런·볼넷·삼진에는 수비가 끼지 않는다');
+
+  // 수비가 좋은 팀이 실점이 적다.
+  const allowed = value => {
+    const clubs = createTeams();
+    for (const p of clubs[0].hitters) for (const pos of FIELD_POSITIONS) p.field[pos] = value;
+    let runs = 0;
+    for (let i = 0; i < 300; i++) runs += simulateGame(clubs[1 + (i % 7)], clubs[0], { seed: 2000 + i }).score[clubs[1 + (i % 7)].id];
+    return runs / 300;
+  };
+  assert.ok(allowed(35) > allowed(90) + 0.8, `${allowed(35)} vs ${allowed(90)}`);
+});
