@@ -326,6 +326,7 @@ document.getElementById('app').addEventListener('click', (e) => {
   if (action === 'live-tactic') { stop(); changeTactic(state.currentGame, state.teamId, button.dataset.group, button.dataset.value); persist(); render(); }
   if (action === 'continue') { stop(); state.currentGame = null; state.gameHidden = false; state.view = 'home'; persist(); render(); }
   if (action === 'reset') { stop(); openDialog({ kind: 'reset', returnFocus: '[data-action="reset"]' }); }
+  if (action === 'dismiss-month') { state.monthReport = null; persist(); render(); }
   if (action === 'dialog-cancel') closeDialog();
   if (action === 'export') exportLeague();
   if (action === 'import-confirm' && dialog?.kind === 'import') confirmImport();

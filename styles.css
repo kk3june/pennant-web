@@ -442,3 +442,16 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .pitch-tag b { margin-right: 4px; color: #f3d6ab; font-size: 15px; }
 .pitch-tag[data-type="FF"] b { color: #f2a68b; }
 .pitch-tag-pop { animation: field-result-pop .2s ease-out both; }
+.season-months { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.season-months .month { display: grid; gap: 5px; text-align: center; }
+.season-months .month span { font-size: 12px; font-weight: 800; color: #9fb3ac; }
+.season-months .month i { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #e0ad6b var(--fill), #2c3b3b var(--fill)); }
+.season-months .month small { font-size: 11px; color: #8ea39c; }
+.season-months .month-current span { color: #f3d6ab; }
+.season-months .month-current i { box-shadow: 0 0 0 1px #e0ad6b66; }
+.month-report { border-color: #e0ad6b88; }
+.month-report .month-summary { margin: 0 0 8px; color: #d6dcd6; }
+.month-report .month-summary b { color: #f3d6ab; font-size: 17px; }
+.month-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.month-table :is(th, td) { padding: 7px 6px; border-bottom: 1px solid #2c3b3b; text-align: center; }
+.month-report [data-action="dismiss-month"] { padding: 7px 14px; border: 1px solid #e0ad6b; border-radius: 7px; background: #3a2f22; color: #f3d6ab; font-weight: 800; }

@@ -35,6 +35,8 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   assert.match(root.innerHTML, /data-value="28" class="selected"/);
   click('select', { id: '4' });
   assert.match(root.innerHTML, /OF 28 GAMES/);
+  assert.match(root.innerHTML, /다음 경기 4월 1일\(수\)/);
+  assert.match(root.innerHTML, /SEASON CALENDAR/);
 
   for (let i = 0; i < 28; i++) {
     click('play');
@@ -51,6 +53,22 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   }
   const season = saved();
   assert.equal(season.round, 28);
+  // 월간 결산: 4~9월 여섯 번, 성적 합계는 시즌 성적과 같고 선수 월별 기록 합은 시즌 기록과 같다.
+  assert.equal(season.monthReports.length, 6);
+  assert.deepEqual(season.monthReports.map(r => r.month), [4, 5, 6, 7, 8, 9]);
+  const mineRow = season.standings[4];
+  for (const key of ['w', 'l', 't']) assert.equal(season.monthReports.reduce((sum, r) => sum + r[key], 0), mineRow[key]);
+  assert.equal(season.monthReports.reduce((sum, r) => sum + r.runs, 0), mineRow.runs);
+  for (const p of season.teams[4].hitters) {
+    const ab = Object.values(season.monthly).reduce((sum, box) => sum + (box.players[p.id]?.ab ?? 0), 0);
+    assert.equal(ab, season.stats[p.id]?.ab ?? 0, p.name);
+  }
+  assert.equal(season.monthReport.month, 9);
+  assert.match(root.innerHTML, /9월 결산/);
+  assert.match(root.innerHTML, /월간 MVP 타자/);
+  click('dismiss-month');
+  assert.equal(saved().monthReport, null);
+  assert.doesNotMatch(root.innerHTML, /9월 결산/);
   assert.ok(season.standings.every(row => row.w + row.l + row.t === 28));
 
   click('next-season');
@@ -64,4 +82,6 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   assert.equal(next.seasonLength, 42);
   assert.equal(next.nextSeasonLength, undefined);
   assert.match(root.innerHTML, /OF 42 GAMES/);
+  assert.deepEqual(next.monthReports, [], '새 시즌은 월별 기록을 비운다');
+  assert.match(root.innerHTML, /다음 경기 4월 1일\(목\)/, '2027년 4월 1일은 목요일');
 });

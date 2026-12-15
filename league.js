@@ -1,3 +1,4 @@
+import { gameDate } from './calendar.js';
 import { pendingContracts, startNegotiation } from './contract.js';
 import { developPlayers, makeFreeAgents, rng, teamRatings } from './data.js';
 import { money } from './format.js';
@@ -158,6 +159,10 @@ export function startNextSeason() {
   state.load = {};
   state.stats = {};
   state.results = [];
+  state.monthly = {};
+  state.monthReports = [];
+  state.monthReport = null;
+  state.monthStartRank = null;
   state.standings = freshLeague().standings;
   state.pitcherId = team(state.teamId).pitchers[0].id;
   persist();
@@ -192,6 +197,53 @@ export function playRound() {
   persist();
 }
 
+// 월별 기록: 내 구단의 그달 성적과 선수 기록. 그달 마지막 경기가 끝나면 월간 결산을 만든다.
+export function recordMonth(game) {
+  const number = state.round;
+  const month = gameDate(state.season, number, schedule.length).month;
+  const mine = team(state.teamId);
+  const other = game.homeId === mine.id ? game.awayId : game.homeId;
+  state.monthly ??= {};
+  const box = state.monthly[month] ??= { w: 0, l: 0, t: 0, runs: 0, allowed: 0, players: {} };
+  if (game.winnerId === null) box.t++; else if (game.winnerId === mine.id) box.w++; else box.l++;
+  box.runs += game.score[mine.id];
+  box.allowed += game.score[other];
+  for (const p of mine.hitters) {
+    const line = game.batting[p.id];
+    if (!line || (!line.ab && !line.bb)) continue;
+    const total = box.players[p.id] ??= { ab: 0, h: 0, hr: 0, rbi: 0, bb: 0 };
+    for (const key of ['ab', 'h', 'hr', 'rbi', 'bb']) total[key] += line[key] ?? 0;
+  }
+  for (const p of mine.pitchers) {
+    const line = game.pitching?.[p.id];
+    if (!line) continue;
+    const total = box.players[p.id] ??= { outs: 0, er: 0, h: 0, bb: 0, k: 0 };
+    for (const key of ['outs', 'er', 'h', 'bb', 'k']) total[key] += line[key];
+  }
+  const nextMonth = number < schedule.length ? gameDate(state.season, number + 1, schedule.length).month : null;
+  if (nextMonth !== month) closeMonth(month);
+}
+
+// 월간 MVP: 타자는 안타·홈런·타점·볼넷, 투수는 이닝·탈삼진·자책점으로 매긴 점수가 가장 높은 선수.
+export function monthMvp(players, mine) {
+  const hitterScore = l => l.h + l.hr * 2 + l.rbi + l.bb * 0.5;
+  const pitcherScore = l => l.outs / 3 + l.k * 0.4 - l.er * 1.5;
+  const pick = (list, score) => list.filter(p => players[p.id]).sort((a, b) => score(players[b.id]) - score(players[a.id]))[0] ?? null;
+  const hitter = pick(mine.hitters.filter(p => players[p.id]?.ab), hitterScore);
+  const pitcher = pick(mine.pitchers.filter(p => players[p.id]?.outs), pitcherScore);
+  return { hitter: hitter?.id ?? null, pitcher: pitcher?.id ?? null };
+}
+
+export function closeMonth(month) {
+  const box = state.monthly[month];
+  const rank = rankRows().findIndex(t => t.id === state.teamId) + 1;
+  const report = { month, w: box.w, l: box.l, t: box.t, runs: box.runs, allowed: box.allowed, rank, rankBefore: state.monthStartRank ?? null, ...monthMvp(box.players, team(state.teamId)) };
+  state.monthReports ??= [];
+  state.monthReports.push(report);
+  state.monthReport = report;
+  state.monthStartRank = rank;
+}
+
 export function reportGame() {
   const game = state.currentGame;
   if (!game.finished || game.reported) return;
@@ -201,6 +253,7 @@ export function reportGame() {
   } else {
     updateStandings(game);
     state.results.unshift({ round: state.round, homeId: game.homeId, awayId: game.awayId, homeScore: game.score[game.homeId], awayScore: game.score[game.awayId], winnerId: game.winnerId });
+    recordMonth(game);
   }
   const outcome = r => (r.winnerId === null ? 0 : r.winnerId === state.teamId ? 1 : -1);
   let streak = game.winnerId === null ? 0 : game.winnerId === state.teamId ? 1 : -1;

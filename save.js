@@ -54,6 +54,10 @@ export function migrate(saved) {
   state.marketRelease ??= {};
   state.history ??= [];
   state.stats ??= {};
+  state.monthly ??= {};
+  state.monthReports ??= [];
+  state.monthReport ??= null;
+  state.monthStartRank ??= null;
   state.load ??= {};
   state.trackedFrom ??= state.round + (state.currentGame && !state.currentGame.reported ? 0 : 1);
   if (!SEASON_LENGTHS.includes(state.seasonLength)) state.seasonLength = 14;

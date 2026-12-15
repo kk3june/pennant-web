@@ -1,3 +1,4 @@
+import { SEASON_MONTHS, dateLabel, gameDate, shortDate } from '../calendar.js';
 import { offersFor, pendingContracts } from '../contract.js';
 import { SEASON_LENGTHS, playerOverall, teamRatings } from '../data.js';
 import { era, innings, josa, labels, money, ordinal } from '../format.js';
@@ -338,7 +339,7 @@ export function postseasonPanel(rank) {
 export function roundPanel(next, rank) {
   if (state.currentGame) {
     const game = state.currentGame;
-    return `<section class="panel next-card"><p class="eyebrow">${game.postseason ? '포스트시즌' : `${state.round}라운드`} · 진행 중</p>
+    return `<section class="panel next-card"><p class="eyebrow">${game.postseason ? '포스트시즌' : `${state.round}라운드 · ${dateLabel(dateOf(state.round))}`} · 진행 중</p>
       <h2>${team(game.awayId).short} ${game.score[game.awayId]} : ${game.score[game.homeId]} ${team(game.homeId).short}</h2>
       <p class="condition">${game.finished ? '경기가 끝났습니다. 결과를 확인하세요.' : `${game.inning}회 ${game.half === 'top' ? '초' : '말'} · ${game.outs}아웃`}</p>
       <button class="primary" data-action="nav" data-to="game">경기로 돌아가기 →</button></section>`;
@@ -348,7 +349,7 @@ export function roundPanel(next, rank) {
   const opponent = next.opponent;
   const pitcher = starterFor(opponent);
   return `<section class="panel next-card">
-    <p class="eyebrow">${state.round + 1}라운드 · ${next.home ? '홈' : '원정'}</p>
+    <p class="eyebrow">${state.round + 1}라운드 · ${dateLabel(dateOf(state.round + 1))} · ${next.home ? '홈' : '원정'}</p>
     <div class="matchup">${[mine, opponent].map(club => `<div>
       <span class="match-icon" style="--club:${club.color}">${club.short.slice(0, 1)}</span>
       <strong>${club.short}</strong><span>${starterFor(club).name} · ${handLabel(starterFor(club))}</span><span>종합 ${ratingsOf(club).overall} · 타격 ${ratingsOf(club).batting} · 투수 ${ratingsOf(club).pitching}</span>
@@ -432,7 +433,7 @@ export function inboxPanel() {
 }
 
 export function recentPanel() {
-  return `<section class="panel recent"><div class="panel-heading"><div><p class="eyebrow">RECENT GAMES</p><h2>경기 기록</h2></div></div>${state.results.length ? state.results.map(r => `<div class="recent-row"><span>${r.round}R</span><strong>${team(r.awayId).short} ${r.awayScore} : ${r.homeScore} ${team(r.homeId).short}</strong><em class="${r.winnerId === state.teamId ? 'win' : ''}">${r.winnerId === null ? '무' : r.winnerId === state.teamId ? '승' : '패'}</em></div>`).join('') : '<p class="empty">아직 치른 경기가 없습니다.</p>'}</section>`;
+  return `<section class="panel recent"><div class="panel-heading"><div><p class="eyebrow">RECENT GAMES</p><h2>경기 기록</h2></div></div>${state.results.length ? state.results.map(r => `<div class="recent-row"><span title="${r.round}라운드">${shortDate(dateOf(r.round))}</span><strong>${team(r.awayId).short} ${r.awayScore} : ${r.homeScore} ${team(r.homeId).short}</strong><em class="${r.winnerId === state.teamId ? 'win' : ''}">${r.winnerId === null ? '무' : r.winnerId === state.teamId ? '승' : '패'}</em></div>`).join('') : '<p class="empty">아직 치른 경기가 없습니다.</p>'}</section>`;
 }
 
 export function standingsPanel() {
@@ -460,14 +461,65 @@ export function goalPanel() {
     <p class="card-note">목표를 달성하면 신뢰도가 오르고 다음 오프시즌에 27세 이하 선수의 성장 폭이 커집니다.</p></section>`;
 }
 
+export const dateOf = number => gameDate(state.season, number, schedule.length);
+
+export function calendarMeta() {
+  if (state.postseason) return '10월 · 포스트시즌';
+  if (state.round >= schedule.length) return '정규시즌 종료';
+  return `다음 경기 ${dateLabel(dateOf(state.round + 1))}`;
+}
+
+// 시즌 진행 막대: 4~9월 칸마다 그달 내 성적, 지금 위치 표시
+export function calendarPanel() {
+  const done = Math.min(state.round, schedule.length);
+  const months = SEASON_MONTHS.map(month => {
+    const games = Array.from({ length: schedule.length }, (_, i) => i + 1).filter(n => dateOf(n).month === month);
+    const played = games.filter(n => n <= done).length;
+    const box = state.monthly?.[month];
+    const status = played === 0 ? 'upcoming' : played === games.length ? 'done' : 'current';
+    return `<li class="month month-${status}" style="--fill:${games.length ? played / games.length * 100 : 0}%"><span>${month}월</span><i></i><small>${box ? `${box.w}승 ${box.l}패${box.t ? ` ${box.t}무` : ''}` : `${games.length}경기`}</small></li>`;
+  }).join('');
+  return `<section class="panel calendar-panel"><div class="panel-heading"><div><p class="eyebrow">SEASON CALENDAR</p><h2>${calendarMeta()}</h2></div><span class="subtle">${done} / ${schedule.length}경기</span></div>
+    <ol class="season-months" aria-label="월별 시즌 진행">${months}</ol></section>`;
+}
+
+const hitterLine = l => `타율 ${l.ab ? (l.h / l.ab).toFixed(3).replace(/^0/, '') : '—'} · ${l.hr}홈런 · ${l.rbi}타점`;
+const pitcherLine = l => `평균자책 ${era(l)} · ${innings(l.outs)}이닝 · ${l.k}탈삼진`;
+
+// 월간 결산. 확인을 누를 때까지 홈 맨 위에 둔다.
+export function monthReportPanel() {
+  const r = state.monthReport;
+  if (!r) return '';
+  const mine = team(state.teamId);
+  const players = state.monthly?.[r.month]?.players ?? {};
+  const name = id => [...mine.hitters, ...mine.pitchers].find(p => p.id === id)?.name ?? '—';
+  const change = r.rankBefore === null ? `개막 첫 달 ${r.rank}위` : r.rankBefore === r.rank ? `${r.rank}위 유지` : `${r.rankBefore}위 → ${r.rank}위 ${r.rank < r.rankBefore ? '▲' : '▼'}`;
+  return `<section class="panel month-report"><div class="panel-heading"><div><p class="eyebrow">MONTHLY REPORT</p><h2>${r.month}월 결산</h2></div><button data-action="dismiss-month">확인</button></div>
+    <p class="month-summary"><b>${r.w}승 ${r.l}패${r.t ? ` ${r.t}무` : ''}</b> · 득점 ${r.runs} / 실점 ${r.allowed} · ${change}</p>
+    ${r.hitter ? `<div class="recent-row"><strong>월간 MVP 타자 · ${name(r.hitter)}</strong>${hitterLine(players[r.hitter])}</div>` : ''}
+    ${r.pitcher ? `<div class="recent-row"><strong>월간 MVP 투수 · ${name(r.pitcher)}</strong>${pitcherLine(players[r.pitcher])}</div>` : ''}
+  </section>`;
+}
+
+// 리그 화면의 월별 성적표
+export function monthlyPanel() {
+  const rows = SEASON_MONTHS.filter(m => state.monthly?.[m]).map(m => {
+    const box = state.monthly[m];
+    const report = state.monthReports?.find(r => r.month === m);
+    return `<tr><th>${m}월</th><td>${box.w}-${box.l}${box.t ? `-${box.t}` : ''}</td><td>${box.runs}</td><td>${box.allowed}</td><td>${report ? `${report.rank}위` : '진행 중'}</td></tr>`;
+  }).join('');
+  return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">MONTHLY</p><h2>월별 성적</h2></div></div>
+    ${rows ? `<div class="table-wrap"><table class="month-table"><thead><tr><th>월</th><th>승-패</th><th>득점</th><th>실점</th><th>월말 순위</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="empty">첫 경기 후 월별 성적이 표시됩니다.</p>'}</section>`;
+}
+
 export function renderView(view, next, rank) {
   if (view === 'squad') return `<div class="content-grid"><div>${moralePanel()}${renderLineup()}</div><div class="league-side">${moraleSummary()}${ratingsPanel()}</div></div>`;
   if (view === 'tactics') return `<div class="content-grid"><div>${renderTactics()}</div><div class="league-side">${ratingsPanel()}</div></div>`;
   if (view === 'contracts') return `<div class="content-grid"><div>${negotiationPanel() || contractsOverview()}</div><div class="league-side">${financePanel()}${moraleSummary()}</div></div>`;
   if (view === 'market') return `<div class="content-grid"><div>${marketPanel() || closedMarket()}</div><div class="league-side">${financePanel()}</div></div>`;
-  if (view === 'league') return `<div class="content-grid"><div>${standingsPanel()}${recentPanel()}</div><div class="league-side">${seasonPanel()}</div></div>`;
+  if (view === 'league') return `<div class="content-grid"><div>${standingsPanel()}${monthlyPanel()}${recentPanel()}</div><div class="league-side">${seasonPanel()}</div></div>`;
   if (view === 'club') return `<div class="content-grid"><div>${goalPanel()}${offseasonPanel()}${seasonLengthPanel()}</div><div class="league-side">${financePanel()}${ratingsPanel()}</div></div>`;
-  return `<div class="content-grid"><div>${inboxPanel()}${recentPanel()}</div><div class="league-side">${roundPanel(next, rank)}${standingsPanel()}</div></div>`;
+  return `<div class="content-grid"><div>${monthReportPanel()}${inboxPanel()}${recentPanel()}</div><div class="league-side">${roundPanel(next, rank)}${calendarPanel()}${standingsPanel()}</div></div>`;
 }
 
 export function renderDashboard() {
@@ -478,7 +530,7 @@ export function renderDashboard() {
   const view = VIEWS.some(([id]) => id === state.view) ? state.view : 'home';
   const badges = { contracts: pendingContracts(mine).length, squad: squadMorale(mine).unhappy + squadMorale(mine).requests, home: inboxItems().length };
   const nav = `<nav class="side-nav" aria-label="구단 메뉴">${VIEWS.map(([id, label]) => `<button data-action="view" data-view="${id}" class="${view === id ? 'selected' : ''}" aria-current="${view === id ? 'page' : 'false'}">${label}${badges[id] ? `<span class="nav-badge">${badges[id]}</span>` : ''}</button>`).join('')}</nav>`;
-  return `<div class="shell"><header class="topbar"><div class="top-left">${brandButton()}${view !== 'home' ? backButton() : ''}</div><span class="top-meta">SEASON ${String(state.season).padStart(2, '0')} <span class="divider">/</span> ${state.round} OF ${schedule.length} GAMES</span></header>
+  return `<div class="shell"><header class="topbar"><div class="top-left">${brandButton()}${view !== 'home' ? backButton() : ''}</div><span class="top-meta">SEASON ${String(state.season).padStart(2, '0')} <span class="divider">/</span> ${calendarMeta()} <span class="divider">/</span> ${state.round} OF ${schedule.length} GAMES</span></header>
   <div class="manager">${nav}<main>
   <section class="club-strip" style="--club:${mine.color}"><span class="match-icon">${mine.short.slice(0, 1)}</span><div><h1>${mine.name}</h1><p><b>${ordinal(rank)}</b> · ${rec.w}승 ${rec.l}패 ${rec.t}무 · 사기 ${squadMorale(mine).label}<span class="strip-goal"> · 목표 ${GOALS[state.goal].text}</span></p></div><span class="next-chip">${next ? `다음 · ${next.home ? '홈' : '원정'} ${next.opponent.short}` : '정규시즌 종료'}</span></section>
   ${state.currentGame ? `<button class="live-banner" data-action="nav" data-to="game"><span>${state.currentGame.finished ? '경기 종료 · 결과 확인' : '경기 진행 중'} · ${team(state.currentGame.awayId).short} ${state.currentGame.score[state.currentGame.awayId]} : ${state.currentGame.score[state.currentGame.homeId]} ${team(state.currentGame.homeId).short}</span><strong>경기로 돌아가기 →</strong></button>` : ''}
