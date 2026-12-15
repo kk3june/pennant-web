@@ -132,10 +132,14 @@ export function developPlayers(clubs, stats, season, seed, options = {}) {
     // 출전으로 인정하는 기준은 14경기 시즌 기준값을 시즌 길이에 비례해 늘린다.
     const scale = (options.seasonGames ?? 14) / 14;
     const played = group === 'hitters' ? (line?.ab ?? 0) >= 30 * scale : (line?.faced ?? 0) >= 40 * scale;
-    const bonus = (played && p.age <= 27 ? 0.8 : 0) + (club.id === options.boostTeamId && p.age <= 27 ? 1 : 0);
+    const boost = club.id === options.boostTeamId && p.age <= 27 ? 1 : 0;
+    const bonus = (played && p.age <= 27 ? 0.8 : 0) + boost;
     let total = 0;
     for (const key of RATING_KEYS[group]) {
-      const delta = Math.round(ageCurve(p.age) + bonus + random() * 4 - 2);
+      // trained: 성장은 시즌 중 훈련으로 이미 받았으므로 시즌 말에는 노화 하락과 작은 변동만 남긴다.
+      const delta = options.trained
+        ? Math.round(Math.min(0, ageCurve(p.age)) + boost + random() * 2 - 1)
+        : Math.round(ageCurve(p.age) + bonus + random() * 4 - 2);
       const next = Math.max(25, Math.min(99, p[key] + delta));
       total += next - p[key];
       p[key] = next;

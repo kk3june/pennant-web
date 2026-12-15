@@ -326,6 +326,7 @@ document.getElementById('app').addEventListener('click', (e) => {
   if (action === 'live-tactic') { stop(); changeTactic(state.currentGame, state.teamId, button.dataset.group, button.dataset.value); persist(); render(); }
   if (action === 'continue') { stop(); state.currentGame = null; state.gameHidden = false; state.view = 'home'; persist(); render(); }
   if (action === 'reset') { stop(); openDialog({ kind: 'reset', returnFocus: '[data-action="reset"]' }); }
+  if (action === 'training-team' || action === 'training-intensity') { state.training[action === 'training-team' ? 'team' : 'intensity'] = button.dataset.value; persist(); render(); }
   if (action === 'dismiss-month') { state.monthReport = null; persist(); render(); }
   if (action === 'dialog-cancel') closeDialog();
   if (action === 'export') exportLeague();
@@ -339,6 +340,11 @@ document.getElementById('app').addEventListener('click', (e) => {
 
 document.getElementById('app').addEventListener('change', (e) => {
   if (e.target.dataset?.import !== undefined) { importLeague(e.target); return; }
+  if (e.target.dataset?.trainFocus) {
+    const id = e.target.dataset.trainFocus;
+    if (e.target.value) state.training.focus[id] = e.target.value; else delete state.training.focus[id];
+    persist(); render(); return;
+  }
   if (state.currentGame) shownPitches = null;
   const { player, order } = e.target.dataset ?? {};
   if (player && order) {

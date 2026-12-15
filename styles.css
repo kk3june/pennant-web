@@ -461,3 +461,18 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .coach-note { display: grid; gap: 3px; margin-top: 8px; padding: 9px 11px; border-left: 3px solid #e0ad6b; background: #1d2b2a; border-radius: 4px; }
 .coach-note strong { color: #f3d6ab; font-size: 13px; }
 .coach-note span { color: #c9d4cf; font-size: 12px; }
+.training-view { display: grid; gap: 16px; }
+.training-row { display: grid; grid-template-columns: minmax(110px, 1.2fr) auto 1.4fr minmax(150px, 1.3fr); gap: 4px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid #2c3b3b; }
+.training-who { display: grid; }
+.training-who small, .fast-keys { color: #8ea39c; font-size: 11px; }
+.potential { padding: 3px 8px; border-radius: 10px; background: #2c3b3b; font-size: 11px; font-weight: 800; color: #c9d4cf; text-align: center; }
+.potential-S { background: #5a3f1a; color: #ffd89a; }
+.potential-A { background: #2d4a35; color: #b9e6c1; }
+.potential-D { background: #3a2b2b; color: #d9b5ad; }
+.training-focus { display: grid; gap: 3px; font-size: 11px; color: #8ea39c; }
+.training-focus select { padding: 5px; border-radius: 6px; background: #172a29; color: #e7e8d9; border: 1px solid #3f5a55; }
+.training-progress { grid-column: 3 / 5; height: 5px; border-radius: 3px; background: #2c3b3b; overflow: hidden; }
+.training-progress i { display: block; height: 100%; background: #e0ad6b; }
+.training-row > small:not(.fast-keys) { grid-column: 1 / -1; font-size: 11px; color: #9fb3ac; }
+.training-gains { color: #b9e6c1 !important; }
+@media (max-width: 640px) { .training-row { grid-template-columns: 1fr auto; } .fast-keys, .training-focus, .training-progress { grid-column: 1 / -1; } }

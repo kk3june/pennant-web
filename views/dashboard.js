@@ -1,5 +1,6 @@
 import { SEASON_MONTHS, dateLabel, gameDate, shortDate } from '../calendar.js';
 import { TRAITS, traitOf, traitShift } from '../traits.js';
+import { FOCUS_RATE, INTENSITY, RATING_NAMES, TEAM_FOCUS, fastKeys, groupOf, potentialOf, seasonXp } from '../training.js';
 import { offersFor, pendingContracts } from '../contract.js';
 import { SEASON_LENGTHS, playerOverall, teamRatings } from '../data.js';
 import { era, innings, josa, labels, money, ordinal } from '../format.js';
@@ -406,7 +407,7 @@ export function offseasonPanel() {
 
 export const VIEWS = [
   ['home', '홈'], ['squad', '라커룸'], ['tactics', '전술'], ['contracts', '연봉 협상'],
-  ['market', '이적시장'], ['league', '리그'], ['club', '구단']
+  ['training', '훈련'], ['market', '이적시장'], ['league', '리그'], ['club', '구단']
 ];
 
 export function inboxItems() {
@@ -516,6 +517,7 @@ export function monthReportPanel() {
     <p class="month-summary"><b>${r.w}승 ${r.l}패${r.t ? ` ${r.t}무` : ''}</b> · 득점 ${r.runs} / 실점 ${r.allowed} · ${change}</p>
     ${r.hitter ? `<div class="recent-row"><strong>월간 MVP 타자 · ${name(r.hitter)}</strong>${hitterLine(players[r.hitter])}</div>` : ''}
     ${r.pitcher ? `<div class="recent-row"><strong>월간 MVP 투수 · ${name(r.pitcher)}</strong>${pitcherLine(players[r.pitcher])}</div>` : ''}
+    ${(() => { const rows = Object.entries(seasonGains(g => g.month === r.month)).map(([id, row]) => [[...mine.hitters, ...mine.pitchers].find(p => p.id === id), row]).filter(([p]) => p).sort((a, b) => Object.values(b[1]).reduce((x, y) => x + y, 0) - Object.values(a[1]).reduce((x, y) => x + y, 0)).slice(0, 3); return rows.length ? `<div class="recent-row"><strong>이달의 성장</strong>${rows.map(([p, row]) => `${p.name} ${gainText(p, row)}`).join(' / ')}</div>` : ''; })()}
     ${(r.discoveries ?? []).map(d => { const p = [...mine.hitters, ...mine.pitchers].find(x => x.id === d.id); const line = players[d.id]; return p ? `<div class="coach-note"><strong>코치 보고 · ${p.name}</strong><span>${TRAITS[d.trait].name}: ${TRAITS[d.trait].hint}. ${r.month}월 ${p.position ? hitterLine(line) : pitcherLine(line)}</span></div>` : ''; }).join('')}
   </section>`;
 }
@@ -531,10 +533,53 @@ export function monthlyPanel() {
     ${rows ? `<div class="table-wrap"><table class="month-table"><thead><tr><th>월</th><th>승-패</th><th>득점</th><th>실점</th><th>월말 순위</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="empty">첫 경기 후 월별 성적이 표시됩니다.</p>'}</section>`;
 }
 
+// 이번 시즌 훈련으로 오른 능력치 요약: { id: { key: n } }
+export function seasonGains(filter = () => true) {
+  const out = {};
+  for (const g of state.training?.gains ?? []) if (filter(g)) { const row = out[g.id] ??= {}; row[g.key] = (row[g.key] ?? 0) + 1; }
+  return out;
+}
+
+const gainText = (p, row) => Object.entries(row ?? {}).sort((a, b) => b[1] - a[1]).map(([key, n]) => `${RATING_NAMES[groupOf(p)][key]} +${n}`).join(' · ');
+
+function trainingRow(p) {
+  const plan = state.training;
+  const names = RATING_NAMES[groupOf(p)];
+  const focus = plan.focus[p.id] ?? '';
+  const potential = potentialOf(p);
+  const progress = focus ? Math.round((plan.progress[p.id]?.[focus] ?? 0) * 100) : null;
+  const perSeason = focus ? seasonXp(p, focus, plan) : null;
+  const gains = gainText(p, seasonGains(g => g.id === p.id)[p.id]);
+  return `<div class="training-row">
+    <div class="training-who"><strong>${p.name}</strong><small>${p.position ?? '투수'} · ${p.age}세</small></div>
+    <span class="potential potential-${potential.grade}" title="성장 속도 ×${potential.rate}">잠재력 ${potential.grade}</span>
+    <small class="fast-keys">잘 느는 능력 · ${fastKeys(p).map(k => names[k]).join('·')}</small>
+    <label class="training-focus">개인 훈련<select data-train-focus="${p.id}" aria-label="${p.name} 개인 훈련">
+      <option value="">없음(고르게)</option>${Object.entries(names).map(([key, name]) => `<option value="${key}" ${focus === key ? 'selected' : ''}>${name} (${p[key]})</option>`).join('')}
+    </select></label>
+    ${focus ? `<div class="training-progress" title="다음 +1까지"><i style="width:${progress}%"></i></div><small>${names[focus]} 시즌당 약 +${perSeason.toFixed(1)}</small>` : '<small class="subtle">능력치를 고르면 그 능력치가 ×' + FOCUS_RATE + ' 빨리 자랍니다</small>'}
+    ${gains ? `<small class="training-gains">이번 시즌 ${gains}</small>` : ''}
+  </div>`;
+}
+
+export function trainingPanel() {
+  const plan = state.training;
+  const mine = team(state.teamId);
+  const buttons = (action, options, current) => `<div class="season-length" role="group">${Object.entries(options).map(([key, o]) => `<button data-action="${action}" data-value="${key}" class="${current === key ? 'selected' : ''}" aria-pressed="${current === key}">${o.name}</button>`).join('')}</div>`;
+  return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">TEAM TRAINING</p><h2>팀 훈련</h2></div></div>
+    ${buttons('training-team', TEAM_FOCUS, plan.team)}<p class="card-note">${TEAM_FOCUS[plan.team].note}</p>
+    <h3>강도</h3>${buttons('training-intensity', INTENSITY, plan.intensity)}<p class="card-note">${INTENSITY[plan.intensity].note}</p>
+    <p class="card-note">훈련은 매 경기일마다 쌓이고 능력치가 1씩 오릅니다. 어릴수록, 잠재력이 높을수록, 잘 느는 능력일수록 빨리 자랍니다. 시즌이 끝나면 나이에 따른 하락만 반영됩니다.</p></section>
+  <section class="panel"><div class="panel-heading"><div><p class="eyebrow">INDIVIDUAL</p><h2>개인 훈련</h2></div></div>
+    <h3>타자</h3>${mine.hitters.map(trainingRow).join('')}
+    <h3>투수</h3>${mine.pitchers.map(trainingRow).join('')}</section>`;
+}
+
 export function renderView(view, next, rank) {
   if (view === 'squad') return `<div class="content-grid"><div>${moralePanel()}${renderLineup()}</div><div class="league-side">${moraleSummary()}${ratingsPanel()}</div></div>`;
   if (view === 'tactics') return `<div class="content-grid"><div>${renderTactics()}</div><div class="league-side">${ratingsPanel()}</div></div>`;
   if (view === 'contracts') return `<div class="content-grid"><div>${negotiationPanel() || contractsOverview()}</div><div class="league-side">${financePanel()}${moraleSummary()}</div></div>`;
+  if (view === 'training') return `<div class="training-view">${trainingPanel()}</div>`;
   if (view === 'market') return `<div class="content-grid"><div>${marketPanel() || closedMarket()}</div><div class="league-side">${financePanel()}</div></div>`;
   if (view === 'league') return `<div class="content-grid"><div>${standingsPanel()}${monthlyPanel()}${recentPanel()}</div><div class="league-side">${seasonPanel()}</div></div>`;
   if (view === 'club') return `<div class="content-grid"><div>${goalPanel()}${offseasonPanel()}${seasonLengthPanel()}</div><div class="league-side">${financePanel()}${ratingsPanel()}</div></div>`;

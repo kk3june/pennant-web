@@ -35,6 +35,16 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   assert.match(root.innerHTML, /data-value="28" class="selected"/);
   click('select', { id: '4' });
   assert.match(root.innerHTML, /OF 28 GAMES/);
+  // 훈련: 개인 훈련을 지정하면 그 능력치가 시즌 중에 오른다.
+  click('view', { view: 'training' });
+  assert.match(root.innerHTML, /팀 훈련/);
+  assert.match(root.innerHTML, /잠재력 [SABCD]/);
+  const young = saved().teams[4].hitters.filter(p => p.age <= 25).sort((a, b) => a.age - b.age)[0];
+  listeners.change({ target: { dataset: { trainFocus: young.id }, value: 'power' } });
+  assert.equal(saved().training.focus[young.id], 'power');
+  click('training-team', { value: 'batting' });
+  assert.equal(saved().training.team, 'batting');
+  click('view', { view: 'home' });
   assert.match(root.innerHTML, /다음 경기 4월 1일\(수\)/);
   assert.match(root.innerHTML, /SEASON CALENDAR/);
 
@@ -53,6 +63,9 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   }
   const season = saved();
   assert.equal(season.round, 28);
+  const grown = season.teams[4].hitters.find(p => p.id === young.id);
+  assert.ok(grown.power > young.power, `${young.power} → ${grown.power}`);
+  assert.ok(season.training.gains.some(g => g.id === young.id && g.key === 'power'));
   // 월간 결산: 4~9월 여섯 번, 성적 합계는 시즌 성적과 같고 선수 월별 기록 합은 시즌 기록과 같다.
   assert.equal(season.monthReports.length, 6);
   assert.deepEqual(season.monthReports.map(r => r.month), [4, 5, 6, 7, 8, 9]);

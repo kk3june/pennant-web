@@ -1,5 +1,6 @@
 import { gameDate } from './calendar.js';
 import { traitOf, traitShift } from './traits.js';
+import { DEFAULT_TRAINING, trainRound } from './training.js';
 import { pendingContracts, startNegotiation } from './contract.js';
 import { developPlayers, makeFreeAgents, rng, teamRatings } from './data.js';
 import { money } from './format.js';
@@ -141,7 +142,7 @@ export function startNextSeason() {
     champion: ps.champion, finish: postseasonFinish(state.teamId), goal: ps.goal.id, achieved: ps.goal.achieved, ...state.standings[state.teamId] });
   settleFinances(teams, id => rows.findIndex(t => t.id === id) + 1, postseasonFinish, rng(8800 + state.season));
   state.season++;
-  const changes = developPlayers(teams, state.stats, state.season, 7000 + state.season * 131, { boostTeamId: ps.goal.achieved ? state.teamId : null, seasonGames: schedule.length });
+  const changes = developPlayers(teams, state.stats, state.season, 7000 + state.season * 131, { boostTeamId: ps.goal.achieved ? state.teamId : null, seasonGames: schedule.length, trained: true });
   state.postseason = null;
   state.goal = nextGoal(state.history[0]);
   for (const change of changes.filter(c => c.kind === 'retire' && c.teamId === state.teamId)) {
@@ -161,6 +162,11 @@ export function startNextSeason() {
   state.load = {};
   state.stats = {};
   state.results = [];
+  state.training ??= structuredClone(DEFAULT_TRAINING);
+  state.training.gains = [];
+  const alive = new Set(teams.flatMap(c => [...c.hitters, ...c.pitchers]).map(p => p.id));
+  for (const id of Object.keys(state.training.progress)) if (!alive.has(id)) delete state.training.progress[id];
+  for (const id of Object.keys(state.training.focus)) if (!alive.has(id)) delete state.training.focus[id];
   state.monthly = {};
   state.monthReports = [];
   state.monthReport = null;
@@ -197,7 +203,18 @@ export function playRound() {
     else updateStandings(simulateGame(team(homeId), team(awayId), options));
   }
   state.round++;
+  runTraining();
   persist();
+}
+
+// 라운드마다 모든 구단이 훈련한다. 내 구단의 성장 기록은 월별로 남긴다.
+export function runTraining() {
+  state.training ??= structuredClone(DEFAULT_TRAINING);
+  const plan = state.training;
+  const gains = trainRound(teams, { teamId: state.teamId, plan, seasonGames: schedule.length, progress: plan.progress, random: rng(6100 + state.season * 1000 + state.round) });
+  const month = gameDate(state.season, state.round, schedule.length).month;
+  for (const g of gains) if (g.teamId === state.teamId) plan.gains.push({ id: g.id, key: g.key, month });
+  if (plan.team === 'rest') for (const p of team(state.teamId).pitchers) state.load[p.id] = Math.max(0, (state.load[p.id] ?? 0) - 4);
 }
 
 // 월별 기록: 내 구단의 그달 성적과 선수 기록. 그달 마지막 경기가 끝나면 월간 결산을 만든다.
