@@ -4,7 +4,7 @@ import { josa, labels, money, ordinal } from '../format.js';
 import { GOALS, postseasonFinish, postseasonPairs, rankRows, ratingsOf, seasonBlocker, starterFor } from '../league.js';
 import { acquisitionCost, payroll } from '../market.js';
 import { concerns, expectedRole, isUnhappy, leaders, moodLabel, moodOf, moodTone, playShare, squadMood } from '../morale.js';
-import { fatigueLimit } from '../sim.js';
+import { PITCH_TYPES, fatigueLimit, repertoire } from '../sim.js';
 import { schedule, state, team, teams } from '../store.js';
 import { playerSprite } from './game.js';
 
@@ -185,6 +185,10 @@ export function renderStandings() {
   return `<div class="table-wrap"><table class="standings"><thead><tr><th>#</th><th>구단</th><th>승</th><th>패</th><th>무</th><th>득실</th><th>종합</th></tr></thead><tbody>${rankRows().map((row, i) => `<tr class="${row.id === state.teamId ? 'mine' : ''}"><td>${i + 1}</td><td><span class="team-dot" style="background:${row.color}"></span>${row.short}</td><td>${row.w}</td><td>${row.l}</td><td>${row.t}</td><td>${row.runs - row.allowed > 0 ? '+' : ''}${row.runs - row.allowed}</td><td>${ratingsOf(row).overall}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
+export function pitchNames(pitcher) {
+  return repertoire(pitcher).map(type => PITCH_TYPES[type].name).join('·');
+}
+
 export function playerPlan(player, plan, open = false) {
   const batting = player.position !== undefined;
   const choices = tacticOptions[batting ? 0 : 1].choices;
@@ -248,7 +252,7 @@ export function playerCard(p, index, mine, bench = false) {
     </header>
     <small>${seasonLine(p)} · 종합 ${playerOverall(p)} · 연봉 ${money(p.salary)}</small>
     <small class="role-line">${expectedRole(mine, p)} 기대${leaders(mine).includes(p) ? ' · 리더' : ''}${concerns(mine, p).length ? ` · ${concerns(mine, p).join(' · ')}` : ''}</small>
-    ${p.position ? '' : `<div class="condition">${readiness(p, state.load)}</div>`}
+    ${p.position ? '' : `<div class="condition">${readiness(p, state.load)}</div><small class="repertoire">구종 · ${pitchNames(p)}</small>`}
     ${playerPlan(p, state.tactics)}
   </article>`;
 }
@@ -336,7 +340,7 @@ export function roundPanel(next, rank) {
       <span class="match-icon" style="--club:${club.color}">${club.short.slice(0, 1)}</span>
       <strong>${club.short}</strong><span>${starterFor(club).name} · ${handLabel(starterFor(club))}</span><span>종합 ${ratingsOf(club).overall} · 타격 ${ratingsOf(club).batting} · 투수 ${ratingsOf(club).pitching}</span>
     </div>`).join('<span class="versus">VS</span>')}</div>
-    <p class="condition">상대 선발 · 구위 ${pitcher.stuff} / 제구 ${pitcher.control} / 변화구 ${pitcher.breaking}</p>
+    <p class="condition">상대 선발 · 구위 ${pitcher.stuff} / 제구 ${pitcher.control} / 변화구 ${pitcher.breaking} · ${pitchNames(pitcher)}</p>
     <p class="condition">내 선발 · ${readiness(starterFor(mine), state.load)}</p>
     ${seasonBlocker() ? `<p class="pause-hint">${seasonBlocker()} · 해결해야 시즌을 시작할 수 있습니다. <button class="link-button" data-action="view" data-view="${pendingContracts(team(state.teamId)).length ? 'contracts' : 'market'}">해결하러 가기 ›</button></p>` : ''}
     <button class="primary" data-action="play" ${seasonBlocker() ? 'disabled' : ''}>경기 시작 →</button>

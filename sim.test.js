@@ -400,3 +400,30 @@ test('실책은 아웃이 될 타구에서 나오고, 타자는 1루·주자는 
   const perTeam = errors / games / 2;
   assert.ok(perTeam > 0.35 && perTeam < 0.9, `팀당 경기당 실책 ${perTeam}`);
 });
+
+test('투수는 직구와 변화구 능력치만큼의 변화구를 던지고, 공마다 구종·구속이 기록된다', async () => {
+  const { repertoire, PITCH_TYPES, choosePitch } = await import('./sim.js');
+  const teams = createTeams();
+  for (const p of teams.flatMap(c => c.pitchers)) {
+    const list = repertoire(p);
+    assert.equal(list[0], 'FF');
+    assert.equal(list.length, 1 + (p.breaking >= 70 ? 3 : p.breaking >= 55 ? 2 : 1));
+    assert.equal(new Set(list).size, list.length);
+    assert.deepEqual(repertoire(structuredClone(p)), list, '저장했다 불러와도 같은 구종');
+  }
+  const game = simulateGame(teams[0], teams[1], { seed: 7 });
+  for (const e of game.events.filter(x => x.pitchTypes)) {
+    assert.equal(e.pitchTypes.length, e.pitches.length);
+    const pitcher = [...teams[0].pitchers, ...teams[1].pitchers].find(p => p.id === e.pitcherId);
+    for (const [type, speed] of e.pitchTypes) {
+      assert.ok(repertoire(pitcher).includes(type));
+      assert.ok(speed >= 105 && speed <= 160, `${PITCH_TYPES[type].name} ${speed}`);
+    }
+  }
+  // 불리한 카운트(3볼 0스트라이크)에서는 유리한 카운트(0볼 2스트라이크)보다 직구가 많다.
+  let seed = 1;
+  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const pitcher = teams[2].pitchers[0];
+  const share = (b, s) => Array.from({ length: 2000 }, () => choosePitch(pitcher, b, s, random)).filter(t => t === 'FF').length / 2000;
+  assert.ok(share(3, 0) > share(0, 2) + 0.2);
+});

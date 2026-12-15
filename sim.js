@@ -37,34 +37,88 @@ export function matchup(hitter, pitcher) {
 const BATTING_EFFECTS = { balanced: {}, contact: { chase: -0.03, contact: 0.05, hit: 0.02, power: -0.05 }, power: { swing: 0.04, contact: -0.06, hit: -0.01, power: 0.06 } };
 const PITCHING_EFFECTS = { balanced: {}, attack: { zone: -0.03, contact: -0.05, power: 0.02 }, control: { zone: 0.06, contact: 0.03, hit: 0.02 } };
 
-// 공 하나마다 존 안/밖, 스윙, 컨택, 파울, 인플레이를 판정한다.
-// 투구 기록: B 볼, C 루킹 스트라이크, S 헛스윙, F 파울, X 인플레이
+// 구종. zone: 스트라이크존 진입, look: 존 안 공에 방망이가 덜 나감, chase: 존 밖 유인, contact: 맞히기,
+// gb: 땅볼 쪽으로, power: 장타, split: 반대 손 타자 상대 추가 효과, speed: 직구 대비 구속 차이(km/h)
+export const PITCH_TYPES = {
+  FF: { name: '직구', zone: 0.04, look: 0, chase: -0.04, contact: 0.04, gb: -0.04, power: 0.004, speed: 0 },
+  SL: { name: '슬라이더', zone: -0.06, look: 0, chase: 0.07, contact: -0.05, gb: 0.02, power: -0.008, speed: -12 },
+  CU: { name: '커브', zone: -0.05, look: -0.12, chase: 0.03, contact: -0.03, gb: 0.03, power: -0.01, speed: -24 },
+  CH: { name: '체인지업', zone: -0.05, look: 0, chase: 0.05, contact: -0.02, gb: 0.04, power: -0.012, speed: -16, split: { contact: -0.05, chase: 0.03 } },
+  FS: { name: '포크', zone: -0.09, look: 0, chase: 0.08, contact: -0.06, gb: 0.08, power: -0.015, speed: -13 },
+  FC: { name: '커터', zone: 0.01, look: 0, chase: 0.02, contact: -0.02, gb: 0.06, power: -0.008, speed: -6 }
+};
+const SECONDARY = ['SL', 'CU', 'CH', 'FS', 'FC'];
+
+function idHash(id) {
+  let h = 2166136261;
+  for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+
+// 투수의 구종 목록. 직구에 변화구 능력치에 따라 1~3개를 더한다. ID로 정해지므로 저장하지 않아도 같다.
+export function repertoire(pitcher) {
+  const count = pitcher.breaking >= 70 ? 3 : pitcher.breaking >= 55 ? 2 : 1;
+  const start = idHash(pitcher.id ?? pitcher.name) % SECONDARY.length;
+  const step = 1 + (idHash(`${pitcher.id}:step`) % 2);
+  const list = [];
+  for (let i = 0; list.length < count; i += step) {
+    const type = SECONDARY[(start + i) % SECONDARY.length];
+    if (!list.includes(type)) list.push(type);
+    if (i > 20) break;
+  }
+  return ['FF', ...list];
+}
+
+// 직구 구속은 구위에 따라 약 138~155km. 변화구는 구종마다 느리다.
+export function pitchSpeed(pitcher, type, random) {
+  const base = 138 + (pitcher.stuff - 48) * 0.45;
+  return Math.round(base + PITCH_TYPES[type].speed + (random() - 0.5) * 4);
+}
+
+// 볼카운트에 따라 구종을 고른다. 유리하면 변화구, 불리하면 직구가 많다.
+export function choosePitch(pitcher, balls, strikes, random, pitching = 'balanced') {
+  const list = repertoire(pitcher);
+  const behind = balls >= 2 && balls > strikes;
+  const ahead = strikes > balls;
+  let fastball = 0.52 + (behind ? 0.2 : 0) - (ahead ? 0.14 : 0) + (pitching === 'attack' ? 0.08 : 0) - (pitcher.breaking - 60) * 0.004;
+  fastball = Math.max(0.2, Math.min(0.85, fastball));
+  if (random() < fastball) return 'FF';
+  return list[1 + Math.floor(random() * (list.length - 1))];
+}
+
+// 공 하나마다 구종을 고르고 존 안/밖, 스윙, 컨택, 파울, 인플레이를 판정한다.
+// 투구 기록: B 볼, C 루킹 스트라이크, S 헛스윙, F 파울, X 인플레이. types에는 공마다 [구종, 구속]을 담는다.
 export function simulateAtBat(hitter, pitcher, batting, pitching, random, scoring) {
   const m = matchup(hitter, pitcher).score / 100;
   const bat = BATTING_EFFECTS[batting] ?? {};
   const pit = PITCHING_EFFECTS[pitching] ?? {};
   let balls = 0, strikes = 0, pitches = '';
+  const types = [];
   while (pitches.length < 20) {
-    const zone = 0.45 + (pitcher.control - 60) * 0.004 + (pit.zone ?? 0) + (balls === 3 ? 0.1 : 0) - (strikes === 2 && balls < 2 ? 0.1 : 0);
+    const type = choosePitch(pitcher, balls, strikes, random, pitching);
+    const fx = PITCH_TYPES[type];
+    const split = fx.split && hitter.hand !== pitcher.hand ? fx.split : {};
+    types.push([type, pitchSpeed(pitcher, type, random)]);
+    const zone = 0.45 + (pitcher.control - 60) * 0.004 + (pit.zone ?? 0) + fx.zone + (balls === 3 ? 0.1 : 0) - (strikes === 2 && balls < 2 ? 0.1 : 0);
     const inZone = random() < zone;
     const swing = inZone
-      ? 0.68 + (strikes === 2 ? 0.18 : 0) + (bat.swing ?? 0)
-      : 0.3 - (hitter.eye - 60) * 0.006 + (pitcher.breaking - 60) * 0.003 + (strikes === 2 ? 0.12 : 0) + (bat.swing ?? 0) + (bat.chase ?? 0);
+      ? 0.68 + (strikes === 2 ? 0.18 : 0) + (bat.swing ?? 0) + fx.look
+      : 0.3 - (hitter.eye - 60) * 0.006 + (pitcher.breaking - 60) * 0.003 + (strikes === 2 ? 0.12 : 0) + (bat.swing ?? 0) + (bat.chase ?? 0) + fx.chase + (split.chase ?? 0);
     if (random() >= swing) {
       if (inZone) { pitches += 'C'; strikes++; } else { pitches += 'B'; balls++; }
     } else {
-      const contact = (inZone ? 0.79 : 0.52) + (hitter.contact - pitcher.stuff) * 0.004 + m * 0.15 + (bat.contact ?? 0) + (pit.contact ?? 0);
+      const contact = (inZone ? 0.79 : 0.52) + (hitter.contact - pitcher.stuff) * 0.004 + m * 0.15 + (bat.contact ?? 0) + (pit.contact ?? 0) + fx.contact + (split.contact ?? 0);
       if (random() >= contact) { pitches += 'S'; strikes++; }
       else if (random() < (inZone ? 0.4 : 0.52)) { pitches += 'F'; if (strikes < 2) strikes++; }
       else {
         pitches += 'X';
-        return { outcome: ballInPlay(hitter, pitcher, random, m, bat, pit, !inZone, scoring), pitches };
+        return { outcome: ballInPlay(hitter, pitcher, random, m, bat, pit, !inZone, scoring, fx), pitches, types };
       }
     }
-    if (balls === 4) return { outcome: 'BB', pitches };
-    if (strikes === 3) return { outcome: 'K', pitches };
+    if (balls === 4) return { outcome: 'BB', pitches, types };
+    if (strikes === 3) return { outcome: 'K', pitches, types };
   }
-  return { outcome: 'BB', pitches };
+  return { outcome: 'BB', pitches, types };
 }
 
 // 같은 상성으로 600타석을 고정 시드로 돌려 예상 타율(=투수 피안타율)·출루율·삼진율을 낸다.
@@ -89,11 +143,11 @@ export function expectedLine(hitter, pitcher, batting = 'balanced', pitching = '
   return { avg: hits / atBats, obp: onBase / trials, k: strikeouts / trials };
 }
 
-function ballInPlay(hitter, pitcher, random, m, bat, pit, chased, scoring) {
+function ballInPlay(hitter, pitcher, random, m, bat, pit, chased, scoring, fx = {}) {
   const pressure = scoring ? (hitter.clutch - pitcher.composure) * 0.002 : 0;
   const hit = 0.375 + (hitter.contact - 60) * 0.0025 - (pitcher.stuff - 60) * 0.0015 + m * 0.12 - (chased ? 0.07 : 0) + pressure + (bat.hit ?? 0) + (pit.hit ?? 0);
-  if (random() >= hit) return random() < 0.54 ? 'GO' : 'FO';
-  const homer = Math.max(0.02, 0.115 + (hitter.power - 60) * 0.004 - (pitcher.stuff - 60) * 0.001 + (bat.power ?? 0) + (pit.power ?? 0));
+  if (random() >= hit) return random() < 0.54 + (fx.gb ?? 0) ? 'GO' : 'FO';
+  const homer = Math.max(0.02, 0.115 + (hitter.power - 60) * 0.004 - (pitcher.stuff - 60) * 0.001 + (bat.power ?? 0) + (pit.power ?? 0) + (fx.power ?? 0) * 2);
   const double = 0.2 + (hitter.power - 60) * 0.002;
   const n = random();
   if (n < homer) return 'HR';
@@ -416,7 +470,7 @@ export function stepGame(game, home, away) {
   if (errorOn) note = '';
   else if (hitAndRun) ({ result, note } = applyHitAndRun(game, outcome, result, random, offense));
   else ({ outcome, result, note } = applyRunning(game, outcome, result, random, offense, batter));
-  const extra = { battingTactic, pitchingTactic, battingSource, pitchingSource, pitches: atBat.pitches, matchup: matchup(batter, pitcher).score };
+  const extra = { battingTactic, pitchingTactic, battingSource, pitchingSource, pitches: atBat.pitches, pitchTypes: atBat.types, matchup: matchup(batter, pitcher).score };
   if (hitAndRun) extra.hitAndRun = true;
   if (note) extra.note = note;
   extra.hitX = 70 + Math.round(random() * 260);

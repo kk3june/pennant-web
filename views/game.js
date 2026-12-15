@@ -1,9 +1,9 @@
 import { TEAM_INFO } from '../data.js';
 import { labels, rate } from '../format.js';
 import { GAME_SHORTCUTS } from '../keys.js';
-import { DEFAULT_TACTICS, fielderFor, benchPlayers, buntChance, expectedLine, fatigueLimit, hitAndRunAvailable, matchup, nextPitcher, resolvePlan, stealChance } from '../sim.js';
+import { DEFAULT_TACTICS, PITCH_TYPES, fielderFor, benchPlayers, buntChance, expectedLine, fatigueLimit, hitAndRunAvailable, matchup, nextPitcher, resolvePlan, stealChance } from '../sim.js';
 import { schedule, state, team } from '../store.js';
-import { brandButton, handLabel, moraleBadge, playerPlan, readiness, tacticOptions } from './dashboard.js';
+import { brandButton, handLabel, moraleBadge, pitchNames, playerPlan, readiness, tacticOptions } from './dashboard.js';
 
 export const SPEEDS = [0.5, 1, 2, 4];
 
@@ -140,6 +140,35 @@ export function countBoard(balls, strikes, outs) {
   return `<div class="count-board" role="img" aria-label="${Math.min(balls, 4)}볼 ${Math.min(strikes, 3)}스트라이크 ${outs}아웃"><span class="count-b"><b>B</b>${lamps(Math.min(balls, 3), 3)}</span><span class="count-s"><b>S</b>${lamps(Math.min(strikes, 2), 2)}</span><span class="count-o"><b>O</b>${lamps(Math.min(outs, 2), 2)}</span></div>`;
 }
 
+// 구종별 공 궤적(마운드→홈). 좌투수는 좌우가 반대로 휜다.
+const PITCH_PATHS = {
+  FF: [[200, 150], [200, 198], [200, 247]],
+  FC: [[200, 150], [201, 215], [206, 247]],
+  SL: [[200, 150], [196, 205], [214, 247]],
+  CU: [[200, 144], [188, 166], [202, 247]],
+  CH: [[200, 150], [199, 200], [198, 247]],
+  FS: [[200, 150], [200, 232], [200, 250]]
+};
+
+export function pitchPath(type = 'FF', lefty = false) {
+  const flip = ([x, y]) => [lefty ? 400 - x : x, y];
+  const [a, b, c] = (PITCH_PATHS[type] ?? PITCH_PATHS.FF).map(flip);
+  return `M${a[0]} ${a[1]} Q${b[0]} ${b[1]} ${c[0]} ${c[1]}`;
+}
+
+// 공이 날아가는 시간: 145km 기준 0.42초, 느린 공일수록 길다.
+function pitchBall(event, index, slow = true) {
+  const [type, speed] = event?.pitchTypes?.[index] ?? ['FF', 145];
+  const lefty = team(event.defenseId)?.pitchers.find(p => p.id === event.pitcherId)?.hand === 'left';
+  const duration = ((slow ? 0.42 : 0.24) * 145 / speed).toFixed(2);
+  return `<circle class="field-ball ball-pitch" r="3.5" style="offset-path:path('${pitchPath(type, lefty)}');animation-duration:${duration}s"/>`;
+}
+
+export function pitchText(event, index) {
+  const [type, speed] = event?.pitchTypes?.[index] ?? [];
+  return type ? `${PITCH_TYPES[type].name} ${speed}km` : '';
+}
+
 // 타석 도중 한 구를 보여 주는 장면. 결과가 나오기 전이므로 주자·아웃은 타석 시작 때 그대로다.
 export function renderPitchField(game, event, shown, animate) {
   const code = event.pitches[shown - 1];
@@ -153,17 +182,17 @@ export function renderPitchField(game, event, shown, animate) {
   const { balls, strikes } = countAfter(event.pitches, shown);
   const caption = `${event.inning}회 ${event.half === 'top' ? '초' : '말'} · ${event.beforeOuts}아웃`;
   return `<div class="field" data-view="pitch" data-play="pitch-${code}" data-replay="${game.events.length}-${shown}">
-    <svg viewBox="0 0 400 302" role="img" aria-label="${caption}, ${shown}구 ${PITCH_LABELS[code]}">
+    <svg viewBox="0 0 400 302" role="img" aria-label="${caption}, ${shown}구 ${pitchText(event, shown - 1)} ${PITCH_LABELS[code]}">
       ${fieldGround(bases)}
       ${defenders}
       ${playerSprite(184, 253, attack, 'batter', '', animate && swung ? 'swing-motion' : '')}
       ${runners}
-      ${animate ? `<circle class="field-ball ball-pitch" r="3.5" style="offset-path:path('M200 150 L200 247')"/>` : ''}
+      ${animate ? pitchBall(event, shown - 1) : ''}
       ${animate && foul ? `<path class="ball-trail foul-trail" d="${foul}"/><circle class="field-ball ball-foul" r="3.5" style="offset-path:path('${foul}')"/>` : ''}
     </svg>
     ${countBoard(balls, strikes, event.beforeOuts)}
     <div class="field-caption">${caption}</div>
-    <strong aria-hidden="true" class="field-result ${animate ? 'field-result-pop' : ''}" data-outcome="pitch-${code}">${shown}구 ${PITCH_LABELS[code]}</strong>
+    <strong aria-hidden="true" class="field-result ${animate ? 'field-result-pop' : ''}" data-outcome="pitch-${code}">${[pitchText(event, shown - 1), PITCH_LABELS[code]].filter(Boolean).join(' · ')}</strong>
   </div>`;
 }
 
@@ -212,7 +241,7 @@ export function renderField(game, event, animate) {
       ${playerSprite(184, 253, attack, 'batter', '', moving && inPlay ? swing : '')}
       ${runners}${scoring}${extraRunner}
       ${groundOut ? playerSprite(309, 171, attack, 'out-runner', runnerPath(0, 1), 'runner-exit') : ''}
-      ${moving ? `<circle class="field-ball ball-pitch" r="3.5" style="offset-path:path('M200 150 L200 247')"/>${contact}${throwBall}` : ''}
+      ${moving ? `${event.pitchTypes ? pitchBall(event, event.pitchTypes.length - 1, false) : `<circle class="field-ball ball-pitch" r="3.5" style="offset-path:path('M200 150 L200 247')"/>`}${contact}${throwBall}` : ''}
     </svg>
     ${countBoard(finalCount.balls, finalCount.strikes, event?.outs ?? game.outs)}
     <div class="field-caption">${caption}</div>
@@ -284,7 +313,10 @@ export const PITCH_LABELS = { B: '볼', C: '루킹 스트라이크', S: '헛스�
 export function pitchLog(event, shown = event?.pitches?.length) {
   if (!event?.pitches) return '';
   const partial = shown < event.pitches.length;
-  const chips = [...event.pitches].slice(0, shown).map((code, i) => `<span class="pitch pitch-${code}" title="${i + 1}구 ${PITCH_LABELS[code]}">${i + 1}구 ${PITCH_LABELS[code]}</span>`).join('');
+  const chips = [...event.pitches].slice(0, shown).map((code, i) => {
+    const kind = event.pitchTypes?.[i] ? `${PITCH_TYPES[event.pitchTypes[i][0]].name} ` : '';
+    return `<span class="pitch pitch-${code}" title="${i + 1}구 ${pitchText(event, i)} ${PITCH_LABELS[code]}">${i + 1}구 ${kind}${PITCH_LABELS[code]}</span>`;
+  }).join('');
   const { balls, strikes } = countAfter(event.pitches, shown);
   return `<div class="pitch-log" aria-label="투구 기록">${chips}<small>${partial ? `${shown}구 · ${balls}볼 ${strikes}스트라이크` : `${event.pitches.length}구 · 최종 ${Math.min(balls, 4)}볼 ${Math.min(strikes, 3)}스트라이크`}</small></div>`;
 }
@@ -313,7 +345,7 @@ export function renderLiveControls(game, partial = false) {
     <div class="next-order"><strong>${player.name} ${moraleBadge(player)} · ${batting ? '타격' : '투구'} ${batting && game.hitAndRun === mine.id ? '히트앤드런' : instruction}</strong> (${batting && game.hitAndRun === mine.id ? '작전' : next.source})
     <p>상대 ${rival.name} · ${handLabel(rival)} · 상성 능력치 ${player[rival.hand]} 대 ${rival[player.hand]}</p>
     ${batting ? matchupLine(player, rival, next.value, (game.tactics[other.id] ?? DEFAULT_TACTICS).pitching) : matchupLine(rival, player, (game.tactics[other.id] ?? DEFAULT_TACTICS).batting, next.value)}
-    ${playerPlan(player, plan, true)}</div><label for="live-pitcher">마운드 · ${game.pitchCount?.[current] ?? 0}구 · ${game.pitcherFaced[current]}타자 상대 / 피로 기준 ${Math.max(0, fatigueLimit(mine.pitchers.find(p => p.id === current), game.load))}타자</label><select id="live-pitcher">${mine.pitchers.map(p => `<option value="${p.id}" ${p.id === current ? 'selected' : ''} ${game.removedPitchers[mine.id].includes(p.id) ? 'disabled' : ''}>${p.name} · 구위 ${p.stuff} / 제구 ${p.control}${game.removedPitchers[mine.id].includes(p.id) ? ' · 교체됨' : ' · ' + readiness(p, game.load)}</option>`).join('')}</select>${tacticOptions.map(group => `<div class="live-tactic"><span>${group.title}</span><div>${group.choices.map(([value, label]) => `<button data-action="live-tactic" data-group="${group.group}" data-value="${value}" class="${plan[group.group] === value ? 'selected' : ''}" aria-pressed="${plan[group.group] === value}">${label}</button>`).join('')}</div></div>`).join('')}<p>변경한 지시는 다음 타석부터 적용됩니다.</p></div>`;
+    ${playerPlan(player, plan, true)}</div><p class="repertoire">마운드 구종 · ${pitchNames(mine.pitchers.find(p => p.id === current))}</p><label for="live-pitcher">마운드 · ${game.pitchCount?.[current] ?? 0}구 · ${game.pitcherFaced[current]}타자 상대 / 피로 기준 ${Math.max(0, fatigueLimit(mine.pitchers.find(p => p.id === current), game.load))}타자</label><select id="live-pitcher">${mine.pitchers.map(p => `<option value="${p.id}" ${p.id === current ? 'selected' : ''} ${game.removedPitchers[mine.id].includes(p.id) ? 'disabled' : ''}>${p.name} · 구위 ${p.stuff} / 제구 ${p.control}${game.removedPitchers[mine.id].includes(p.id) ? ' · 교체됨' : ' · ' + readiness(p, game.load)}</option>`).join('')}</select>${tacticOptions.map(group => `<div class="live-tactic"><span>${group.title}</span><div>${group.choices.map(([value, label]) => `<button data-action="live-tactic" data-group="${group.group}" data-value="${value}" class="${plan[group.group] === value ? 'selected' : ''}" aria-pressed="${plan[group.group] === value}">${label}</button>`).join('')}</div></div>`).join('')}<p>변경한 지시는 다음 타석부터 적용됩니다.</p></div>`;
 }
 
 export function moraleChangesPanel(game) {
@@ -332,7 +364,7 @@ function pitchCall(game, event, shown) {
   const code = event.pitches[shown - 1];
   const { balls, strikes } = countAfter(event.pitches, shown);
   const half = `${event.inning}회 ${event.half === 'top' ? '초' : '말'}`;
-  return `<div class="play-call" aria-live="polite" aria-atomic="true"><span class="sr-only">${half}, ${shown}구 ${PITCH_LABELS[code]}, ${balls}볼 ${strikes}스트라이크 ${event.beforeOuts}아웃.</span><span>${event.batterName} · ${event.pitcherName} 상대</span><strong>${shown}구 ${PITCH_LABELS[code]}</strong>${event.hitAndRun ? '<span>히트앤드런 작전 중</span>' : ''}${pitchLog(event, shown)}</div>`;
+  return `<div class="play-call" aria-live="polite" aria-atomic="true"><span class="sr-only">${half}, ${shown}구 ${pitchText(event, shown - 1)} ${PITCH_LABELS[code]}, ${balls}볼 ${strikes}스트라이크 ${event.beforeOuts}아웃.</span><span>${event.batterName} · ${event.pitcherName} 상대</span><strong>${shown}구 ${PITCH_LABELS[code]}</strong>${event.pitchTypes ? `<span>${pitchText(event, shown - 1)}</span>` : ''}${event.hitAndRun ? '<span>히트앤드런 작전 중</span>' : ''}${pitchLog(event, shown)}</div>`;
 }
 
 function shortcutKeys(action) {
