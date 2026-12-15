@@ -62,6 +62,12 @@ function ownRow(p, mine) {
     <span class="offer-buttons"><button data-action="sell-cash" data-id="${p.id}" ${buyer ? '' : 'disabled'}>${sellLabel}</button><button data-action="release" data-id="${p.id}" ${short ? 'disabled' : ''}>방출 ${money(severance(p))}</button></span></div>`;
 }
 
+// 목록이 길면 앞 shown개만 보여 주고 나머지는 펼쳐 보게 한다.
+function foldRows(rows, shown, noun) {
+  if (rows.length <= shown + 1) return rows.join('');
+  return `${rows.slice(0, shown).join('')}<details class="orders-toggle more-rows"><summary>${noun} ${rows.length - shown}명 더 보기</summary>${rows.slice(shown).join('')}</details>`;
+}
+
 export function marketPanel() {
   if (state.round !== 0 || state.currentGame) return '';
   const mine = team(state.teamId);
@@ -73,8 +79,8 @@ export function marketPanel() {
   return `<section class="panel market-panel"><div class="panel-heading"><div><p class="eyebrow">TRANSFER MARKET</p><h2>이적시장</h2></div><span class="subtle">시즌 첫 경기 전까지</span></div>
     <p class="condition">${rosterLine(mine)} · 이적재정 ${money(mine.finance.transfer)} · 연봉 ${money(payroll(mine))} / 운영재정 ${money(mine.finance.operating)}</p>
     ${state.marketMessage ? `<p class="pause-hint">${state.marketMessage}</p>` : ''}
-    <h3>자유계약 선수</h3>${agents.map(p => marketRow(p, null)).join('') || '<p class="empty">남은 FA가 없습니다.</p>'}
-    <h3>다른 구단 선수</h3>${targets.map(({ p, c }) => marketRow(p, c)).join('')}
+    <h3>자유계약 선수</h3>${agents.length ? foldRows(agents.map(p => marketRow(p, null)), 6, 'FA') : '<p class="empty">남은 FA가 없습니다.</p>'}
+    <h3>다른 구단 선수</h3>${foldRows(targets.map(({ p, c }) => marketRow(p, c)), 5, '선수')}
     <details class="orders-toggle"><summary>내 선수 팔기·방출</summary><h3>타자</h3>${own('hitters')}<h3>투수</h3>${own('pitchers')}</details>
     ${log ? `<h3>최근 이적</h3>${log}` : ''}
     <p class="card-note">선수단은 타자 ${ROSTER.hitters.min}~${ROSTER.hitters.max}명, 투수 ${ROSTER.pitchers.min}~${ROSTER.pitchers.max}명, 전체 ${ROSTER.total}명 안에서 자유롭게 꾸립니다.

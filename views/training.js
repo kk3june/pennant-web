@@ -27,7 +27,7 @@ export function trainingRow(p) {
       <option value="">없음(고르게)</option><optgroup label="능력치">${Object.entries(names).map(([key, name]) => `<option value="${key}" ${focus === key ? 'selected' : ''}>${name} (${p[key]})</option>`).join('')}</optgroup>
       ${p.position ? `<optgroup label="수비">${FIELD_POSITIONS.map(pos => `<option value="${fieldKey(pos)}" ${focus === fieldKey(pos) ? 'selected' : ''}>${POSITION_NAMES[pos]} 수비 (${fieldValue(p, pos)})</option>`).join('')}</optgroup>` : ''}
     </select></label>
-    ${focus ? `<div class="training-progress" title="다음 +1까지"><i style="width:${progress}%"></i></div><small>${keyName(p, focus)} 시즌당 약 +${perSeason.toFixed(1)}</small>` : '<small class="subtle">능력치를 고르면 그 능력치가 ×' + FOCUS_RATE + ' 빨리 자랍니다</small>'}
+    ${focus ? `<div class="training-progress" title="다음 +1까지"><i style="width:${progress}%"></i></div><small>${keyName(p, focus)} 시즌당 약 +${perSeason.toFixed(1)}</small>` : ''}
     ${gains ? `<small class="training-gains">이번 시즌 ${gains}</small>` : ''}
   </div>`;
 }
@@ -40,7 +40,7 @@ export function trainingPanel() {
     ${buttons('training-team', TEAM_FOCUS, plan.team)}<p class="card-note">${TEAM_FOCUS[plan.team].note}</p>
     <h3>강도</h3>${buttons('training-intensity', INTENSITY, plan.intensity)}<p class="card-note">${INTENSITY[plan.intensity].note}</p>
     <p class="card-note">훈련은 매 경기일마다 쌓이고 능력치가 1씩 오릅니다. 어릴수록, 잠재력이 높을수록, 잘 느는 능력일수록 빨리 자랍니다. 시즌이 끝나면 나이에 따른 하락만 반영됩니다.</p></section>
-  <section class="panel"><div class="panel-heading"><div><p class="eyebrow">INDIVIDUAL</p><h2>개인 훈련</h2></div></div>
+  <section class="panel"><div class="panel-heading"><div><p class="eyebrow">INDIVIDUAL</p><h2>개인 훈련</h2></div></div><p class="card-note">능력치를 고르면 그 능력치가 ×${FOCUS_RATE} 빨리 자랍니다.</p>
     <h3>타자</h3>${mine.hitters.map(trainingRow).join('')}
     <h3>투수</h3>${mine.pitchers.map(trainingRow).join('')}</section>`;
 }

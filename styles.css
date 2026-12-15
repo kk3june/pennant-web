@@ -529,3 +529,55 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .range-row input::-moz-range-thumb { width: 18px; height: 18px; border: 3px solid #16242b; border-radius: 50%; background: #e2ac68; box-shadow: 0 0 0 1px #e2ac68; }
 .range-hint { display: block; min-height: 15px; margin-top: 2px; color: #9eaaa3; font-size: 10px; line-height: 1.4; }
 @media (max-width: 820px) { .range-row input { height: 40px; } .range-row input::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -10px; } }
+/* 모바일 점검 개선: 상단 바, 맞바꾸기 창, 경기 화면, 접는 목록, 터치 영역 */
+.back-button { flex: none; white-space: nowrap; }
+.trade-choices { display: grid; gap: 8px; max-height: 55vh; margin-bottom: 16px; overflow-y: auto; overscroll-behavior: contain; }
+.trade-choice { display: grid; gap: 4px; min-height: 52px; padding: 10px 12px; border: 1px solid #415156; border-radius: 8px; background: #203137; color: #e9e9df; text-align: left; cursor: pointer; }
+.trade-choice strong { font-size: 14px; }
+.trade-choice small { color: #9eaaa3; font-size: 11px; line-height: 1.45; }
+.trade-choice:hover:not(:disabled) { border-color: #dfaf72; }
+.trade-choice:disabled { opacity: .45; cursor: not-allowed; }
+.result-block { padding: 16px 20px 20px; }
+.result-block .result-callout { padding-top: 0; border-top: 0; }
+.watch-more { padding-top: 0; }
+.feed.feed-empty { min-height: 0; }
+.card-more { margin-top: 8px; }
+.card-more > summary { padding: 8px 0; color: #c7a879; font-size: 12px; font-weight: 700; list-style: none; cursor: pointer; }
+.card-more > summary::-webkit-details-marker { display: none; }
+.card-more > summary::before { content: '▸ '; }
+.card-more[open] > summary::before { content: '▾ '; }
+.more-rows > summary { margin-top: 4px; }
+@media (max-width: 820px) {
+  .watch-main { position: sticky; bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 5; display: grid; grid-template-columns: repeat(3, 1fr); background: #1b2a30; }
+  .watch-main button { min-height: 44px; font-size: 12px; }
+  .watch-more { display: grid; grid-template-columns: repeat(2, 1fr); }
+  .watch-more button, .speed-controls button { min-height: 40px; }
+  .foot-actions { gap: 8px; }
+  .foot-actions button, .foot-actions .file-button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border: 1px solid #3a4a50; border-radius: 8px; background: transparent; color: #b7c1bd; font-size: 12px; text-decoration: none; }
+  .intro-import .file-button { display: inline-flex; align-items: center; min-height: 40px; }
+  .orders-toggle > summary, .card-more > summary { display: flex; align-items: center; min-height: 40px; padding: 0; }
+  .position-select select, .training-focus select, .orders select, .bench-select select, .live-controls select { min-height: 40px; }
+}
+@media (max-width: 540px) {
+  .top-meta { font-size: 10px; letter-spacing: .08em; }
+  .top-meta:has(.meta-date) { display: grid; grid-template-columns: auto auto; justify-content: end; column-gap: 8px; text-align: right; line-height: 1.5; }
+  .top-meta:has(.meta-date) .divider { display: none; }
+  .top-meta .meta-date { grid-row: 2; grid-column: 1 / -1; letter-spacing: .04em; }
+  .game-top { margin: 14px 0 10px; }
+  .game-top .eyebrow { display: none; }
+  .game-top h1 { margin: 0; font-size: 22px; }
+  .game-status { padding: 6px 10px; }
+  .line-score { gap: 14px; padding: 8px 12px; }
+  .score-team { display: flex; align-items: center; gap: 10px; }
+  .score-team:last-child { flex-direction: row-reverse; }
+  .score-team strong { font-size: 30px; }
+  .pick-hero .guest-start { width: 100%; }
+  .market-row:has(.offer-buttons) { grid-template-columns: 1fr auto; row-gap: 8px; }
+  .market-row:has(.offer-buttons) .offer-buttons { grid-column: 1 / -1; }
+  .market-row:has(.offer-buttons) > span:not(.offer-buttons) small { margin-top: 1px; }
+}
+@media (max-width: 820px) {
+  .lineup-controls button { min-width: 36px; min-height: 36px; }
+  .lineup-controls label { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; }
+  .lineup-controls input[type="radio"] { width: 18px; height: 18px; }
+}
