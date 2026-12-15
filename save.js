@@ -33,7 +33,7 @@ export function migrate(saved) {
     state.version = 2;
     if (state.currentGame) { state.currentGame.finished = true; state.currentGame.reported = true; state.currentGame.decisions = []; }
   }
-  state.tactics ??= { ...DEFAULT_TACTICS };
+  state.tactics = { ...DEFAULT_TACTICS, ...state.tactics };
   state.season ??= 1;
   state.teams ??= createTeams();
   const defaultTeams = createTeams();
