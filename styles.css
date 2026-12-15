@@ -390,3 +390,15 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 
 .storage-notice { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: #3b2a1c; border-bottom: 1px solid #e0ad6b; color: #f3e3cb; font-size: 13px; }
 .storage-notice button { flex: none; padding: 5px 12px; border: 1px solid #e0ad6b; border-radius: 6px; background: transparent; color: #e0ad6b; font-weight: 700; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.shortcut-hint { margin: 0; padding: 0 20px 14px; color: #8c9a97; font-size: 11px; }
+.shortcut-hint kbd { padding: 1px 6px; border: 1px solid #415156; border-bottom-width: 2px; border-radius: 4px; color: #d6dcd6; font: inherit; font-weight: 700; }
+@media (hover: none), (max-width: 540px) { .shortcut-hint { display: none; } }
+.modal-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 20px; background: rgb(6 12 15 / 72%); }
+.modal { width: min(420px, 100%); padding: 24px; border: 1px solid #3a4a50; border-radius: 14px; background: #16242b; box-shadow: 0 20px 60px rgb(0 0 0 / 45%); }
+.modal h2 { margin: 0 0 8px; font-size: 19px; }
+.modal p { margin: 0 0 20px; color: #b7c1bd; font-size: 14px; line-height: 1.55; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.modal-actions button { padding: 10px 16px; border: 1px solid #415156; border-radius: 8px; background: transparent; color: #e9e9df; font-weight: 700; }
+.modal-actions .danger { border-color: #c4584a; background: #a8433a; color: #fff; }

@@ -9,6 +9,7 @@ import { persist, setStorageNotice, state, storageNotice, team, teams } from './
 import { VIEWS, renderDashboard, renderPicker } from './views/dashboard.js';
 import { renderGame } from './views/game.js';
 import { patch } from './dom.js';
+import { shortcutFor } from './keys.js';
 
 let timer = null;
 
@@ -98,8 +99,22 @@ function renderStorageNotice() {
   return `<div class="storage-notice" role="alert"><span>${STORAGE_NOTICES[storageNotice]}</span><button type="button" data-action="dismiss-notice" aria-label="알림 닫기">닫기</button></div>`;
 }
 
+// 새 구단으로 시작하기 전 확인 창. 저장하지 않는 화면 상태다.
+let confirmingReset = false;
+
+function renderResetDialog() {
+  if (!confirmingReset) return '';
+  return `<div class="modal-backdrop"><div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="reset-title" aria-describedby="reset-desc">
+    <h2 id="reset-title">새 구단으로 시작할까요?</h2>
+    <p id="reset-desc">현재 구단과 지난 시즌 기록이 모두 지워지고 되돌릴 수 없습니다.</p>
+    <div class="modal-actions"><button data-action="reset-cancel">취소</button><button class="danger" data-action="reset-confirm">모두 지우고 새로 시작</button></div>
+  </div></div>`;
+}
+
+function focusSoon(selector) { document.querySelector?.(selector)?.focus?.(); }
+
 function render(animate = false) {
-  patch(document.getElementById('app'), renderStorageNotice() + (state.teamId === null ? renderPicker() : state.currentGame && !state.gameHidden ? renderGame(animate, Boolean(timer)) : renderDashboard()));
+  patch(document.getElementById('app'), renderStorageNotice() + (state.teamId === null ? renderPicker() : state.currentGame && !state.gameHidden ? renderGame(animate, Boolean(timer)) : renderDashboard()) + renderResetDialog());
   syncHistory();
   document.querySelector?.('.side-nav .selected')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
 }
@@ -209,7 +224,9 @@ document.getElementById('app').addEventListener('click', (e) => {
   }
   if (action === 'live-tactic') { stop(); changeTactic(state.currentGame, state.teamId, button.dataset.group, button.dataset.value); persist(); render(); }
   if (action === 'continue') { stop(); state.currentGame = null; state.gameHidden = false; state.view = 'home'; persist(); render(); }
-  if (action === 'reset' && window.confirm('현재 구단과 지난 시즌 기록을 모두 지우고 새로 시작할까요?')) {
+  if (action === 'reset') { stop(); confirmingReset = true; render(); focusSoon('[data-action="reset-cancel"]'); }
+  if (action === 'reset-cancel') { confirmingReset = false; render(); focusSoon('[data-action="reset"]'); }
+  if (action === 'reset-confirm') {
     stop();
     saveLeague(localStorage, freshLeague());
     window.location.reload();
@@ -246,3 +263,13 @@ document.getElementById('app').addEventListener('change', (e) => {
 
 
 render();
+
+document.addEventListener?.('keydown', (e) => {
+  const inGame = Boolean(state.teamId !== null && state.currentGame && !state.gameHidden && !state.currentGame.finished);
+  const action = shortcutFor(e, { inGame, dialogOpen: confirmingReset });
+  if (!action) return;
+  const button = document.querySelector?.(`[data-action="${action}"]`);
+  if (!button || button.disabled) return;
+  e.preventDefault();
+  button.click();
+});
