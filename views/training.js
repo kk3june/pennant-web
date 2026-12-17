@@ -1,6 +1,6 @@
 import { FIELD_POSITIONS, POSITION_NAMES, fieldValue } from '../fielding.js';
 import { state, team } from '../store.js';
-import { FOCUS_RATE, INTENSITY, RATING_NAMES, TEAM_FOCUS, fastKeys, fieldKey, fieldXp, groupOf, isFieldKey, keyName, potentialRange, seasonXp } from '../training.js';
+import { FOCUS_RATE, INTENSITY, RATING_NAMES, TEAM_FOCUS, fastKeys, fieldKey, groupOf, keyName, potentialRange } from '../training.js';
 
 // 이번 시즌 훈련으로 오른 능력치 요약: { id: { key: n } }
 export function seasonGains(filter = () => true) {
@@ -18,7 +18,6 @@ export function trainingRow(p) {
   const potential = potentialRange(p, state.potentialSeen?.[p.id]);
   const sure = potential.high === potential.low;
   const progress = focus ? Math.round((plan.progress[p.id]?.[focus] ?? 0) * 100) : null;
-  const perSeason = focus ? (isFieldKey(focus) ? fieldXp(p, focus.slice(6), plan) : seasonXp(p, focus, plan)) : null;
   const gains = gainText(p, seasonGains(g => g.id === p.id)[p.id]);
   return `<div class="training-row">
     <div class="training-who"><strong>${p.name}</strong><small>${p.position ?? '투수'} · ${p.age}세</small></div>
@@ -28,7 +27,7 @@ export function trainingRow(p) {
       <option value="">없음(고르게)</option><optgroup label="능력치">${Object.entries(names).map(([key, name]) => `<option value="${key}" ${focus === key ? 'selected' : ''}>${name} (${p[key]})</option>`).join('')}</optgroup>
       ${p.position ? `<optgroup label="수비">${FIELD_POSITIONS.map(pos => `<option value="${fieldKey(pos)}" ${focus === fieldKey(pos) ? 'selected' : ''}>${POSITION_NAMES[pos]} 수비 (${fieldValue(p, pos)})</option>`).join('')}</optgroup>` : ''}
     </select></label>
-    ${focus ? `<div class="training-progress" title="다음 +1까지"><i style="width:${progress}%"></i></div><small>${keyName(p, focus)} 시즌당 약 +${perSeason.toFixed(1)}</small>` : ''}
+    ${focus ? `<div class="training-progress" title="다음 +1까지"><i style="width:${progress}%"></i></div><small>${keyName(p, focus)} 다음 +1까지</small>` : ''}
     ${gains ? `<small class="training-gains">이번 시즌 ${gains}</small>` : ''}
   </div>`;
 }
