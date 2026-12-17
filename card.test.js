@@ -84,3 +84,26 @@ test('야구장 선수는 카드 그림 얼굴로 그린다', async () => {
   assert.ok(token.includes(`fill="${club.kit.jersey}"`));
   assert.match(playerSprite(0, 0, club.kit, 'runner'), /class="pixel-player/);
 });
+
+test('홈런에는 타자 그림이 사선 칸으로 끼어든다', async () => {
+  const { scoringEffect } = await import('./views/field.js');
+  const homer = { outcome: 'HR', runs: 1 };
+  assert.match(scoringEffect(homer, '#123456', null, '<span class="art"></span>'), /class="fx-homer cut".*class="fx-cut"/s);
+  assert.doesNotMatch(scoringEffect(homer, '#123456'), /fx-cut/);
+});
+
+test('승부처 컷인: 득점권 삼진은 투수, 끝내기는 타자', async () => {
+  const { createGame } = await import('./sim.js');
+  const { momentEffect } = await import('./views/field.js');
+  const [home, away] = clubs;
+  const game = createGame(home, away, { seed: 1 });
+  const base = { offenseId: away.id, defenseId: home.id, batterId: away.hitters[0].id, pitcherId: home.pitchers[0].id, half: 'top', runs: 0, beforeBases: [null, null, null] };
+  const k = { ...base, outcome: 'K', beforeBases: [null, 'x', null] };
+  game.events = [k];
+  assert.match(momentEffect(game, k, null, away.kit, home.kit), /STRIKE OUT!/);
+  assert.equal(momentEffect(game, { ...k, beforeBases: ['x', null, null] }, null, away.kit, home.kit), '');
+  const single = { ...base, outcome: '1B', half: 'bottom', offenseId: home.id, defenseId: away.id, batterId: home.hitters[0].id, pitcherId: away.pitchers[0].id, runs: 1 };
+  Object.assign(game, { events: [single], finished: true, winnerId: home.id });
+  assert.match(momentEffect(game, single, null, home.kit, away.kit), /WALK-OFF!/);
+  assert.match(momentEffect(game, { ...single, outcome: 'HR' }, null, home.kit, away.kit), /class="fx-homer cut"/);
+});

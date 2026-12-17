@@ -176,10 +176,11 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
           click('step');
           const last = JSON.parse(storage.get('pennant-mvp-v1')).currentGame.events.at(-1);
           if (last.runs) {
-            assert.match(root.innerHTML, last.outcome === 'HR' ? /class="fx-homer"/ : /class="fx-run"/);
+            assert.match(root.innerHTML, last.outcome === 'HR' ? /class="fx-homer cut"/ : /class="fx-run"|WALK-OFF!/);
             assert.match(root.innerHTML, /class="score-bump"/);
             effect = true;
-          } else assert.doesNotMatch(root.innerHTML, /fx-homer|fx-run/);
+          } else if (last.outcome === 'K' && (last.beforeBases[1] || last.beforeBases[2])) assert.match(root.innerHTML, /STRIKE OUT!/);
+          else assert.doesNotMatch(root.innerHTML, /fx-homer|fx-run/);
         }
         assert.ok(effect);
       }

@@ -3,7 +3,7 @@ import { TEAM_INFO } from '../data.js';
 import { labels } from '../format.js';
 import { PITCH_TYPES, fielderFor } from '../sim.js';
 import { team } from '../store.js';
-import { artOf } from './card.js';
+import { artOf, playerArt } from './card.js';
 
 export const basesOnField = [[200, 254], [309, 171], [200, 91], [91, 171]];
 
@@ -348,20 +348,50 @@ export function renderField(game, event, animate) {
     ${countBoard(finalCount.balls, finalCount.strikes, event?.outs ?? game.outs)}
     <div class="field-caption">${caption}</div>
     ${event?.pitchTypes ? pitchTag(event, event.pitchTypes.length - 1, moving) : ''}
-    ${moving ? scoringEffect(event, attackColor, t) : ''}
+    ${moving ? momentEffect(game, event, t, attack, defense) : ''}
     ${event ? `<strong aria-hidden="true" class="field-result ${moving ? 'field-result-pop' : ''}" data-outcome="${event.outcome}"${t ? ` style="animation-delay:${sec(t.end)}"` : ''}>${labels[event.outcome]}${event.runs ? ` · +${event.runs}점` : ''}</strong>` : ''}
   </div>`;
 }
 
+// 홈런 컷인에 쓸 타자 그림(이번 경기 유니폼).
+function heroArt(game, event, kit) {
+  const batter = team(event.offenseId).hitters.find(p => p.id === event.batterId);
+  return batter ? playerArt(batter, kit) : '';
+}
+
+// 승부처 연출. 홈런과 끝내기는 타자가, 득점권 위기를 삼진으로 막으면 투수가 사선 칸으로 끼어든다.
+// 삼진은 경기마다 여러 번 나오므로 득점권에 주자가 있을 때만 컷인을 띄운다.
+export function momentEffect(game, event, t, attackKit, defenseKit) {
+  const walkOff = game.finished && event === game.events.at(-1) && event.half === 'bottom' && event.runs > 0 && game.winnerId === event.offenseId;
+  const attackColor = team(event.offenseId).color;
+  if (event.outcome === 'HR') return scoringEffect(event, attackColor, t, heroArt(game, event, attackKit), walkOff ? 'WALK-OFF HOMER!' : '');
+  if (walkOff) {
+    const at = t ? t.scoreAt ?? t.end : .55;
+    return cutIn(heroArt(game, event, attackKit), attackColor, 'WALK-OFF!', `+${event.runs}점 끝내기`, at);
+  }
+  if (event.outcome === 'K' && (event.beforeBases?.[1] || event.beforeBases?.[2])) {
+    const pitcher = team(event.defenseId).pitchers.find(p => p.id === event.pitcherId);
+    if (pitcher) return cutIn(playerArt(pitcher, defenseKit), team(event.defenseId).color, 'STRIKE OUT!', '위기 탈출', .5);
+  }
+  return scoringEffect(event, attackColor, t);
+}
+
+// 사선 칸 컷인: hero(선수 그림)가 왼쪽에서 밀려 들어오고 오른쪽에 큰 문구가 뜬다. at: 시작(초, 1배속).
+export function cutIn(hero, color, title, sub, at) {
+  return `<div class="fx-homer cut fx-moment" aria-hidden="true" style="--fx:${color};--fx-at:${sec(at)}"><span class="fx-cut"><span class="fx-cut-art">${hero}</span></span><strong class="fx-title">${title}</strong>${sub ? `<em class="fx-runs">${sub}</em>` : ''}</div>`;
+}
+
 // 득점·홈런 연출. 홈런은 외야 위로 불꽃과 큰 문구, 그 밖의 득점은 '+N점' 문구가 떠오른다.
 // t: 결과 장면 시간표. 홈런은 공이 담장을 넘을 때, 그 밖의 득점은 첫 주자가 홈을 밟을 때 연출이 시작된다.
-export function scoringEffect(event, color, t = null) {
+// hero: 홈런 타자 그림(playerArt). 있으면 사선 칸으로 끼어든다.
+// title: 홈런 문구를 바꿀 때(끝내기 홈런).
+export function scoringEffect(event, color, t = null, hero = '', title = '') {
   if (!event?.runs) return '';
   const at = t ? (event.outcome === 'HR' ? t.landed : t.scoreAt ?? t.end) : null;
   const timing = at === null ? '' : `;--fx-at:${sec(at)}`;
   if (event.outcome === 'HR') {
     const sparks = Array.from({ length: 18 }, (_, i) => `<i style="--a:${i * 20}deg;--d:${48 + (i % 3) * 18}px;--c:${i % 2 ? color : '#ffd387'}"></i>`).join('');
-    return `<div class="fx-homer" aria-hidden="true" style="--fx:${color}${timing}"><span class="fx-flash"></span><span class="fx-sparks">${sparks}</span><strong class="fx-title">${event.runs === 4 ? 'GRAND SLAM!' : 'HOME RUN!'}</strong><em class="fx-runs">+${event.runs}점</em></div>`;
+    return `<div class="fx-homer${hero ? ' cut' : ''}" aria-hidden="true" style="--fx:${color}${timing}">${hero ? `<span class="fx-cut"><span class="fx-cut-art">${hero}</span></span>` : ''}<span class="fx-flash"></span><span class="fx-sparks">${sparks}</span><strong class="fx-title">${title || (event.runs === 4 ? 'GRAND SLAM!' : 'HOME RUN!')}</strong><em class="fx-runs">+${event.runs}점</em></div>`;
   }
   return `<div class="fx-run" aria-hidden="true" style="--fx:${color}${timing}"><strong>+${event.runs}</strong><span>득점</span></div>`;
 }
