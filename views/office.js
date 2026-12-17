@@ -6,6 +6,7 @@ import { transferWindowOpen } from '../league.js';
 import { OFFER, askLimit, interestLabel, offersFor as transferOffers } from '../transfer.js';
 import { GROUP_NAMES, ROSTER, canLose, hasRoom, rosterSize } from '../roster.js';
 import { state, team, teams } from '../store.js';
+import { FREE_AGENT, miniCard } from './card.js';
 import { moraleBadge } from './common.js';
 
 export function negotiationPanel() {
@@ -48,7 +49,7 @@ export function marketRow(p, seller) {
   const cost = buyPrice(p, seller);
   const sellerShort = seller && !canLose(seller, group);
   const buyNote = !room ? '자리 없음' : sellerShort ? `${seller.short} 인원 부족` : '';
-  return `<div class="market-row"><div><strong>${p.name}</strong><small>${seller ? seller.short : 'FA'} · ${p.position ?? '투수'} · ${p.age}세 · 종합 ${playerOverall(p)}${seller && isCore(seller, p) ? ' · 핵심 선수' : ''}</small></div>
+  return `<div class="market-row"><div class="who">${miniCard(p, seller ?? FREE_AGENT, { size: 'chip' })}<div><strong>${p.name}</strong><small>${seller ? seller.short : 'FA'} · ${p.position ?? '투수'} · ${p.age}세 · 종합 ${playerOverall(p)}${seller && isCore(seller, p) ? ' · 핵심 선수' : ''}</small></div></div>
     <span>연봉 ${money(p.salary)}<small>${seller ? '현금 이적료' : '계약금'} ${money(cost)}</small></span>
     <span class="offer-buttons"><button data-action="buy" data-id="${p.id}" ${buyNote ? `disabled title="${buyNote}"` : ''}>${buyNote || (seller ? '현금 영입' : '영입')}</button>${seller ? `<button data-action="trade-pick" data-id="${p.id}">트레이드 ${money(acquisitionCost(p, seller))}</button>` : ''}</span></div>`;
 }
@@ -59,7 +60,7 @@ function ownRow(p, mine, open) {
   const locked = lockedThisWindow(state.market, p);
   const short = !canLose(mine, group);
   const listLabel = locked ? '이번 시장 영입' : short ? '최소 인원' : '매물 등록';
-  return `<div class="market-row"><div><strong>${p.name} ${moraleBadge(p)}</strong><small>${p.position ?? '투수'} · ${p.age}세 · 종합 ${playerOverall(p)} · 연봉 ${money(p.salary)} · 시세 ${money(salePrice(p))}${p.transferRequest ? ' · 이적 희망' : ''}</small></div>
+  return `<div class="market-row"><div class="who">${miniCard(p, mine, { size: 'chip' })}<div><strong>${p.name} ${moraleBadge(p)}</strong><small>${p.position ?? '투수'} · ${p.age}세 · 종합 ${playerOverall(p)} · 연봉 ${money(p.salary)} · 시세 ${money(salePrice(p))}${p.transferRequest ? ' · 이적 희망' : ''}</small></div></div>
     <span class="offer-buttons">${open ? `<button data-action="list" data-id="${p.id}" ${locked || short ? 'disabled' : ''}>${listLabel}</button>` : ''}<button data-action="release" data-id="${p.id}" ${short ? 'disabled' : ''}>방출 ${money(severance(p))}</button></span></div>`;
 }
 
@@ -94,7 +95,7 @@ function listedRow(p, mine) {
     ${left > 0 && limit > o.amount ? `<label class="counter-range"><span>역제안 금액 <output>${counterLabel(ask, p)}</output></span><input type="range" min="${o.amount}" max="${limit}" step="0.1" value="${ask}" data-counter="${o.id}" data-base="${salePrice(p)}" aria-label="${team(o.clubId).short}에 부를 역제안 금액"></label>` : ''}
     <span class="offer-buttons"><button data-action="offer-accept" data-id="${o.id}">수락</button><button data-action="offer-counter" data-id="${o.id}" data-ask="${ask}" ${left > 0 && limit > o.amount ? '' : 'disabled'}>${left > 0 ? `${money(ask)} 역제안 (${left}회)` : '역제안 끝'}</button><button data-action="offer-reject" data-id="${o.id}">거절</button></span></div>`;
   }).join('');
-  return `<div class="listed-player"><div class="market-row"><div><strong>${p.name} ${moraleBadge(p)}</strong><small>${p.position ?? '투수'} · ${p.age}세 · 종합 ${playerOverall(p)} · 연봉 ${money(p.salary)} · 시세 ${money(salePrice(p))}${p.transferRequest ? ' · 이적 희망' : ''}</small></div>
+  return `<div class="listed-player"><div class="market-row"><div class="who">${miniCard(p, mine, { size: 'chip' })}<div><strong>${p.name} ${moraleBadge(p)}</strong><small>${p.position ?? '투수'} · ${p.age}세 · 종합 ${playerOverall(p)} · 연봉 ${money(p.salary)} · 시세 ${money(salePrice(p))}${p.transferRequest ? ' · 이적 희망' : ''}</small></div></div>
     <span class="offer-buttons"><button data-action="unlist" data-id="${p.id}">매물 내리기</button><button data-action="release" data-id="${p.id}" ${canLose(mine, groupOf(p)) ? '' : 'disabled'}>방출 ${money(severance(p))}</button></span></div>
     ${offerRows || '<p class="empty">아직 문의가 없습니다. 경기일마다 관심 있는 구단이 제안합니다.</p>'}</div>`;
 }

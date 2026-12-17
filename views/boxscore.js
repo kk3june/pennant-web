@@ -52,6 +52,7 @@ export function tacticEffects(game, teamId) {
 }
 
 export function renderTacticReview(game) {
+  if (!game.tactics?.[state.teamId]) return '<section class="panel tactics-review"><div><p class="eyebrow">GAME PLAN REVIEW</p><h2>적용된 전술</h2></div><p>이 경기에는 저장된 전술 정보가 없습니다.</p></section>';
   const plan = { ...DEFAULT_TACTICS, ...game.tactics[state.teamId] };
   const sources = game.events.map(e => e.offenseId === state.teamId ? e.battingSource : e.pitchingSource).filter(Boolean);
   const summary = ['팀', '개인', '상성', '후반', '득점권'].map(name => `${name} ${sources.filter(source => source === name).length}타석`).join(' · ');

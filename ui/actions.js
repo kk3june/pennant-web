@@ -112,6 +112,8 @@ export const ACTIONS = {
   },
   // 이적시장: 현금 영입, 맞바꾸기(내보낼 선수 고르는 창), 현금 판매, 방출
   buy: b => afterMarket(buyPlayer(state.market, teams, team(state.teamId), b.dataset.id)),
+  // 경기 중에 카드를 열면 자동 관전을 멈춘다.
+  'card-open': b => { stop(); openDialog({ kind: 'card', playerId: b.dataset.id, returnFocus: `[data-action="card-open"][data-id="${b.dataset.id}"]` }); },
   'trade-pick': b => openDialog({ kind: 'trade', targetId: b.dataset.id, returnFocus: `[data-action="trade-pick"][data-id="${b.dataset.id}"]` }),
   'trade-confirm': b => { dismissDialog(); afterMarket(acquire(state.market, teams, team(state.teamId), b.dataset.id, b.dataset.release)); },
   // 이적 매물: 등록하면 바로 한 번 시장 반응(문의)을 받는다.
