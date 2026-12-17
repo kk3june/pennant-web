@@ -2,6 +2,7 @@ import { playerOverall, teamRatings } from '../data.js';
 import { josa, money } from '../format.js';
 import { payroll } from '../market.js';
 import { schedule, state, teams } from '../store.js';
+import { miniCard } from './card.js';
 import { brandButton, handLabel, importControl, seasonLengthPanel } from './common.js';
 
 export function clubPreview(club) {
@@ -13,7 +14,7 @@ export function clubPreview(club) {
   const pay = payroll(club);
   const f = club.finance;
   const top = (list, n) => [...list].sort((a, b) => playerOverall(b) - playerOverall(a)).slice(0, n);
-  const playerRow = p => `<div class="market-row"><div><strong>${p.name}</strong><small>${p.position ?? '투수'} · ${handLabel(p)} · ${p.age}세${p.bench ? ` · ${p.bench}` : ''}</small></div><span>종합 ${playerOverall(p)}<small>연봉 ${money(p.salary)}</small></span></div>`;
+  const playerRow = p => `<div class="market-row"><div class="who">${miniCard(p, club, { size: 'chip' })}<div><strong>${p.name}</strong><small>${p.position ?? '투수'} · ${handLabel(p)} · ${p.age}세${p.bench ? ` · ${p.bench}` : ''}</small></div></div><span>종합 ${playerOverall(p)}<small>연봉 ${money(p.salary)}</small></span></div>`;
   const ratingRow = (key, label) => `<div class="rating-row"><span>${label}</span><div class="rating-bar"><i style="width:${mine[key]}%"></i></div><strong>${mine[key]}</strong><small>리그 ${rankOf(key)}위</small></div>`;
   return `<div class="shell pick-shell"><header class="topbar"><div class="top-left">${brandButton()}<button class="back-button" data-action="nav" data-to="clubs">← 다른 구단 보기</button></div><span class="top-meta">FICTIONAL BASEBALL LEAGUE</span></header>
   <section class="club-strip club-preview-head" style="--club:${club.color}"><span class="match-icon">${club.short.slice(0, 1)}</span><div><h1>${club.name}</h1><p>${club.city} 연고 · 전력 <b>${overallRank}위</b> / 8 · 난이도 <b>${difficulty[0]}</b></p></div></section>

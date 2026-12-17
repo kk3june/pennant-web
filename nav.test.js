@@ -29,6 +29,22 @@ test('화면 이동이 브라우저 기록에 남고 뒤로가기로 이전 화�
   click('guest-start');
   click('preview', { id: '2' });
   assert.equal(location.hash, '#club-2');
+  // 구단 미리보기의 선수를 누르면 카드 창이 열리고, 뒤로가기는 화면 대신 창을 닫는다.
+  assert.match(root.innerHTML, /data-action="card-open" data-id="t2h0"/);
+  click('card-open', { id: 't2h0' });
+  assert.match(root.innerHTML, /pcard-modal/);
+  history.back();
+  assert.doesNotMatch(root.innerHTML, /pcard-modal/);
+  assert.equal(location.hash, '#club-2');
+  // 창 안을 누르면 닫히지 않고, 바깥(배경)이나 닫기 버튼을 누르면 닫힌다. 닫은 뒤 뒤로가기는 이전 화면으로 간다.
+  click('card-open', { id: 't2h0' });
+  const backdrop = { dataset: { action: 'dialog-cancel', backdrop: '' }, disabled: false };
+  backdrop.closest = () => backdrop;
+  listeners.click({ target: { closest: () => backdrop } });
+  assert.match(root.innerHTML, /pcard-modal/);
+  listeners.click({ target: backdrop });
+  assert.doesNotMatch(root.innerHTML, /pcard-modal/);
+  assert.equal(location.hash, '#club-2');
   history.back();
   assert.equal(location.hash, '#clubs');
   assert.match(root.innerHTML, /운영할 구단을 고르세요/);

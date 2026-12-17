@@ -195,6 +195,8 @@ const REVEAL_FIRST = new Set(['steal', 'bunt', 'ibb', 'hit-and-run', 'live-tacti
 export function onClick(e) {
   const button = e.target.closest('[data-action]');
   if (!button || button.disabled) return;
+  // 창 바깥(배경)을 누른 것만 배경의 동작으로 친다. 창 안을 누른 것은 무시한다.
+  if (button.dataset.backdrop !== undefined && e.target !== button) return;
   const action = button.dataset.action;
   if (REVEAL_FIRST.has(action)) revealResult();
   ACTIONS[action]?.(button);

@@ -1,6 +1,7 @@
 // 화면 경로: intro·clubs·club-N(구단 선택 전), game(경기), 그 밖에는 구단 메뉴 이름. 주소 해시와 브라우저 기록에 맞춘다.
 import { persist, state, teams } from '../store.js';
 import { VIEWS } from '../views/common.js';
+import { dialogPopState } from './dialog.js';
 import { ui } from './hooks.js';
 import { stop } from './watch.js';
 
@@ -54,6 +55,7 @@ export function syncHistory() {
 }
 
 export function onPopState() {
+  if (dialogPopState()) return;
   const route = (window.location?.hash ?? '').replace('#', '');
   navDepth = Math.max(0, navDepth - 1);
   fromHistory = true;

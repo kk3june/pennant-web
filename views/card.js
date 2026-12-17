@@ -104,5 +104,5 @@ export function cardDialog(playerId) {
   const found = findPlayer(playerId);
   if (!found) return '';
   const { p, club } = found;
-  return `<div class="modal-backdrop pcard-backdrop" data-action="dialog-cancel"><div class="pcard-modal" role="dialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-desc">${fullCard(p, club)}<button type="button" class="pcard-close" data-action="dialog-cancel">닫기</button></div></div>`;
+  return `<div class="modal-backdrop pcard-backdrop" data-action="dialog-cancel" data-backdrop><div class="pcard-modal" role="dialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-desc">${fullCard(p, club)}<button type="button" class="pcard-close" data-action="dialog-cancel">닫기</button></div></div>`;
 }

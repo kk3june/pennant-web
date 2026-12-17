@@ -52,10 +52,30 @@ export function renderDialog() {
 
 function focusSoon(selector) { document.querySelector?.(selector)?.focus?.(); }
 
-export function openDialog(next) { dialog = next; ui.render(); focusSoon('[data-action="dialog-cancel"]'); }
+// 선수 카드 창은 브라우저 기록을 하나 쌓아, 뒤로가기로 화면 대신 창이 닫히게 한다.
+let ignorePop = false;
+export function openDialog(next) {
+  dialog = next;
+  if (next.kind === 'card' && window.history?.pushState) { window.history.pushState(null, '', window.location?.hash ?? ''); dialog.history = true; }
+  ui.render();
+  focusSoon('[data-action="dialog-cancel"]');
+}
+
+// 뒤로가기(popstate)를 창이 받았으면 true: 열린 카드 창을 닫거나, 창을 닫으며 되돌린 기록이다.
+export function dialogPopState() {
+  if (ignorePop) { ignorePop = false; return true; }
+  if (!dialog?.history) return false;
+  const back = dialog.returnFocus;
+  dialog = null;
+  ui.render();
+  if (back) focusSoon(back);
+  return true;
+}
 
 export function closeDialog() {
   const back = dialog?.returnFocus;
+  // 창이 쌓은 기록을 되돌린다. 그때 오는 popstate는 화면 이동이 아니므로 무시한다.
+  if (dialog?.history && window.history?.back) { ignorePop = true; window.history.back(); }
   dialog = null;
   ui.render();
   if (back) focusSoon(back);
