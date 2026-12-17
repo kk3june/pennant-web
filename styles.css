@@ -670,6 +670,15 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .pcard.mini .pcard-art { inset: 14px 0 0; filter: none; }
 .pcard.mini .pcard-ovr { left: 6px; top: 4px; font-size: 21px; }
 .pcard.mini .pcard-rank { left: auto; right: 6px; top: 6px; font-size: 12px; }
+/* 상반신 칩(이적시장·경기 화면): 머리가 보이도록 그림을 키워 위쪽만 보여 준다 */
+.pcard.chip { width: 52px; height: 60px; border-radius: 11px; }
+.pcard.chip .pcard-in { border-radius: 9.5px; }
+.pcard.chip .pcard-art { inset: 0; align-items: flex-start; }
+.pcard.chip .art { height: 175%; }
+.pcard.chip .art.wide { width: 150%; height: auto; }
+.pcard.chip .pcard-ovr { left: 4px; top: auto; bottom: 2px; font-size: 15px; text-shadow: 0 1px 4px rgb(0 0 0 / 80%); }
+.pcard.chip .pcard-rank { right: 4px; top: 3px; font-size: 10px; }
+.who { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .pcard-backdrop { cursor: pointer; }
 .pcard-modal { display: grid; justify-items: center; gap: 14px; animation: pcard-in .22s ease-out; }
 .pcard-modal .pcard { cursor: default; transform: scale(1.12); transform-origin: 50% 100%; }

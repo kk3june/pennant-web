@@ -50,3 +50,12 @@ test('카드에는 이름·등급·능력치와 구단 색 유니폼이 들어�
   assert.match(miniCard(p, club), /-sm\.webp/);
   assert.doesNotMatch(card, /-sm\.webp/);
 });
+
+test('자유계약 선수 카드는 회색 연습복에 등번호가 없다', async () => {
+  const { FREE_AGENT } = await import('./views/card.js');
+  const p = clubs[0].hitters[0];
+  const card = fullCard(p, FREE_AGENT);
+  assert.ok(card.includes(`--kit:${FREE_AGENT.kit.jersey}`));
+  assert.ok(card.includes('FA · '));
+  assert.doesNotMatch(card, / · #\d/);
+});

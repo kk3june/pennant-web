@@ -2,7 +2,7 @@
 import { playerOverall } from '../data.js';
 import { moodLabel, moodTone } from '../morale.js';
 import { ART } from './art.js';
-import { teams } from '../store.js';
+import { state, teams } from '../store.js';
 import { uniform } from './field.js';
 
 function hash(id) {
@@ -56,22 +56,25 @@ export function playerArt(p, kit, small = false) {
   return `<span class="art${flip ? ' flip' : ''}${wide ? ' wide' : ''}" style="--kit:${kit.jersey};--mask:url(assets/players/${file}-mask.webp);aspect-ratio:${art.w}/${art.h}"><img src="assets/players/${file}.webp" alt=""><i></i></span>`;
 }
 
-const kitOf = club => uniform(club.id);
+// 자유계약 선수는 소속이 없으므로 회색 연습복을 입히고 등번호를 비운다.
+export const FREE_AGENT = { id: null, short: 'FA', color: '#6f7f86', kit: { jersey: '#8d9aa1', cap: '#3a464c', trim: '#f4f4ef', pants: '#e8e8e2' }, hitters: [], pitchers: [] };
+const kitOf = club => (club.id === null ? club.kit : uniform(club.id));
 
-export const numberOf = (club, p) => (p.position ? club.hitters.indexOf(p) + 1 : 21 + club.pitchers.indexOf(p));
+export const numberOf = (club, p) => (club.id === null ? '' : p.position ? club.hitters.indexOf(p) + 1 : 21 + club.pitchers.indexOf(p));
 
-// 선수 ID로 선수와 소속 구단을 찾는다.
+// 선수 ID로 선수와 소속(없으면 FREE_AGENT)을 찾는다.
 export function findPlayer(id) {
   for (const club of teams) {
     const p = [...club.hitters, ...club.pitchers].find(player => player.id === id);
     if (p) return { p, club };
   }
-  return null;
+  const agent = state.market?.freeAgents?.find(player => player.id === id);
+  return agent ? { p: agent, club: FREE_AGENT } : null;
 }
 const moodClass = p => ({ happy: ' m-high', unhappy: ' m-low' }[moodTone(p)] ?? '');
 
 // 목록에 넣는 작은 카드. 누르면 큰 카드가 열린다.
-// kit: 입힐 유니폼(경기 중 원정 보조 유니폼 등). size: 'mini'(라커룸) | 'chip'(상반신만).
+// kit: 입힐 유니폼(경기 중 원정 보조 유니폼 등). size: 'mini'(라커룸) | 'chip'(이적시장·경기 화면, 상반신만).
 export function miniCard(p, club, { kit = kitOf(club), size = 'mini' } = {}) {
   const grade = gradeOf(p);
   return `<button type="button" class="pcard mini${size === 'chip' ? ' chip' : ''} g-${grade.toLowerCase()}${moodClass(p)}" style="--club:${club.color}" data-action="card-open" data-id="${p.id}" aria-label="${p.name} 선수 카드 보기">
@@ -96,7 +99,7 @@ export function fullCard(p, club) {
   </div></article>`;
 }
 
-// 큰 카드 창. 어느 구단 선수든 연다.
+// 큰 카드 창. 어느 구단 선수든, 자유계약 선수든 연다.
 export function cardDialog(playerId) {
   const found = findPlayer(playerId);
   if (!found) return '';
