@@ -59,3 +59,17 @@ test('자유계약 선수 카드는 회색 연습복에 등번호가 없다', as
   assert.ok(card.includes('FA · '));
   assert.doesNotMatch(card, / · #\d/);
 });
+
+test('경기 화면: 투타 대결 띠에 두 선수 카드', async () => {
+  const { createGame, stepGame } = await import('./sim.js');
+  const { matchupBar } = await import('./views/game.js');
+  const [home, away] = clubs;
+  const game = createGame(home, away, { seed: 3 });
+  stepGame(game, home, away);
+  const event = game.events.at(-1);
+  const bar = matchupBar(game, event, null);
+  assert.equal(bar.match(/class="pcard mini chip/g).length, 2);
+  assert.match(bar, /class="duel"/);
+  assert.ok(bar.includes(`data-id="${event.batterId}"`));
+  assert.ok(bar.includes(`data-id="${event.pitcherId}"`));
+});
