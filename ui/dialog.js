@@ -1,6 +1,7 @@
 // 저장 알림 띠, 확인 창, 기록 파일 내보내기·불러오기.
 import { BACKUP_KEY, MAX_IMPORT_BYTES, SAVE_KEY, exportSave, parseImport, saveLeague } from '../save.js';
 import { state, storageNotice, teams } from '../store.js';
+import { cardDialog } from '../views/card.js';
 import { tradeChoices } from '../views/office.js';
 import { ui } from './hooks.js';
 import { stop } from './watch.js';
@@ -18,7 +19,7 @@ export function renderStorageNotice() {
 }
 
 // 확인 창. 저장하지 않는 화면 상태다.
-// kind: reset(새 구단으로 시작), import(기록 불러오기 확인), error(알림만), trade(맞바꿀 선수 고르기). returnFocus: 닫은 뒤 포커스를 돌려줄 요소.
+// kind: reset(새 구단으로 시작), import(기록 불러오기 확인), error(알림만), trade(맞바꿀 선수 고르기), card(선수 카드 크게 보기). returnFocus: 닫은 뒤 포커스를 돌려줄 요소.
 let dialog = null;
 export const dialogKind = () => dialog?.kind ?? null;
 
@@ -27,6 +28,7 @@ export function dismissDialog() { dialog = null; }
 
 export function renderDialog() {
   if (!dialog) return '';
+  if (dialog.kind === 'card') return cardDialog(dialog.playerId);
   if (dialog.kind === 'trade') {
     const trade = tradeChoices(dialog.targetId);
     if (!trade) return '';

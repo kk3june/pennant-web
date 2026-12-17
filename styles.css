@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&family=DM+Sans:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap');
 
 :root { font-family: 'DM Sans', 'Noto Sans KR', sans-serif; color: #e9e9df; background: #101a20; font-synthesis: none; }
 * { box-sizing: border-box; }
@@ -203,7 +203,6 @@ table { border-collapse: collapse; width: 100%; }
 .player-card.starter { border-color: #e2ac68; }
 .player-card header { display: flex; gap: 9px; align-items: center; margin-bottom: 12px; }
 .player-card header > :last-child { margin-left: auto; }
-.player-card svg { width: 46px; border-radius: 8px; background: color-mix(in srgb, var(--club) 25%, #19262b); }
 .player-card strong { display: block; font-size: 15px; }
 .player-card small, .player-card label { font-size: 11px; color: #b1c4bf; }
 .player-card input { accent-color: #e2ac68; }
@@ -625,3 +624,55 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .dock-play.selected small { color: #f1c386; }
 .dock-play:disabled { opacity: .45; }
 .watch-panel .play-call { min-height: 206px; box-sizing: border-box; align-content: start; }
+
+/* 선수 카드(views/card.js). 등급은 테두리의 금속 질감으로, 사기는 그림의 밝기와 채도로 보여 준다. */
+.pcard { --metal: linear-gradient(140deg, #3f4c53, #74858c 45%, #3a464c); position: relative; display: block; width: 280px; height: 420px; padding: 1.5px; border: 0; border-radius: 20px; background: var(--metal); box-shadow: 0 18px 40px rgb(0 0 0 / 55%); color: #e8ece9; text-align: left; flex: none; }
+.pcard-in { position: relative; display: block; height: 100%; border-radius: 18.5px; overflow: hidden; background: #10171c; isolation: isolate; }
+.pcard-bg { position: absolute; inset: 0; background: radial-gradient(120% 70% at 70% 18%, color-mix(in srgb, var(--club) 78%, #10171c), color-mix(in srgb, var(--club) 40%, #10171c) 45%, #10171c 78%); }
+.pcard-bg::before { content: ''; position: absolute; inset: -20%; background: linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 8%) 30% 34%, transparent 34% 42%, rgb(255 255 255 / 5%) 42% 52%, transparent 52%); }
+.pcard-num { position: absolute; right: -8px; top: 34px; font: italic 700 190px/1 'Barlow Condensed', sans-serif; letter-spacing: -.04em; color: transparent; -webkit-text-stroke: 1.5px rgb(255 255 255 / 18%); }
+.pcard-art { position: absolute; inset: 44px 6px 92px; display: flex; justify-content: center; align-items: flex-end; filter: drop-shadow(0 14px 18px rgb(0 0 0 / 50%)); }
+.art { position: relative; display: block; flex: none; height: 100%; isolation: isolate; }
+.art.flip { transform: scaleX(-1); }
+.art.wide { width: 100%; height: auto; }
+.art img { display: block; width: 100%; height: 100%; }
+.art i { position: absolute; inset: 0; background: var(--kit); -webkit-mask: var(--mask) 0 0 / 100% 100% no-repeat; mask: var(--mask) 0 0 / 100% 100% no-repeat; mix-blend-mode: multiply; }
+.pcard-scrim { position: absolute; inset: auto 0 0; height: 210px; background: linear-gradient(180deg, transparent, rgb(12 18 22 / 95%) 56%, #0c1216); }
+.pcard-ovr { position: absolute; left: 18px; top: 14px; font: italic 700 54px/1 'Barlow Condensed', sans-serif; color: #fff; text-shadow: 0 2px 12px rgb(0 0 0 / 45%); }
+.pcard-rank { position: absolute; left: 19px; top: 70px; display: flex; align-items: center; gap: 7px; font: 700 15px 'Barlow Condensed', sans-serif; letter-spacing: .06em; background: var(--metal); -webkit-background-clip: text; background-clip: text; color: transparent; filter: brightness(1.5); }
+.pcard-rank i { width: 18px; height: 1px; background: rgb(255 255 255 / 40%); }
+.pcard-pos { position: absolute; right: 16px; top: 18px; z-index: 1; padding: 3px 9px; border-radius: 20px; background: rgb(12 18 22 / 55%); font-size: 11px; font-weight: 700; letter-spacing: .04em; color: rgb(255 255 255 / 85%); }
+.pcard-info { position: absolute; left: 18px; right: 18px; bottom: 16px; }
+.pcard-name { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }
+.pcard-meta { display: flex; align-items: center; gap: 8px; margin: 3px 0 0; color: #9fb0b5; font-size: 11.5px; font-weight: 500; }
+.pcard-meta em { font-style: normal; font-weight: 700; color: color-mix(in srgb, var(--club) 55%, #fff); }
+.pcard-meta u { width: 3px; height: 3px; border-radius: 50%; background: #5d6f77; }
+.pcard-stats { display: grid; grid-template-columns: repeat(5, 1fr); margin-top: 12px; padding-top: 10px; border-top: 1px solid rgb(255 255 255 / 12%); }
+.pcard-stats b { display: block; font: 600 23px/1 'Barlow Condensed', sans-serif; color: #dfe6e8; }
+.pcard-stats b.hi { color: #fff; font-weight: 700; text-shadow: 0 0 14px color-mix(in srgb, var(--club) 80%, #fff); }
+.pcard-stats span { display: block; margin-top: 3px; color: #7f9197; font-size: 9.5px; font-weight: 500; }
+.pcard-state { position: absolute; right: 16px; bottom: 132px; display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; border: 1px solid rgb(255 255 255 / 14%); border-radius: 20px; background: rgb(12 18 22 / 72%); font-size: 11px; font-weight: 700; }
+.pcard-state i { width: 6px; height: 6px; border-radius: 50%; background: #ffd66b; box-shadow: 0 0 8px #ffd66b; }
+.pcard-state.unhappy i { background: #ff7a6b; box-shadow: 0 0 8px #ff7a6b; }
+.pcard.g-ss { --metal: linear-gradient(140deg, #ffd9a0, #ff9fd0 28%, #a9b8ff 55%, #9be8e0 78%, #ffe9a8); box-shadow: 0 0 34px rgb(201 168 255 / 33%), 0 18px 40px rgb(0 0 0 / 55%); }
+.pcard.g-s { --metal: linear-gradient(140deg, #b88a2e, #ffe9a8 42%, #c79a3a 60%, #fff3c9); }
+.pcard.g-a { --metal: linear-gradient(140deg, #6e7c88, #f1f5f7 42%, #8d9aa5 60%, #fff); }
+.pcard.g-b { --metal: linear-gradient(140deg, #8a5a3a, #e6b58c 45%, #9a6846); }
+.pcard.g-c { --metal: linear-gradient(140deg, #4d5d65, #8c9da4 45%, #46545b); }
+.pcard.g-e { --metal: linear-gradient(140deg, #2b353a, #4a575d 45%, #272f34); }
+.pcard.m-high .pcard-art { filter: saturate(1.1) brightness(1.05) drop-shadow(0 0 22px rgb(255 226 160 / 40%)) drop-shadow(0 14px 18px rgb(0 0 0 / 50%)); }
+.pcard.m-low .pcard-art { filter: saturate(.35) brightness(.72) drop-shadow(0 14px 18px rgb(0 0 0 / 50%)); }
+.pcard.m-low .pcard-bg { filter: saturate(.25) brightness(.7); }
+/* 목록용 작은 카드 */
+.pcard.mini { width: 76px; height: 104px; padding: 1.5px; border-radius: 12px; box-shadow: 0 4px 10px rgb(0 0 0 / 40%); cursor: pointer; transition: transform .12s; }
+.pcard.mini:hover { transform: translateY(-2px); }
+.pcard.mini .pcard-in { border-radius: 10.5px; }
+.pcard.mini .pcard-art { inset: 14px 0 0; filter: none; }
+.pcard.mini .pcard-ovr { left: 6px; top: 4px; font-size: 21px; }
+.pcard.mini .pcard-rank { left: auto; right: 6px; top: 6px; font-size: 12px; }
+.pcard-backdrop { cursor: pointer; }
+.pcard-modal { display: grid; justify-items: center; gap: 14px; animation: pcard-in .22s ease-out; }
+.pcard-modal .pcard { cursor: default; transform: scale(1.12); transform-origin: 50% 100%; }
+.pcard-close { padding: 8px 18px; border: 1px solid #415156; border-radius: 20px; background: #16242b; color: #e9e9df; font-size: 12px; font-weight: 700; }
+@keyframes pcard-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .pcard-modal { animation: none; } .pcard.mini { transition: none; } }

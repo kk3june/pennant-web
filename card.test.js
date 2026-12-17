@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createTeams } from './data.js';
+
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+const { artOf, fullCard, gradeOf, miniCard, playerArt, styleOf } = await import('./views/card.js');
+const clubs = createTeams();
+const everyone = clubs.flatMap(club => [...club.hitters, ...club.pitchers]);
+
+test('선수마다 역할에 맞는 그림이 정해지고 다시 불러도 같다', () => {
+  for (const p of everyone) {
+    const art = artOf(p);
+    assert.equal(artOf(p), art);
+    assert.equal(art.role, !p.position ? 'pitcher' : p.position === 'C' ? 'catcher' : 'hitter', p.name);
+  }
+  // 한 구단 안에서는 같은 그림이 거의 겹치지 않는다.
+  for (const club of clubs) {
+    const ids = [...club.hitters, ...club.pitchers].map(p => artOf(p).id);
+    assert.ok(ids.length - new Set(ids).size <= 3, club.name);
+  }
+});
+
+test('그림과 손이 다른 선수는 좌우를 뒤집는다', () => {
+  const kit = clubs[0].kit;
+  for (const p of everyone.slice(0, 40)) {
+    const flipped = (p.hand === 'left') !== (artOf(p).hand === 'left');
+    assert.equal(/class="art flip/.test(playerArt(p, kit)), flipped, p.name);
+  }
+});
+
+test('등급은 종합 능력을 따르고 유형은 가장 튀는 능력을 따른다', () => {
+  const hitter = { position: 'CF', contact: 60, power: 60, eye: 60, clutch: 60, speed: 60 };
+  assert.equal(gradeOf(hitter), 'B');
+  assert.equal(styleOf(hitter), '균형형');
+  assert.equal(styleOf({ ...hitter, power: 90 }), '거포');
+  assert.equal(gradeOf({ ...hitter, contact: 95, power: 95, eye: 90, clutch: 90, speed: 90 }), 'SS');
+  assert.equal(gradeOf({ ...hitter, contact: 40, power: 40, eye: 40, clutch: 40, speed: 40 }), 'E');
+  assert.equal(styleOf({ stuff: 88, control: 60, breaking: 60, composure: 60, stamina: 60 }), '파이어볼러');
+});
+
+test('카드에는 이름·등급·능력치와 구단 색 유니폼이 들어간다', () => {
+  const club = clubs[0];
+  const p = club.hitters[0];
+  const card = fullCard(p, club);
+  assert.match(card, new RegExp(`class="pcard g-${gradeOf(p).toLowerCase()}`));
+  assert.ok(card.includes(p.name));
+  assert.ok(card.includes(`--kit:${club.kit.jersey}`));
+  assert.equal(card.match(/<div><b/g).length, 5);
+  assert.match(miniCard(p, club), /data-action="card-open" data-id="t0h0"/);
+  assert.match(miniCard(p, club), /-sm\.webp/);
+  assert.doesNotMatch(card, /-sm\.webp/);
+});
