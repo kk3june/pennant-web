@@ -54,6 +54,7 @@ Node.js 20 이상에서 `npm start`를 실행한 뒤 `http://localhost:4173`을 
   - `actions.js` 클릭 동작 표(`ACTIONS`)와 선택 입력 처리, `watch.js` 1구 관전과 자동 관전 타이머
   - `routes.js` 화면 경로와 브라우저 기록, `dialog.js` 저장 알림·확인 창·기록 내보내기와 불러오기, `hooks.js` 다시 그리기 연결
 - `roster.js` — 선수단 최소·최대 인원, 선발 로테이션·불펜 구분
+- `views/art.js`, `assets/players/` — 선수 그림 목록과 그림 파일(`scripts/player-art.py`가 만든다). 그림마다 역할·나이대·손·얼굴 위치를 적고, 유니폼은 회색 명암으로 두어 화면에서 구단 색을 곱해 칠한다
 - `fielding.js` — 포지션별 수비 숙련도 생성과 타순 수비 위치 배치
 - `training.js` — 훈련 경험치와 시즌 중 성장, 잠재력·능력치별 적성(선수 ID로 정해짐)
 - `traits.js` — 숨은 계절 특성(선수 ID로 정해짐)과 달별 능력치 보정
@@ -71,3 +72,15 @@ Node.js 20 이상에서 `npm start`를 실행한 뒤 `http://localhost:4173`을 
 - `server.js` — 개발용 정적 파일 서버
 
 `npm test`로 전체 테스트를 실행합니다.
+
+## 선수 그림
+
+선수 그림은 이미지 생성 도구로 만든 요즘 애니풍 일러스트다. 초록 배경과 파란 유니폼으로 생성한 원본을 `art-src/`(저장소에 넣지 않음)에 두고 아래 명령으로 가공한다. [uv](https://docs.astral.sh/uv/)가 필요하다.
+
+```bash
+uv run scripts/player-art.py
+```
+
+배경을 걷어 내고 얼굴 위치를 찾고(모자 바로 아래 피부·눈이 있는 곳, 잘못 잡힌 그림은 `HEAD_FIX`에 직접 적는다) 유니폼 자리를 따로 떼어 `assets/players/`에 WebP로 저장하고(목록의 작은 카드용 축소본 포함), 그림 목록 `views/art.js`를 다시 쓴다.
+
+원본 생성은 Codex CLI(ChatGPT 로그인)의 이미지 생성을 쓴다. `scripts/generate-art.sh`는 손으로 쓴 캐릭터 목록이고, `python3 scripts/generate-art.py`는 얼굴·머리·표정·체격·자세를 조합해 대량으로 만든다(`--dry-run`으로 프롬프트만 확인). 이미 있는 그림은 건너뛴다. 대량 생성 그림은 파일 이름에 역할과 나이대가 들어가고(`h-y01`, `p-v04l` 등), 손으로 쓴 그림은 `scripts/player-art.py`의 `TAGS`에 나이대를 적는다. 그림에는 구단명·로고·실존 인물을 넣지 않는다.

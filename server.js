@@ -7,14 +7,15 @@ const root = process.cwd();
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8'
+  '.js': 'text/javascript; charset=utf-8',
+  '.webp': 'image/webp'
 };
 
 function json(res, status, data) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }).end(JSON.stringify(data));
 }
 
-// 요청 경로를 제공할 파일로 바꾼다. 영문·숫자·-·_ 이름의 폴더와 html·css·js 파일만 허용하고 테스트·서버 파일은 숨긴다.
+// 요청 경로를 제공할 파일로 바꾼다. 영문·숫자·-·_ 이름의 폴더와 html·css·js·webp 파일만 허용하고 테스트·서버 파일은 숨긴다.
 export function resolveStatic(url) {
   let path;
   try { path = decodeURIComponent(url.split('?')[0]); } catch { return null; }
