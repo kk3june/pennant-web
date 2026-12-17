@@ -73,3 +73,14 @@ test('경기 화면: 투타 대결 띠에 두 선수 카드', async () => {
   assert.ok(bar.includes(`data-id="${event.batterId}"`));
   assert.ok(bar.includes(`data-id="${event.pitcherId}"`));
 });
+
+test('야구장 선수는 카드 그림 얼굴로 그린다', async () => {
+  const { playerSprite } = await import('./views/field.js');
+  const club = clubs[0];
+  const p = club.hitters[0];
+  const token = playerSprite(0, 0, club.kit, 'runner', '', '', null, '', p);
+  assert.match(token, /class="face-token/);
+  assert.ok(token.includes(`assets/players/${artOf(p).id}-sm.webp`));
+  assert.ok(token.includes(`fill="${club.kit.jersey}"`));
+  assert.match(playerSprite(0, 0, club.kit, 'runner'), /class="pixel-player/);
+});

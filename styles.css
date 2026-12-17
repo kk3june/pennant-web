@@ -104,6 +104,8 @@ table { border-collapse: collapse; width: 100%; }
 .pixel-player { shape-rendering: crispEdges; }
 .sprite-route { offset-rotate: 0deg; offset-distance: 100%; animation: run-bases .63s .21s linear both; }
 .sprite-route .pixel-player { animation: running-steps .16s .21s steps(2, end) 4; }
+.sprite-route .face-token { animation: running-steps .16s .21s steps(2, end) 4; }
+.face-token { transform-box: fill-box; transform-origin: 50% 100%; }
 .sprite-route:has(.runner-exit) { animation: run-bases .63s .21s linear both, runner-exit .91s linear both; }
 .pitch-motion { animation: pitch-motion .24s ease-out; }
 .swing-motion { animation: swing-motion .23s .22s ease-out; }

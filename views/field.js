@@ -3,12 +3,13 @@ import { TEAM_INFO } from '../data.js';
 import { labels } from '../format.js';
 import { PITCH_TYPES, fielderFor } from '../sim.js';
 import { team } from '../store.js';
+import { artOf } from './card.js';
 
 export const basesOnField = [[200, 254], [309, 171], [200, 91], [91, 171]];
 
 export const fielders = {
   LF: [69, 96], CF: [200, 51], RF: [331, 96],
-  '3B': [77, 156], SS: [154, 124], '2B': [246, 124], '1B': [323, 156],
+  '3B': [64, 144], SS: [154, 124], '2B': [246, 124], '1B': [336, 144],
   P: [200, 161], C: [200, 270]
 };
 
@@ -146,7 +147,28 @@ export function uniform(teamId, game) {
 
 // kit: 유니폼 색 묶음, 또는 구단 번호(그 구단의 기본 유니폼).
 // timing: 경로를 달리는 [시작, 걸리는 시간](초). actionStyle: 동작(스윙 등)의 애니메이션 시간을 덮어쓰는 style.
-export function playerSprite(x, y, kit, role, path = '', action = '', timing = null, actionStyle = '') {
+// 얼굴 말: 카드 그림(작은 카드용 축소본)에서 얼굴 둘레만 둥글게 보여 주고, 모자·헬멧은 구단 색으로 칠한다.
+// 말 가운데는 (0, -13), 반지름 R. 왼손잡이는 그림을 뒤집는다.
+const TOKEN = { R: 11, big: 13, smallHeight: 240 };
+export function faceToken(p, kit, role, action = '', style = '') {
+  const art = artOf(p);
+  const R = role === 'batter' || role === 'pitcher' ? TOKEN.big : TOKEN.R;
+  const w = Math.round(TOKEN.smallHeight * art.w / art.h), h = TOKEN.smallHeight;
+  const [cx, cy, r] = art.head;
+  const k = R / (r * w * 1.12);
+  const flip = (p.hand === 'left') !== (art.hand === 'left');
+  const box = `x="${(-cx * w * k).toFixed(1)}" y="${(-R - 2 - cy * h * k).toFixed(1)}" width="${(w * k).toFixed(1)}" height="${(h * k).toFixed(1)}"`;
+  const maskId = `tm-${art.id}-${R}`;
+  return `<g class="face-token ${action}"${style ? ` style="${style}"` : ''}>
+      <circle cy="${-R - 2}" r="${R + 1.6}" fill="${kit.jersey}" stroke="#0b1216" stroke-width="1.2"/>
+      <clipPath id="tc-${R}"><circle cy="${-R - 2}" r="${R}"/></clipPath>
+      <mask id="${maskId}" maskUnits="userSpaceOnUse" x="${-R}" y="${-2 * R - 2}" width="${2 * R}" height="${2 * R}"><image href="assets/players/${art.id}-sm-mask.webp" ${box}/></mask>
+      <g clip-path="url(#tc-${R})"><circle cy="${-R - 2}" r="${R}" fill="#e9efe9"/><g${flip ? ' transform="scale(-1 1)"' : ''}><image href="assets/players/${art.id}-sm.webp" ${box}/><rect ${box} fill="${kit.jersey}" mask="url(#${maskId})" style="mix-blend-mode:multiply"/></g></g>
+    </g>`;
+}
+
+// player: 그 자리 선수. 있으면 카드 그림의 얼굴로 만든 둥근 말로, 없으면 도트 그림으로 그린다.
+export function playerSprite(x, y, kit, role, path = '', action = '', timing = null, actionStyle = '', player = null) {
   if (typeof kit === 'number') kit = uniform(kit);
   const routeTime = timing ? `;animation-delay:${sec(timing[0])};animation-duration:${sec(timing[1])}` : '';
   const position = path ? `class="sprite-route" style="offset-path:path('${path}')${routeTime}"` : `transform="translate(${x} ${y})"`;
@@ -154,7 +176,7 @@ export function playerSprite(x, y, kit, role, path = '', action = '', timing = n
   const style = [steps, actionStyle].filter(Boolean).join(';');
   return `<g data-role="${role}" ${position} color="${kit.jersey}">
     <ellipse cy="2" rx="8" ry="3" fill="#102a21" opacity=".57"/>
-    <g class="pixel-player ${action}"${style ? ` style="${style}"` : ''}>
+    ${player ? faceToken(player, kit, role, action, style) : `<g class="pixel-player ${action}"${style ? ` style="${style}"` : ''}>
       <path d="M-5 0v-4h2v-4h-3v-6h-2v-5h3v-6h3v-2h7v2h3v5h-2v5h3v5h-4v6h3v4h-7v-5h-3v5z" fill="#163039"/>
       <path d="M-5-19h10v5H-5z" fill="#efb989"/>
       <path d="M-5-24h10v5H-5zm10 4h4v2H5z" fill="${kit.cap}"/>
@@ -162,8 +184,17 @@ export function playerSprite(x, y, kit, role, path = '', action = '', timing = n
       <path d="M-5-12h10v1H-5zm-2 3h2v1h-2zm12 0h3v1H5z" fill="${kit.trim}"/>
       <path d="M-4-6h9v2H3v3H0v-3h-1v3h-3z" fill="${kit.pants}"/>
       ${role === 'batter' ? '<path d="M8-13h2v-4h2v-4h2v-4h2v6h-2v4h-2v4h-4z" fill="#e8bf82"/>' : ''}
-    </g></g>`;
+    </g>`}</g>`;
 }
+
+// 그 구단에서 선수 ID로 선수를 찾는다(없으면 null → 도트 그림).
+function who(teamId, id) {
+  if (!id) return null;
+  const club = team(teamId);
+  return club ? [...club.hitters, ...club.pitchers].find(p => p.id === id) ?? null : null;
+}
+
+const nextBatterId = (game, teamId) => game.lineups?.[teamId]?.[(game.cursor?.[teamId] ?? 0) % 9];
 
 export function runnerPath(from, to) {
   const points = basesOnField.concat([basesOnField[0]]).slice(from, to + 1);
@@ -238,8 +269,8 @@ export function renderPitchField(game, event, shown, animate) {
   const attack = uniform(event.offenseId, game);
   const defense = uniform(event.defenseId, game);
   const bases = event.beforeBases;
-  const runners = bases.map((id, i) => id ? playerSprite(...basesOnField[i + 1], attack, 'runner') : '').join('');
-  const defenders = Object.entries(fielders).map(([position, [x, y]]) => playerSprite(x, y, defense, position === 'P' ? 'pitcher' : 'fielder', '', animate && position === 'P' ? 'pitch-motion' : '')).join('');
+  const runners = bases.map((id, i) => id ? playerSprite(...basesOnField[i + 1], attack, 'runner', '', '', null, '', who(event.offenseId, id)) : '').join('');
+  const defenders = Object.entries(fielders).map(([position, [x, y]]) => playerSprite(x, y, defense, position === 'P' ? 'pitcher' : 'fielder', '', animate && position === 'P' ? 'pitch-motion' : '', null, '', who(event.defenseId, position === 'P' ? event.pitcherId : game.defense?.[event.defenseId]?.[position]))).join('');
   const swung = code === 'S' || code === 'F';
   const foul = code === 'F' ? (shown % 2 ? 'M200 247 Q130 215 40 196' : 'M200 247 Q270 215 360 196') : '';
   const { balls, strikes } = countAfter(event.pitches, shown);
@@ -248,7 +279,7 @@ export function renderPitchField(game, event, shown, animate) {
     <svg viewBox="0 0 400 302" role="img" aria-label="${caption}, ${shown}구 ${pitchText(event, shown - 1)} ${PITCH_LABELS[code]}">
       ${fieldGround(bases)}
       ${defenders}
-      ${playerSprite(184, 253, attack, 'batter', '', animate && swung ? 'swing-motion' : '')}
+      ${playerSprite(172, 250, attack, 'batter', '', animate && swung ? 'swing-motion' : '', null, '', who(event.offenseId, event.batterId))}
       ${runners}
       ${animate ? pitchBall(event, shown - 1) : ''}
       ${animate && foul ? `<path class="ball-trail foul-trail" d="${foul}"/><circle class="field-ball ball-foul" r="3.5" style="offset-path:path('${foul}')"/>` : ''}
@@ -281,21 +312,21 @@ export function renderField(game, event, animate) {
     const previous = before.indexOf(id) + 1;
     const base = i + 1;
     const runs = moving && previous < base;
-    return playerSprite(...basesOnField[base], attack, 'runner', runs ? runnerPath(previous, base) : '', '', runs ? run(previous, base) : null);
+    return playerSprite(...basesOnField[base], attack, 'runner', runs ? runnerPath(previous, base) : '', '', runs ? run(previous, base) : null, '', who(offenseId, id));
   }).join('');
   const scoring = moving && event.runs ? before.map((id, i) => id && !bases.includes(id)
-    ? playerSprite(...basesOnField[0], attack, 'scoring-runner', runnerPath(i + 1, 4), 'runner-exit', run(i + 1, 4)) : '').join('') : '';
+    ? playerSprite(...basesOnField[0], attack, 'scoring-runner', runnerPath(i + 1, 4), 'runner-exit', run(i + 1, 4), '', who(offenseId, id)) : '').join('') : '';
   const extraRunner = moving && event.outcome === 'HR'
-    ? playerSprite(...basesOnField[0], attack, 'scoring-runner', runnerPath(0, 4), 'runner-exit', run(0, 4))
+    ? playerSprite(...basesOnField[0], attack, 'scoring-runner', runnerPath(0, 4), 'runner-exit', run(0, 4), '', who(offenseId, event.batterId))
     : moving && event.outcome === 'CS'
-      ? playerSprite(...basesOnField[event.base + 1], attack, 'caught-runner', runnerPath(event.base, event.base + 1), 'runner-exit') : '';
+      ? playerSprite(...basesOnField[event.base + 1], attack, 'caught-runner', runnerPath(event.base, event.base + 1), 'runner-exit', null, '', team(offenseId).hitters.find(p => p.name === event.runnerName) ?? null) : '';
   const { targets, flight, relay } = defensivePlay(moving ? event : null);
   const defenders = Object.entries(fielders).map(([position, [x, y]]) => {
     const target = targets[position];
     const route = target ? `M${x} ${y} L${target[0]} ${target[1]}` : '';
     const pitching = moving && !isSteal && position === 'P';
     // 수비수는 타구가 떨어질 때 그 자리에 닿는다.
-    return playerSprite(x, y, defense, position === 'P' ? 'pitcher' : 'fielder', route, pitching ? 'pitch-motion' : '', route && t ? [t.contact, Math.max(0.3, t.flight)] : null);
+    return playerSprite(x, y, defense, position === 'P' ? 'pitcher' : 'fielder', route, pitching ? 'pitch-motion' : '', route && t ? [t.contact, Math.max(0.3, t.flight)] : null, '', who(defenseId, position === 'P' ? event?.pitcherId ?? game.pitcherIds?.[defenseId] : game.defense?.[defenseId]?.[position]));
   }).join('');
   const ballTime = (delay, duration) => (t ? `;animation-delay:${sec(delay)};animation-duration:${sec(duration)}` : '');
   const contact = flight ? `<path class="ball-trail" d="${flight}" style="${ballTime(t?.contact ?? 0, t?.flight ?? 0).slice(1)}"/>
@@ -309,9 +340,9 @@ export function renderField(game, event, animate) {
     <svg viewBox="0 0 400 302" role="img" aria-label="${caption}, ${bases.map((id, i) => id ? `${i + 1}루 주자 있음` : '').filter(Boolean).join(', ') || '주자 없음'}">
       ${fieldGround(bases)}
       ${defenders}
-      ${playerSprite(184, 253, attack, 'batter', '', moving && inPlay ? swing : '', null, moving && inPlay ? swingStyle : '')}
+      ${playerSprite(172, 250, attack, 'batter', '', moving && inPlay ? swing : '', null, moving && inPlay ? swingStyle : '', who(offenseId, event?.batterId ?? nextBatterId(game, offenseId)))}
       ${runners}${scoring}${extraRunner}
-      ${groundOut ? playerSprite(309, 171, attack, 'out-runner', runnerPath(0, 1), 'runner-exit', run(0, 1)) : ''}
+      ${groundOut ? playerSprite(309, 171, attack, 'out-runner', runnerPath(0, 1), 'runner-exit', run(0, 1), '', who(offenseId, event.batterId)) : ''}
       ${moving ? `${event.pitchTypes ? pitchBall(event, event.pitchTypes.length - 1, Boolean(t)) : `<circle class="field-ball ball-pitch" r="3.5" style="offset-path:path('M200 150 L200 247')"/>`}${contact}${throwBall}` : ''}
     </svg>
     ${countBoard(finalCount.balls, finalCount.strikes, event?.outs ?? game.outs)}
