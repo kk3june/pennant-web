@@ -65,6 +65,7 @@ export function migrate(saved) {
   state.stats ??= {};
   state.monthly ??= {};
   state.traitsKnown ??= {};
+  state.potentialSeen ??= {};
   state.training ??= structuredClone(DEFAULT_TRAINING);
   const plan = state.training;
   if (!TEAM_FOCUS[plan.team]) plan.team = 'balanced';

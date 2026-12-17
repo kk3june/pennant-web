@@ -253,6 +253,9 @@ export function runTraining() {
   const gains = trainRound(teams, { teamId: state.teamId, plan, seasonGames: schedule.length, progress: plan.progress, random: rng(6100 + state.season * 1000 + state.round), positionOf: (p, club) => positionOf(alignments[club.id], p.id) });
   const month = gameDate(state.season, state.round, schedule.length).month;
   for (const g of gains) if (g.teamId === state.teamId) plan.gains.push({ id: g.id, key: g.key, month });
+  // 우리 팀에서 지낸 만큼 코치가 잠재력을 더 정확히 본다(training.js potentialRange).
+  state.potentialSeen ??= {};
+  for (const p of [...team(state.teamId).hitters, ...team(state.teamId).pitchers]) state.potentialSeen[p.id] = Math.round(((state.potentialSeen[p.id] ?? 0) + 1 / schedule.length) * 1000) / 1000;
   if (plan.team === 'rest') for (const p of team(state.teamId).pitchers) state.load[p.id] = Math.max(0, (state.load[p.id] ?? 0) - 4);
 }
 

@@ -64,6 +64,20 @@ export function potentialOf(p) {
   return POTENTIALS.at(-1);
 }
 
+// 코치가 보는 잠재력 범위. 처음엔 실제 등급 위아래로 1~2단계씩 넓고(선수 ID로 정해짐),
+// 우리 팀에서 1/4시즌을 지낼 때마다 한 단계씩 좁아져 늦어도 한 시즌이면 확정된다.
+// seen: 우리 팀에서 지낸 시즌 수(state.potentialSeen). 돌려주는 값: { high, low } 등급(S가 high 쪽).
+export function potentialRange(p, seen = 0) {
+  const index = POTENTIALS.indexOf(potentialOf(p));
+  const h = hash(`potential-range:${p.id}`);
+  let up = Math.min(index, 1 + (h % 2));
+  let down = Math.min(POTENTIALS.length - 1 - index, 1 + ((h >>> 4) % 2));
+  for (let step = Math.floor(seen * 4); step > 0 && up + down > 0; step--) {
+    if (up >= down) up--; else down--;
+  }
+  return { high: POTENTIALS[index - up].grade, low: POTENTIALS[index + down].grade };
+}
+
 // 능력치별 성장 적성 0.6~1.4
 export function aptitudeOf(p, key) {
   return 0.6 + (hash(`aptitude:${p.id}:${key}`) % 81) / 100;

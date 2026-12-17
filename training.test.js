@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTeams } from './data.js';
-import { DEFAULT_TRAINING, POTENTIALS, aptitudeOf, potentialOf, seasonXp, trainRound } from './training.js';
+import { DEFAULT_TRAINING, POTENTIALS, aptitudeOf, potentialOf, potentialRange, seasonXp, trainRound } from './training.js';
 import { migrate } from './save.js';
 
 const players = () => createTeams().flatMap(c => [...c.hitters, ...c.pitchers]);
@@ -13,6 +13,23 @@ test('잠재력은 선수 ID로 정해지고 등급이 고르게 나뉜다', () 
   for (const level of POTENTIALS) assert.ok(grades[level.grade] > 0, level.grade);
   assert.ok(grades.B > grades.S);
   for (const p of list.slice(0, 5)) for (const key of ['contact', 'stuff']) { const a = aptitudeOf(p, key); assert.ok(a >= 0.6 && a <= 1.4); }
+});
+
+test('잠재력은 처음엔 실제 등급을 품은 범위로 보이고, 우리 팀에서 지낼수록 좁아져 한 시즌이면 확정된다', () => {
+  const order = POTENTIALS.map(x => x.grade);
+  const width = r => order.indexOf(r.low) - order.indexOf(r.high);
+  for (const p of players()) {
+    const truth = order.indexOf(potentialOf(p).grade);
+    let last = Infinity;
+    for (const seen of [0, 0.25, 0.5, 0.75, 1]) {
+      const r = potentialRange(p, seen);
+      assert.ok(order.indexOf(r.high) <= truth && truth <= order.indexOf(r.low), `${p.id} ${seen}`);
+      assert.ok(width(r) <= last);
+      last = width(r);
+    }
+    assert.ok(width(potentialRange(p, 0)) >= 1, p.id);
+    assert.deepEqual(potentialRange(p, 1), { high: potentialOf(p).grade, low: potentialOf(p).grade });
+  }
 });
 
 test('성장 경험치: 어릴수록·잠재력이 높을수록 크고, 개인·팀 훈련과 강도가 반영된다', () => {
