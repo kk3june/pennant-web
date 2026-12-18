@@ -4,11 +4,12 @@ import { DEFAULT_TACTICS, PITCH_TYPES, buntChance, hitAndRunAvailable, pullRate,
 import { state, team } from '../store.js';
 import { tacticLabel, tacticOptions } from './common.js';
 import { PITCH_LABELS, countAfter, pitchText } from './field.js';
+import { clubMark } from './logo.js';
 
 export function renderLineScore(game, current, animate = false) {
   const shownScore = current?.score ?? { [game.homeId]: 0, [game.awayId]: 0 };
   const bump = id => (animate && current?.runs && current.offenseId === id ? ` class="score-bump" style="--fx:${team(id).color}"` : '');
-  return `<div class="line-score" data-replay="${game.events.length}"><div class="score-team"><span>${team(game.awayId).short}</span><strong${bump(game.awayId)}>${shownScore[game.awayId]}</strong></div><span class="score-colon">:</span><div class="score-team"><span>${team(game.homeId).short}</span><strong${bump(game.homeId)}>${shownScore[game.homeId]}</strong></div></div>`;
+  return `<div class="line-score" data-replay="${game.events.length}"><div class="score-team"><span class="score-name">${clubMark(team(game.awayId), 22)}${team(game.awayId).short}</span><strong${bump(game.awayId)}>${shownScore[game.awayId]}</strong></div><span class="score-colon">:</span><div class="score-team"><span class="score-name">${clubMark(team(game.homeId), 22)}${team(game.homeId).short}</span><strong${bump(game.homeId)}>${shownScore[game.homeId]}</strong></div></div>`;
 }
 
 export function renderBoxScore(game) {

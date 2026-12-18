@@ -8,6 +8,7 @@ import { schedule, state, team } from '../store.js';
 import { TRAITS } from '../traits.js';
 import { VIEWS, calendarMeta, dateOf, handLabel, hitterLine, pitchNames, pitcherLine, readiness, squadMorale } from './common.js';
 import { gainText, seasonGains } from './training.js';
+import { clubPrimary } from './logo.js';
 
 export function postseasonPanel(rank) {
   const ps = state.postseason;
@@ -53,7 +54,7 @@ export function roundPanel(next, rank) {
   return `<section class="panel next-card">
     <p class="eyebrow">${state.round + 1}라운드 · ${dateLabel(dateOf(state.round + 1))} · ${next.home ? '홈' : '원정'}</p>
     <div class="matchup">${[mine, opponent].map(club => `<div>
-      <span class="match-icon" style="--club:${club.color}">${club.short.slice(0, 1)}</span>
+      ${clubPrimary(club)}
       <strong>${club.short}</strong><span>${starterFor(club).name} · ${handLabel(starterFor(club))}</span><span>종합 ${ratingsOf(club).overall} · 타격 ${ratingsOf(club).batting} · 투수 ${ratingsOf(club).pitching}</span>
     </div>`).join('<span class="versus">VS</span>')}</div>
     <p class="condition">상대 선발 · 구위 ${pitcher.stuff} / 제구 ${pitcher.control} / 변화구 ${pitcher.breaking} · ${pitchNames(pitcher)}</p>
