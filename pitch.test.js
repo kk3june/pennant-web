@@ -13,6 +13,7 @@ test('다음 공과 다음 타석 버튼: 투구 중 다음 타석은 그 타석
   const click = (action, extras = {}) => listeners.click({ target: { closest() { return { dataset: { action, ...extras }, disabled: false }; } } });
   const game = () => JSON.parse(storage.get('pennant-mvp-v1')).currentGame;
   click('select', { id: '2' });
+  click('preseason-auto');
   click('play');
   let guard = 0;
   do { click('pitch'); } while (!/data-view="pitch"/.test(root.innerHTML) && ++guard < 400);

@@ -77,6 +77,7 @@ test('앱은 깨진 저장과 저장 실패에도 화면을 그리고 알림을 
   assert.doesNotMatch(root.innerHTML, /storage-notice/);
   full = true;
   click('select', { id: '0' });
+  click('preseason-auto');
   assert.match(root.innerHTML, /저장하지 못했습니다/);
   full = false;
   click('view', { view: 'squad' });
@@ -127,6 +128,7 @@ test('앱에서 기록을 불러오면 확인 후 지금 기록을 백업하고 
   await import('./app.js?import');
   const click = (action, extras = {}) => listeners.click({ target: { closest() { return { dataset: { action, ...extras }, disabled: false }; } } });
   click('select', { id: '0' });
+  click('preseason-auto');
   assert.match(root.innerHTML, /data-action="export"/);
   assert.match(root.innerHTML, /data-import/);
   const before = map.get(SAVE_KEY);

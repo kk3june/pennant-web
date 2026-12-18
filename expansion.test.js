@@ -14,7 +14,7 @@ Object.assign(legacy, {
 const map = new Map([['pennant-mvp-v1', JSON.stringify(legacy)]]);
 globalThis.localStorage = { getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), removeItem: k => map.delete(k) };
 const { state, schedule, teams } = await import('./store.js');
-const { startNextSeason, playRound } = await import('./league.js');
+const { completePreseason, startNextSeason, playRound } = await import('./league.js');
 
 test('진행 중이던 8구단 리그는 그 시즌을 8구단으로 마치고, 다음 시즌에 두 구단이 합류해 144경기가 된다', () => {
   assert.equal(teams.length, 8);
@@ -38,6 +38,7 @@ test('진행 중이던 8구단 리그는 그 시즌을 8구단으로 마치고, 
     assert.ok(club.finance.operating > 0);
   }
   for (const p of [...teams[2].hitters, ...teams[2].pitchers]) delete p.contract;
+  for (const step of ['owner', 'roster', 'lineup']) completePreseason(step);
   playRound();
   assert.equal(state.round, 1);
   assert.ok(state.standings[8].w + state.standings[8].l + state.standings[8].t + state.standings[9].w + state.standings[9].l + state.standings[9].t >= 1);

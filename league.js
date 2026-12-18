@@ -1,4 +1,4 @@
-import { rosterProblem, rotationOf } from './roster.js';
+import { ROSTER, rosterProblem, rosterSize, rotationOf } from './roster.js';
 import { gameDate } from './calendar.js';
 import { traitOf, traitShift } from './traits.js';
 import { DEFAULT_TRAINING, trainRound } from './training.js';
@@ -243,6 +243,7 @@ export function startNextSeason() {
   for (const id of Object.keys(state.training.progress)) if (!alive.has(id)) delete state.training.progress[id];
   for (const id of Object.keys(state.training.focus)) if (!alive.has(id)) delete state.training.focus[id];
   state.relationLog = [];
+  startPreseason();
   state.monthly = {};
   state.monthReports = [];
   state.monthReport = null;
@@ -253,6 +254,57 @@ export function startNextSeason() {
   flushArchive();
 }
 
+// 프리시즌: 팀을 고른 뒤와 매 오프시즌 뒤, 개막전 전에 거치는 준비 단계(state.preseason = { season, owner, roster, lineup, exhibitions }).
+// 필수: 구단주 면담 → 선수단 확정(28명 규정·운영재정 안) → 연봉 협상 → 라인업·로테이션 확정. 시범경기는 선택이며 기록에 남지 않는다.
+export const EXHIBITIONS = 3;
+export function preseasonSteps() {
+  const ps = state.preseason;
+  if (!ps || ps.season !== state.season || state.round !== 0) return null;
+  const mine = team(state.teamId);
+  const pending = pendingContracts(mine).length;
+  const problem = rosterProblem(mine) || (payroll(mine) > mine.finance.operating ? `연봉 총액이 운영재정을 넘습니다` : '');
+  return [
+    { id: 'owner', label: '구단주 면담', view: 'club', done: Boolean(ps.owner), required: true, note: ps.owner ? `목표 · ${GOALS[state.goal].text}` : '시즌 목표와 예산을 듣습니다' },
+    { id: 'roster', label: '선수단 확정', view: 'market', done: Boolean(ps.roster) && !problem, required: true, note: problem || `${rosterSize(mine)}/${ROSTER.total}명 · 영입·방출로 선수단을 꾸립니다` },
+    { id: 'contracts', label: '연봉 협상', view: 'contracts', done: !pending, required: true, note: pending ? `남은 선수 ${pending}명` : state.season === 1 ? '첫 시즌은 계약이 끝나 있습니다' : '모두 마쳤습니다' },
+    { id: 'lineup', label: '라인업·로테이션 확정', view: 'squad', done: Boolean(ps.lineup), required: true, note: '타순·수비 위치·선발 순서를 정합니다' },
+    { id: 'exhibition', label: '시범경기', view: 'home', done: (ps.exhibitions?.length ?? 0) > 0, required: false, note: `${ps.exhibitions?.length ?? 0}/${EXHIBITIONS}경기 · 선택 · 기록에 남지 않습니다` }
+  ];
+}
+export const preseasonReady = () => (preseasonSteps() ?? []).every(step => step.done || !step.required);
+
+export function startPreseason() { state.preseason = { season: state.season, exhibitions: [] }; }
+
+// 프리시즌 단계 표시: owner·roster·lineup. 선수단은 규정에 맞아야 확정된다.
+export function completePreseason(step) {
+  const ps = state.preseason;
+  if (!ps || ps.season !== state.season) return false;
+  if (step === 'roster' && (rosterProblem(team(state.teamId)) || payroll(team(state.teamId)) > team(state.teamId).finance.operating)) return false;
+  ps[step] = true;
+  return true;
+}
+
+// 시범경기: 다른 구단과 한 경기를 결과만 낸다. 순위·기록·피로·부상에는 남지 않는다.
+export function playExhibition() {
+  const ps = state.preseason;
+  if (!preseasonSteps() || (ps.exhibitions ??= []).length >= EXHIBITIONS) return null;
+  const mine = team(state.teamId);
+  const others = teams.filter(c => c.id !== mine.id);
+  const opponent = others[(state.season * 7 + ps.exhibitions.length * 3) % others.length];
+  const home = ps.exhibitions.length % 2 === 0;
+  const [h, a] = home ? [mine, opponent] : [opponent, mine];
+  const game = simulateGame(structuredClone(h), structuredClone(a), {
+    seed: 70000 + state.season * 100 + ps.exhibitions.length,
+    pitchers: { [h.id]: starterFor(h).id, [a.id]: starterFor(a).id },
+    lineups: { [mine.id]: state.lineup }, tactics: { [mine.id]: state.tactics }, positions: { [mine.id]: state.positions ?? {} }
+  });
+  const lines = Object.entries(game.batting).filter(([id]) => mine.hitters.some(p => p.id === id)).sort((x, y) => (y[1].h * 2 + (y[1].hr ?? 0) * 3) - (x[1].h * 2 + (x[1].hr ?? 0) * 3));
+  const star = lines[0] && mine.hitters.find(p => p.id === lines[0][0]);
+  const result = { opponentId: opponent.id, home, mine: game.score[mine.id], theirs: game.score[opponent.id], star: star ? `${star.name} ${lines[0][1].ab}타수 ${lines[0][1].h}안타${lines[0][1].hr ? ` ${lines[0][1].hr}홈런` : ''}` : '' };
+  ps.exhibitions.push(result);
+  return result;
+}
+
 export function seasonBlocker() {
   if (state.round !== 0) return '';
   const mine = team(state.teamId);
@@ -261,6 +313,7 @@ export function seasonBlocker() {
   const roster = rosterProblem(mine);
   if (roster) return roster;
   if (payroll(mine) > mine.finance.operating) return `연봉 총액 ${money(payroll(mine))}이 운영재정 ${money(mine.finance.operating)}을 넘습니다`;
+  if (!preseasonReady()) return `개막 준비가 남았습니다 · ${preseasonSteps().filter(s => s.required && !s.done).map(s => s.label).join(' · ')}`;
   return '';
 }
 

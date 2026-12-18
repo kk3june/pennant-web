@@ -50,13 +50,14 @@ test('화면 이동이 브라우저 기록에 남고 뒤로가기로 이전 화�
   assert.match(root.innerHTML, /운영할 구단을 고르세요/);
   click('preview', { id: '2' });
   click('select', { id: '2' });
+  click('preseason-auto');
   assert.equal(location.hash, '#home');
   click('view', { view: 'squad' });
   click('view', { view: 'market' });
   assert.equal(location.hash, '#market');
   click('back');
   assert.equal(location.hash, '#squad');
-  assert.match(root.innerHTML, /aria-current="page">라커룸/);
+  assert.match(root.innerHTML, /aria-current="page">(?:(?!<\/button>)[\s\S])*<span>선수단<\/span>/);
   click('nav', { to: 'home' });
   assert.equal(location.hash, '#home');
   click('play');

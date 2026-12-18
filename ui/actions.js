@@ -5,7 +5,7 @@ import { feudOf, setMentor } from '../relations.js';
 import { negotiate, pendingContracts, talk } from '../contract.js';
 import { rng } from '../data.js';
 import { positionOf } from '../fielding.js';
-import { learnInsight, myAlignment, playPostseason, playRound, quickPlay, reportGame, startNextSeason, syncMyRoster, transferWindowOpen } from '../league.js';
+import { completePreseason, learnInsight, playExhibition, seasonBlocker, startPreseason, myAlignment, playPostseason, playRound, quickPlay, reportGame, startNextSeason, syncMyRoster, transferWindowOpen } from '../league.js';
 import { acquire, buyPlayer, releasePlayer } from '../market.js';
 import { listPlayer, marketTick, respondOffer, unlistPlayer } from '../transfer.js';
 import { makePromise, reconcile } from '../morale.js';
@@ -25,6 +25,9 @@ function selectTeam(id) {
   state.lineup = team(id).hitters.slice(0, 9).map(p => p.id);
   state.pitcherId = team(id).pitchers[0].id;
   state.tactics = { ...DEFAULT_TACTICS };
+  // 팀을 고르면 바로 개막하지 않고 프리시즌(구단주 면담·선수단·연봉·라인업·시범경기)을 거친다.
+  startPreseason();
+  state.view = 'home';
   save();
 }
 
@@ -117,6 +120,13 @@ export const ACTIONS = {
     state.moraleMessage = result === null ? '' : result ? `${p.name}와(과) ${other.name}이(가) 화해했습니다.` : `${p.name}와(과) ${other.name}의 화해 면담이 소득 없이 끝났습니다.`;
     save();
   },
+  // 프리시즌 단계
+  'meet-owner': () => { completePreseason('owner'); state.view = 'home'; save(); },
+  'confirm-roster': () => { state.marketMessage = completePreseason('roster') ? '선수단을 확정했습니다.' : `선수단을 확정할 수 없습니다 · ${seasonBlocker()}`; save(); },
+  'confirm-lineup': () => { completePreseason('lineup'); state.moraleMessage = '라인업과 선발 로테이션을 확정했습니다.'; save(); },
+  exhibition: () => { playExhibition(); save(); },
+  // 기본값으로 준비 마치기: 지금 선수단·라인업 그대로 필수 단계를 끝낸다(연봉 협상은 직접 해야 한다).
+  'preseason-auto': () => { for (const step of ['owner', 'roster', 'lineup']) completePreseason(step); save(); },
   promise: b => {
     const p = myPlayer(b.dataset.id);
     state.moraleMessage = makePromise(p) ? `${p.name}에게 다음 5경기 중 4경기 출전을 약속했습니다.` : '';

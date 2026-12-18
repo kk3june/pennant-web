@@ -34,7 +34,9 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   assert.equal(saved().seasonLength, 72);
   assert.match(root.innerHTML, /data-value="72" class="selected"/);
   click('select', { id: '4' });
-  assert.match(root.innerHTML, /OF 72 GAMES/);
+  click('preseason-auto');
+  click('view', { view: 'league' });
+  assert.match(root.innerHTML, /0 \/ 72경기/);
   // 훈련: 개인 훈련을 지정하면 그 능력치가 시즌 중에 오른다.
   click('view', { view: 'training' });
   assert.match(root.innerHTML, /팀 훈련/);
@@ -55,9 +57,10 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   assert.equal(saved().positions[first], target);
   if (holder) assert.equal(saved().positions[holder], firstPos);
   assert.equal(saved().training.team, 'batting');
-  click('view', { view: 'home' });
+  click('view', { view: 'league' });
   assert.match(root.innerHTML, /다음 경기 4월 1일\(수\)/);
   assert.match(root.innerHTML, /SEASON CALENDAR/);
+  click('view', { view: 'home' });
 
   for (let i = 0; i < 72; i++) {
     click('play');
@@ -113,9 +116,9 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   assert.equal(next.season, 2);
   assert.equal(next.seasonLength, 144);
   assert.equal(next.nextSeasonLength, undefined);
-  assert.match(root.innerHTML, /OF 144 GAMES/);
   assert.deepEqual(next.monthReports, [], '새 시즌은 월별 기록을 비운다');
   assert.deepEqual(next.traitsKnown, season.traitsKnown, '알아낸 특성은 다음 시즌에도 남는다');
+  click('view', { view: 'league' });
   assert.match(root.innerHTML, /다음 경기 4월 1일\(목\)/, '2027년 4월 1일은 목요일');
   // 지난 시즌은 보관함(테스트에서는 localStorage 대체 경로)에 한 덩어리로 남고, 진행 중 세이브의 대기열은 비워진다.
   await new Promise(r => setTimeout(r));

@@ -1,4 +1,4 @@
-import { ROTATION_SIZE, inBullpen, reliefRole } from '../roster.js';
+import { ROTATION_SIZE, bullpenRoles, inBullpen, reliefRole, rotationOf } from '../roster.js';
 import { playerOverall } from '../data.js';
 import { FIELD_POSITIONS, LINEUP_POSITIONS, POSITION_NAMES, alignDefense, fieldValue, positionOf } from '../fielding.js';
 import { money } from '../format.js';
@@ -98,11 +98,33 @@ export function playerCard(p, index, mine, bench = false) {
   </article>`;
 }
 
+// 라인업 판: 야구장 그림 위 수비 위치마다 선발 타자, 아래에 선발 로테이션과 불펜. 카드를 누르면 큰 카드가 열린다.
+// 자리는 경기 화면과 같은 그림 좌표(sprite.js project)로 놓는다.
+const BOARD_SPOTS = { C: [200, 280], '1B': [334, 200], '2B': [266, 150], SS: [134, 150], '3B': [66, 200], LF: [70, 98], CF: [200, 82], RF: [330, 98] };
+export function lineupBoard() {
+  const mine = team(state.teamId);
+  const align = lineupAlignment(mine);
+  const order = id => state.lineup.indexOf(id) + 1;
+  const chip = (p, pos, [x, y]) => `<div class="board-spot" style="left:${(x / 4).toFixed(1)}%;top:${(y / 3).toFixed(1)}%">${miniCard(p, mine, { size: 'chip' })}<span class="spot-label"><b>${order(p.id)}</b>${p.name}</span><small>${POSITION_NAMES[pos] ?? pos}${p.injury ? ' · 부상' : ''}</small></div>`;
+  const spots = Object.entries(BOARD_SPOTS).map(([pos, at]) => { const id = align[pos]; const p = mine.hitters.find(h => h.id === id); return p ? chip(p, pos, at) : ''; }).join('');
+  const dhId = align.DH, dh = mine.hitters.find(h => h.id === dhId);
+  const rotation = rotationOf(mine);
+  const next = mine.pitchers.find(p => p.id === state.pitcherId);
+  const { closer, setup } = bullpenRoles(mine);
+  return `<section class="panel lineup-board"><div class="panel-heading"><h2>선발 라인업</h2><span class="subtle">카드를 누르면 선수 정보</span></div>
+    <div class="board-field"><img src="assets/match/field.webp" alt="" aria-hidden="true">${spots}
+      ${dh ? `<div class="board-spot dh">${miniCard(dh, mine, { size: 'chip' })}<span class="spot-label"><b>${order(dh.id)}</b>${dh.name}</span><small>지명타자</small></div>` : ''}</div>
+    <h3 class="board-title">선발 로테이션</h3>
+    <div class="rotation-strip">${rotation.map((p, i) => `<div class="rot${p === next ? ' next' : ''}">${miniCard(p, mine, { size: 'chip' })}<span>${i + 1}선발${p === next ? ' · 다음' : ''}</span><strong>${p.name}</strong></div>`).join('')}</div>
+    <p class="bullpen-line">불펜 · 마무리 <b>${closer?.name ?? '—'}</b> · 필승조 ${setup.map(p => `<b>${p.name}</b>`).join(' ') || '—'}</p>
+  </section>`;
+}
+
 export function renderLineup() {
   const mine = team(state.teamId);
   const ordered = state.lineup.map(id => mine.hitters.find(p => p.id === id));
   return `<section class="panel lineup-panel">
-    <div class="panel-heading"><h2>오늘의 타순</h2><span class="subtle">↑ ↓ 타순 변경</span></div>
+    <div class="panel-heading"><h2>타순과 선수</h2><span class="subtle">↑ ↓ 타순 변경</span></div>
     <div class="card-grid">${ordered.map((p, i) => playerCard(p, i, mine)).join('')}</div>
     <h2>후보 선수</h2>
     <div class="card-grid">${mine.hitters.filter(p => !state.lineup.includes(p.id)).map((p, i) => playerCard(p, i, mine, true)).join('')}</div>

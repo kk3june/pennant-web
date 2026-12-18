@@ -30,17 +30,17 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   click('preview', { id: '0' });
   click('season-length', { value: '72' });
   click('select', { id: '0' });
-  assert.match(root.innerHTML, /할 일/);
+  click('preseason-auto');
+  assert.match(root.innerHTML, /받은 메시지/);
   assert.match(root.innerHTML, /이적시장이 열려 있습니다/);
   assert.match(root.innerHTML, /data-action="play"/);
-  assert.doesNotMatch(root.innerHTML, /오늘의 타순/);
+  assert.doesNotMatch(root.innerHTML, /타순과 선수/);
   click('view', { view: 'squad' });
-  assert.match(root.innerHTML, /aria-current="page">라커룸/);
-  assert.match(root.innerHTML, /data-action="back"/);
+  assert.match(root.innerHTML, /aria-current="page">(?:(?!<\/button>)[\s\S])*<span>선수단<\/span>/);
   click('back');
-  assert.match(root.innerHTML, /할 일/);
+  assert.match(root.innerHTML, /받은 메시지/);
   click('view', { view: 'squad' });
-  assert.match(root.innerHTML, /오늘의 타순/);
+  assert.match(root.innerHTML, /타순과 선수/);
   assert.match(root.innerHTML, /\d+세/);
   assert.match(root.innerHTML, /선수단 사기 · /);
   assert.equal(root.innerHTML.match(/title="사기 /g).length >= 25, true);
@@ -53,7 +53,7 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   click('view', { view: 'market' });
   assert.match(root.innerHTML, /TRANSFER MARKET/);
   assert.match(root.innerHTML, /구단 재정/);
-  assert.doesNotMatch(root.innerHTML, /오늘의 타순/);
+  assert.doesNotMatch(root.innerHTML, /타순과 선수/);
   {
     const saved = JSON.parse(storage.get('pennant-mvp-v1'));
     // 트레이드: 다른 구단 선수를 누르면 내보낼 선수를 고르는 창이 열린다. FA에는 맞바꾸기가 없다.
@@ -218,7 +218,8 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
     click('continue');
   }
   assert.match(root.innerHTML, /시즌 종료/);
-  assert.match(root.innerHTML, /72 OF 72 GAMES/);
+  click('view', { view: 'league' });
+  assert.match(root.innerHTML, /72 \/ 72경기/);
   click('view', { view: 'squad' });
   {
     const saved = JSON.parse(storage.get('pennant-mvp-v1'));
@@ -283,6 +284,7 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   const negotiated = JSON.parse(storage.get('pennant-mvp-v1'));
   assert.ok(negotiated.teams[0].hitters.every(p => p.contract?.status !== 'pending'));
   const pay = [...negotiated.teams[0].hitters, ...negotiated.teams[0].pitchers].reduce((sum, p) => sum + p.salary, 0);
+  click('preseason-auto');
   click('play');
   if (pay <= negotiated.teams[0].finance.operating) assert.match(root.innerHTML, /SEASON 02/);
   else assert.match(root.innerHTML, /운영재정 .*을 넘습니다/);

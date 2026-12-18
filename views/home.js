@@ -1,14 +1,15 @@
 import { SEASON_MONTHS, dateLabel } from '../calendar.js';
 import { pendingContracts } from '../contract.js';
 import { money } from '../format.js';
-import { GOALS, QUICK_UNTIL, postseasonFinish, postseasonPairs, rankRows, ratingsOf, seasonBlocker, starterFor } from '../league.js';
+import { EXHIBITIONS, GOALS, QUICK_UNTIL, postseasonFinish, postseasonPairs, preseasonSteps, rankRows, ratingsOf, seasonBlocker, starterFor } from '../league.js';
 import { payroll } from '../market.js';
 import { concerns } from '../morale.js';
 import { schedule, state, team } from '../store.js';
 import { TRAITS } from '../traits.js';
 import { VIEWS, calendarMeta, dateOf, handLabel, hitterLine, pitchNames, pitcherLine, readiness, squadMorale } from './common.js';
 import { gainText, seasonGains } from './training.js';
-import { clubPrimary } from './logo.js';
+import { clubMark, clubPrimary } from './logo.js';
+import { miniCard } from './card.js';
 import { INSIGHTS } from '../insights.js';
 import { feudOf } from '../relations.js';
 
@@ -52,21 +53,62 @@ export function roundPanel(next, rank) {
   if (!next) return postseasonPanel(rank);
   const mine = team(state.teamId);
   const opponent = next.opponent;
-  const pitcher = starterFor(opponent);
-  return `<section class="panel next-card">
-    <p class="eyebrow">${state.round + 1}라운드 · ${dateLabel(dateOf(state.round + 1))} · ${next.home ? '홈' : '원정'}</p>
-    <div class="matchup">${[mine, opponent].map(club => `<div>
-      ${clubPrimary(club)}
-      <strong>${club.short}</strong><span>${starterFor(club).name} · ${handLabel(starterFor(club))}</span><span>종합 ${ratingsOf(club).overall} · 타격 ${ratingsOf(club).batting} · 투수 ${ratingsOf(club).pitching}</span>
-    </div>`).join('<span class="versus">VS</span>')}</div>
-    <p class="condition">상대 선발 · 구위 ${pitcher.stuff} / 제구 ${pitcher.control} / 변화구 ${pitcher.breaking} · ${pitchNames(pitcher)}</p>
-    <p class="condition">내 선발 · ${readiness(starterFor(mine), state.load)}</p>
-    ${seasonBlocker() ? `<p class="pause-hint">${seasonBlocker()} · 해결해야 시즌을 시작할 수 있습니다. <button class="link-button" data-action="view" data-view="${pendingContracts(team(state.teamId)).length ? 'contracts' : 'market'}">해결하러 가기 ›</button></p>` : ''}
-    <button class="primary" data-action="play" ${seasonBlocker() ? 'disabled' : ''}>경기 시작 →</button>
-    <div class="quick-play" role="group" aria-label="한꺼번에 진행"><span>빠르게</span>${Object.entries(QUICK_UNTIL).map(([until, label]) => `<button data-action="quick" data-until="${until}" ${seasonBlocker() ? 'disabled' : ''}>${label}</button>`).join('')}</div>
+  const [home, away] = next.home ? [mine, opponent] : [opponent, mine];
+  const record = club => { const r = state.standings[club.id]; return `${r.w}승 ${r.l}패${r.t ? ` ${r.t}무` : ''}`; };
+  const starter = club => {
+    const p = starterFor(club);
+    const line = state.stats?.[p.id];
+    return `<div class="probable">${miniCard(p, club, { size: 'chip' })}<div><strong>${p.name}</strong><small>${handLabel(p)} · ${line?.outs ? pitcherLine(line) : `구위 ${p.stuff} · 제구 ${p.control}`}</small>${club === mine ? `<small class="ready">${readiness(p, state.load)}</small>` : `<small>${pitchNames(p)}</small>`}</div></div>`;
+  };
+  const blocker = seasonBlocker();
+  return `<section class="panel match-card" style="--home:${home.color};--away:${away.color}">
+    <div class="match-band"><span>NEXT MATCH</span><b>${state.round + 1}라운드 · ${dateLabel(dateOf(state.round + 1))} · ${next.home ? '홈' : '원정'}</b></div>
+    <div class="match-crests">${[away, home].map(club => `<div class="crest">${clubPrimary(club)}<strong>${club.short}</strong><small>${record(club)} · 종합 ${ratingsOf(club).overall}</small></div>`).join('<span class="versus">VS</span>')}</div>
+    <p class="probable-title">예상 선발</p>
+    <div class="probables">${starter(away)}${starter(home)}</div>
+    ${blocker ? `<p class="pause-hint">${blocker}</p>` : ''}
+    <button class="primary continue" data-action="play" ${blocker ? 'disabled' : ''}>경기 시작 <span aria-hidden="true">»</span></button>
+    <div class="quick-play" role="group" aria-label="한꺼번에 진행"><span>빠르게</span>${Object.entries(QUICK_UNTIL).map(([until, label]) => `<button data-action="quick" data-until="${until}" ${blocker ? 'disabled' : ''}>${label}</button>`).join('')}</div>
     ${quickReportNote()}
-    <p class="card-note">상대한 타자 수만큼 피로가 쌓이고 매 경기 후 9타자분을 회복합니다.</p>
   </section>`;
+}
+
+// 프리시즌: 개막 전 준비 목록. 필수 단계를 마치면 개막전을 시작할 수 있다.
+export function preseasonPanel() {
+  const steps = preseasonSteps();
+  if (!steps) return '';
+  const left = steps.filter(step => step.required && !step.done).length;
+  const ps = state.preseason;
+  const ICONS = {
+    owner: '<path d="M3 9l9-5 9 5M5 10v9h14v-9M9 19v-5h6v5"/>',
+    roster: '<circle cx="9" cy="8" r="3.2"/><circle cx="16.5" cy="9" r="2.6"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6M14 14.4c3.3-.6 6.5 1.4 6.5 5.6"/>',
+    contracts: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
+    lineup: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4M9 10l2 2 4-4M9 16h6"/>',
+    exhibition: '<circle cx="12" cy="12" r="8"/><path d="M8.5 5.5c1.6 2 1.6 11 0 13M15.5 5.5c-1.6 2-1.6 11 0 13"/>'
+  };
+  const status = step => (step.done ? ['done', '완료'] : step.required ? ['todo', '남음'] : ['optional', '선택']);
+  const games = (ps.exhibitions ?? []).map(g => `<div class="recent-row"><strong>${g.home ? '홈' : '원정'} vs ${team(g.opponentId).short} · ${g.mine}:${g.theirs} ${g.mine > g.theirs ? '승' : g.mine < g.theirs ? '패' : '무'}</strong>${g.star}</div>`).join('');
+  return `<section class="panel preseason">
+    <div class="preseason-head"><div><p class="eyebrow">PRESEASON · 시즌 ${state.season}</p><h2>개막 준비</h2></div><span class="countdown">${left ? `남은 단계 <b>${left}</b>` : '<b>준비 완료</b>'}</span></div>
+    <ol class="prep-steps">${steps.map((step, i) => { const [cls, text] = status(step); return `<li class="prep-step ${cls}">
+      <button data-action="${step.id === 'exhibition' ? 'exhibition' : 'view'}" data-view="${step.view}" ${step.id === 'exhibition' && (ps.exhibitions?.length ?? 0) >= EXHIBITIONS ? 'disabled' : ''}>
+        <span class="prep-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[step.id]}</svg></span><span class="prep-text"><strong>${i + 1}. ${step.label}</strong><small>${step.note}</small></span><em class="prep-status ${cls}">${step.id === 'exhibition' && (ps.exhibitions?.length ?? 0) < EXHIBITIONS ? '경기하기' : text}</em><span class="chev" aria-hidden="true">›</span>
+      </button></li>`; }).join('')}</ol>
+    ${games ? `<div class="exhibitions"><h3>시범경기 결과</h3>${games}</div>` : ''}
+    <button class="primary continue" data-action="play" ${left || seasonBlocker() ? 'disabled' : ''}>개막전 시작 <span aria-hidden="true">»</span></button>
+    ${left ? `<button class="link-button prep-auto" data-action="preseason-auto">지금 선수단·라인업 그대로 준비 마치기</button>` : ''}
+    ${!left && !seasonBlocker() ? `<div class="quick-play" role="group" aria-label="한꺼번에 진행"><span>빠르게</span>${Object.entries(QUICK_UNTIL).map(([until, label]) => `<button data-action="quick" data-until="${until}">${label}</button>`).join('')}</div>` : ''}
+  </section>`;
+}
+
+// 리그 순위 요약: 위 다섯 팀과 우리 팀
+export function miniStandings() {
+  const rows = rankRows();
+  const top = rows[0];
+  const gb = t => { const v = ((top.w - t.w) + (t.l - top.l)) / 2; return v ? v.toFixed(1).replace('.0', '') : '-'; };
+  const shown = rows.filter((t, i) => i < 5 || t.id === state.teamId);
+  return `<section class="panel mini-standings"><div class="panel-heading"><h2>순위</h2><button class="link-button" data-action="view" data-view="league">전체 ›</button></div>
+    <table><thead><tr><th>#</th><th>구단</th><th>승</th><th>패</th><th>차</th></tr></thead><tbody>${shown.map(t => `<tr class="${t.id === state.teamId ? 'mine' : ''}"><td>${rows.indexOf(t) + 1}</td><td>${clubMark(team(t.id), 18)} ${team(t.id).short}</td><td>${t.w}</td><td>${t.l}</td><td>${gb(t)}</td></tr>`).join('')}</tbody></table></section>`;
 }
 
 // 한꺼번에 진행한 결과: 몇 경기를 치렀고 왜 멈췄는지
@@ -101,10 +143,18 @@ export function inboxItems() {
   return items;
 }
 
+// 할 일은 코치·의료진·단장·구단주가 보내는 메시지로 보여 준다.
+const SENDERS = {
+  medical: ['의료진', '<path d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"/>'],
+  coach: ['수석코치', '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>'],
+  gm: ['단장', '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2"/>'],
+  owner: ['구단주', '<path d="M3 9l9-5 9 5M5 10v9h14v-9M9 19v-5h6v5"/>']
+};
+const senderOf = (view, title) => (/부상/.test(title) ? 'medical' : view === 'squad' || view === 'training' ? 'coach' : view === 'club' ? 'owner' : 'gm');
 export function inboxPanel() {
   const items = inboxItems();
-  return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">INBOX</p><h2>할 일</h2></div></div>
-    ${items.map(([view, title, note]) => `<button class="inbox-item" data-action="view" data-view="${view}"><strong>${title}</strong><small>${note}</small><span>${VIEWS.find(v => v[0] === view)[1]} ›</span></button>`).join('') || '<p class="empty">처리할 일이 없습니다. 다음 경기를 준비하세요.</p>'}</section>`;
+  return `<section class="panel inbox"><div class="panel-heading"><h2>받은 메시지</h2>${items.length ? `<span class="subtle">${items.length}건</span>` : ''}</div>
+    ${items.map(([view, title, note]) => { const [who, path] = SENDERS[senderOf(view, title)]; return `<button class="msg" data-action="view" data-view="${view}"><span class="msg-icon"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></span><span class="msg-body"><b>${who}</b><strong>${title}</strong><small>${note}</small></span><span class="chev" aria-hidden="true">›</span></button>`; }).join('') || '<p class="empty">새 메시지가 없습니다. 다음 경기를 준비하세요.</p>'}</section>`;
 }
 
 // 시즌 진행 막대: 4~9월 칸마다 그달 내 성적, 지금 위치 표시

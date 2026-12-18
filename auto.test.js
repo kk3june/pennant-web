@@ -19,6 +19,7 @@ test('자동 관전은 공을 하나씩 보여 주고, 결과는 마지막 공�
     const game = () => JSON.parse(storage.get('pennant-mvp-v1')).currentGame;
     const resultMs = resultDelay;
     click('select', { id: '1' });
+    click('preseason-auto');
     click('play');
     click('auto');
     assert.equal(timers.at(-1).ms, AUTO_MS.pitch);

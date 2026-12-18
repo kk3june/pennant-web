@@ -38,6 +38,7 @@ test('새 구단 시작은 게임 안 확인 창을 거치고 취소하면 기�
   await import('./app.js?keys');
   const click = (action, extras = {}) => listeners.click({ target: { closest() { return { dataset: { action, ...extras }, disabled: false }; } } });
   click('select', { id: '3' });
+  click('preseason-auto');
   click('reset');
   assert.match(root.innerHTML, /role="alertdialog"/);
   assert.match(root.innerHTML, /되돌릴 수 없습니다/);
@@ -61,6 +62,7 @@ test('경기 화면은 결과를 화면 낭독기에 알리고 단축키를 안�
   await import('./app.js?keys2');
   const click = (action, extras = {}) => listeners.click({ target: { closest() { return { dataset: { action, ...extras }, disabled: false }; } } });
   click('select', { id: '1' });
+  click('preseason-auto');
   click('play');
   click('step');
   assert.match(root.innerHTML, /class="play-call" aria-live="polite"/);
