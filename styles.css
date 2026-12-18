@@ -917,3 +917,30 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .rot span { color: #93a49c; font-size: 9px; font-weight: 700; } .rot strong { font-size: 11px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rot.next { border-color: #b78d5d; background: #2c2a22; } .rot.next span { color: #f2ca92; }
 .bullpen-line { margin: 10px 0 0; color: #93a49c; font-size: 12px; } .bullpen-line b { color: #e7e8d9; }
+
+/* 남은 화면 정리: 도움말 접기, 전술 카드, 훈련 줄, 이적시장 줄, 경기 화면 머리말 */
+.help { margin-top: 12px; border: 1px solid #2b3a3f; border-radius: 9px; background: #121d22; }
+.help summary { padding: 10px 12px; color: #b9c7c1; font-size: 12px; font-weight: 800; cursor: pointer; list-style: none; }
+.help summary::before { content: '?'; display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 7px; border-radius: 50%; background: #2b3a3f; color: #e2ac68; font-size: 11px; }
+.help[open] summary { border-bottom: 1px solid #2b3a3f; }
+.help .tactic-note, .help .card-note { margin: 10px 12px 12px; text-align: left; }
+.tactic-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px; }
+.game-shell .tactic-group { padding: 12px; border: 1px solid #2b3a3f; border-radius: 10px; background: #13202a; }
+.game-shell .tactic-side { margin: 16px 0 8px; color: #d7ae79; font-size: 13px; letter-spacing: .04em; }
+.game-shell .tactic-side:first-of-type { margin-top: 0; }
+.training-who { display: flex !important; align-items: center; gap: 8px; }
+.training-who .pcard.chip { width: 36px; height: 42px; border-radius: 8px; flex: none; }
+.training-who > div { display: grid; }
+.game-shell .training-row { padding: 10px; margin-top: 6px; border: 1px solid #2b3a3f; border-radius: 10px; background: #13202a; }
+.game-shell .market-row { padding: 10px; margin-top: 6px; border: 1px solid #2b3a3f; border-radius: 10px; background: #13202a; }
+.game-shell .market-row button { border-radius: 7px; }
+@media (max-width: 540px) {
+  .game-shell .market-row:has(.offer-buttons) { grid-template-columns: 1fr auto; }
+  .game-shell .market-row:has(.offer-buttons) .offer-buttons { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+  .game-shell .offer-buttons button { min-height: 34px; padding: 0 14px; }
+  .tactic-cards { grid-template-columns: 1fr; }
+}
+/* 경기·구단 선택 화면의 머리말도 상태 바 모양으로 */
+.topbar { position: sticky; top: 0; z-index: 20; height: 54px; margin: 0 -30px; padding: 0 30px; background: #0d171ce8; border-bottom: 1px solid #2c3b40; backdrop-filter: blur(8px); }
+.topbar .brand-mark { width: 30px; height: 30px; font-size: 15px; }
+@media (max-width: 540px) { .topbar { height: 52px; margin: 0 -15px; padding: 0 15px; } }
