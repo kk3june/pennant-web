@@ -73,7 +73,7 @@ def jobs():
             pick = lambda items, field: items[int(hashlib.md5(f'{field}:{n}'.encode()).hexdigest(), 16) % len(items)]
             lefty = role == 'p' and lefties < LEFTIES and n % 5 == 0
             lefties += lefty
-            gear = 'catcher helmet' if role == 'c' else 'batting helmet' if role == 'h' and n % 3 else 'baseball cap'
+            gear = 'catcher helmet, chest protector and shin guards' if role == 'c' else 'batting helmet' if role == 'h' and n % 3 else 'baseball cap'
             pose = pick(POSES[role], 'POSES[role]')
             if lefty:
                 pose = pose.replace('his throwing arm', 'his LEFT throwing arm') + ', throwing LEFT-handed with the glove on his right hand'
