@@ -34,11 +34,14 @@ test('한꺼번에 진행: 내 경기도 결과만 내며 치르고, 끝날 때 
   if (/결산/.test(month.reason)) assert.equal(state.monthReport.month, 4);
 
   // 결정할 일까지는 월간 결산을 지나친다: 시즌이 끝나거나 이적 제안·요청·마감에서 멈춘다.
-  let guard = 0;
+  // 관리하지 않아도 정상 운영이면 이적 요청으로 자주 멈추지 않는다(144경기 사기 균형).
+  let guard = 0, requests = 0;
   while (state.round < 144 && guard++ < 200) {
     const r = quickPlay('decision');
     assert.doesNotMatch(r.reason, /결산/);
+    if (/이적을 요청/.test(r.reason)) requests++;
   }
+  assert.ok(requests <= 3, `이적 요청으로 ${requests}번 멈춤`);
   assert.equal(state.round, 144);
   assert.equal(quickPlay('week'), null, '정규시즌이 끝나면 진행하지 않는다');
 });

@@ -1,4 +1,5 @@
 import { playerOverall } from './data.js';
+import { rotationOf } from './roster.js';
 
 // 사기는 0~100 점수로 관리하고 7단계로 보여 준다.
 export const MOOD_LEVELS = [[15, '최악'], [28, '매우 나쁨'], [40, '나쁨'], [60, '보통'], [72, '좋음'], [85, '매우 좋음'], [101, '최고']];
@@ -26,23 +27,26 @@ export function changeMood(p, delta) {
   p.mood = clamp(moodOf(p) + delta);
 }
 
-// 기대 역할: 팀 안에서의 종합 능력 순위로 정한다. 23세 이하 비주전은 유망주.
+// 기대 역할(최근 5경기 중 나가기를 바라는 비율).
+// 타자: 후보로 뽑힌 선수(대타·대주자·백업 포수)는 백업, 나머지는 그들 안의 종합 능력 순위로 정한다. 23세 이하 비주전은 유망주.
+// 투수: 로테이션에 든 선수는 선발로, 차례가 올 때(로테이션 인원에 한 번)만 나가면 된다. 나머지는 불펜.
 const EXPECTED_SHARE = {
   hitters: { 주전: 0.8, 로테이션: 0.5, 백업: 0.2, 유망주: 0.3 },
-  pitchers: { 주전: 0.4, 로테이션: 0.3, 백업: 0.2, 유망주: 0.2 }
+  pitchers: { 불펜: 0.2, 유망주: 0.2 }
 };
 
 export function expectedRole(club, p) {
-  const group = p.position ? 'hitters' : 'pitchers';
-  const rank = [...club[group]].sort((a, b) => playerOverall(b) - playerOverall(a)).indexOf(p);
-  const starters = group === 'hitters' ? 9 : 2;
-  if (rank < starters) return '주전';
+  if (!p.position) return rotationOf(club).includes(p) ? '선발' : p.age <= 23 ? '유망주' : '불펜';
+  if (p.bench) return '백업';
+  const rank = club.hitters.filter(h => !h.bench).sort((a, b) => playerOverall(b) - playerOverall(a)).indexOf(p);
+  if (rank < 9) return '주전';
   if (p.age <= 23) return '유망주';
-  return rank < starters + 2 ? '로테이션' : '백업';
+  return rank < 11 ? '로테이션' : '백업';
 }
 
 export function expectedShare(club, p) {
-  return EXPECTED_SHARE[p.position ? 'hitters' : 'pitchers'][expectedRole(club, p)];
+  const role = expectedRole(club, p);
+  return role === '선발' ? 1 / rotationOf(club).length : EXPECTED_SHARE[p.position ? 'hitters' : 'pitchers'][role];
 }
 
 export function playShare(p) {
@@ -131,7 +135,7 @@ export function applyGameMorale(club, game, streak) {
   const leaderMood = heads.reduce((sum, p) => sum + moodOf(p), 0) / heads.length;
   for (const p of players) {
     if (!heads.includes(p)) changeMood(p, (leaderMood - moodOf(p)) * 0.1);
-    if (leaderMood < 40) changeMood(p, -1);
+    if (leaderMood < 28) changeMood(p, -1);
   }
   for (const p of players) if (moodOf(p) < 20 && !p.transferRequest) p.transferRequest = true;
   return changes.map(({ p, before, reasons }) => ({ id: p.id, name: p.name, delta: moodOf(p) - before, reasons })).filter(c => c.delta !== 0);

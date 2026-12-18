@@ -72,3 +72,19 @@ test('리더는 영향력 상위 3명이고 리더의 기분이 선수단으로 
   assert.ok(moodOf(follower) < before);
   assert.ok(squadMood(home) < 55);
 });
+
+test('후보로 뽑힌 타자는 백업을, 로테이션 투수는 선발 차례만큼을 기대해 정상 운영에는 불만이 없다', () => {
+  const [home, away] = createTeams();
+  const bench = home.hitters.filter(p => p.bench);
+  assert.ok(bench.length > 0);
+  for (const p of bench) assert.equal(expectedRole(home, p), '백업', `${p.name} ${p.bench}`);
+  const rotation = home.pitchers.slice(0, 5);
+  for (const p of rotation) assert.equal(expectedRole(home, p), '선발');
+  // 로테이션을 차례대로 돌리면 선발 투수에게 출전 시간 불만이 생기지 않는다.
+  for (let seed = 1; seed <= 8; seed++) {
+    const starter = rotation[(seed - 1) % rotation.length];
+    const game = finishGame(createGame(home, away, { seed, pitchers: { [home.id]: starter.id }, managedTeamId: home.id }), home, away);
+    applyGameMorale(home, game, 0);
+  }
+  for (const p of rotation) assert.ok(!concerns(home, p).includes('출전 시간 부족'), p.name);
+});
