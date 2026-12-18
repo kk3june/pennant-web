@@ -16,8 +16,10 @@ MASCOT=(
   "A charging buffalo (bison) head with heavy curved horns and a shaggy mane, steam from the nostrils. Team accent color: royal blue (#4466E0) for the mane shading and horn tips."
   "A Korean fortress gatehouse guardian: a stoic armored Joseon-era gate guard warrior helmet and face, with a traditional curved-roof gate tower silhouette behind. Team accent color: silver grey (#C5CCD3) for the armor and roof."
   "A velociraptor head with a long low snout, rows of sharp teeth and a sickle-claw foot raised beside it. Team accent color: gold (#D9B25A) for the stripes and claw."
+  "A medieval European knight in a closed great helm with a cross-shaped visor slit and a flowing plume, the top of a kite shield with a simple cross at the shoulder; clearly a medieval knight, NOT a Greek or Spartan helmet and NOT a Korean soldier. Team accent color: wine red (#C0396B) for the plume and shield cross."
+  "A snarling gray wolf head with pointed ears, bared fangs and a thick ruffled neck mane, fierce eyes. Team accent color: teal (#1FB0A6) for the fur shading and eyes."
 )
-BG=("green (#00FF00)" "green (#00FF00)" "magenta (#FF00FF)" "green (#00FF00)" "green (#00FF00)" "green (#00FF00)" "green (#00FF00)" "green (#00FF00)")
-for id in ${@:-0 1 2 3 4 5 6 7}; do gen $id "${BG[$((id + 1))]}" "${MASCOT[$((id + 1))]}" & done
+BG=("green (#00FF00)" "green (#00FF00)" "magenta (#FF00FF)" "green (#00FF00)" "green (#00FF00)" "green (#00FF00)" "green (#00FF00)" "green (#00FF00)" "green (#00FF00)" "magenta (#FF00FF)")
+for id in ${@:-0 1 2 3 4 5 6 7 8 9}; do gen $id "${BG[$((id + 1))]}" "${MASCOT[$((id + 1))]}" & done
 wait
 ls mascot-*.png

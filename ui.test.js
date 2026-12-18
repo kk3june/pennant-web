@@ -28,7 +28,7 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   click('nav', { to: 'clubs' });
   assert.match(root.innerHTML, /운영할 구단을 고르세요/);
   click('preview', { id: '0' });
-  click('season-length', { value: '70' });
+  click('season-length', { value: '72' });
   click('select', { id: '0' });
   assert.match(root.innerHTML, /할 일/);
   assert.match(root.innerHTML, /이적시장이 열려 있습니다/);
@@ -113,7 +113,7 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   assert.match(root.innerHTML, /<output>기다리기 1<\/output>/);
   let reachedDecision = false;
   let playsTested = false;
-  for (let round = 1; round <= 70; round++) {
+  for (let round = 1; round <= 72; round++) {
     click('play');
     assert.match(root.innerHTML, new RegExp(`GAME ${round}`));
     if (round === 1) {
@@ -218,7 +218,7 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
     click('continue');
   }
   assert.match(root.innerHTML, /시즌 종료/);
-  assert.match(root.innerHTML, /70 OF 70 GAMES/);
+  assert.match(root.innerHTML, /72 OF 72 GAMES/);
   click('view', { view: 'squad' });
   {
     const saved = JSON.parse(storage.get('pennant-mvp-v1'));
@@ -237,7 +237,7 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   await new Promise(resolve => setImmediate(resolve));
   assert.match(root.innerHTML, /시즌 종료/);
   const season = JSON.parse(storage.get('pennant-mvp-v1'));
-  assert.ok(season.standings.every(row => row.w + row.l + row.t === 70));
+  assert.ok(season.standings.every(row => row.w + row.l + row.t === 72));
   assert.ok(season.stats.t0p1.faced > 0);
   // 실책으로 들어온 득점은 타점이 아니므로 타점은 득점보다 조금 적을 수 있다.
   const totalRbi = Object.values(season.stats).reduce((sum, line) => sum + (line.rbi ?? 0), 0);

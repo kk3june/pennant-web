@@ -25,26 +25,26 @@ test('IndexedDB가 없으면 localStorage에 시즌마다 키를 나눠 보관�
 test('내보낸 기록 파일은 지난 시즌 보관함을 함께 담고, 불러오면 그대로 돌려준다', () => {
   const state = migrate(null);
   const seasons = [{ season: 1, players: { t0h0: { name: '김건우', stats: { ab: 10, h: 3 } } } }];
-  const result = parseImport(exportSave(state, new Date(), seasons).text, 8);
+  const result = parseImport(exportSave(state, new Date(), seasons).text, 10);
   assert.equal(result.error, undefined);
   assert.deepEqual(result.seasons, seasons);
-  assert.deepEqual(parseImport(exportSave(state).text, 8).seasons, [], '보관함이 없던 파일');
+  assert.deepEqual(parseImport(exportSave(state).text, 10).seasons, [], '보관함이 없던 파일');
   const bad = JSON.parse(exportSave(state, new Date(), seasons).text);
   bad.seasons[0].players.t0h0.name = '<script>';
-  assert.match(parseImport(JSON.stringify(bad), 8).error, /허용되지 않는/);
+  assert.match(parseImport(JSON.stringify(bad), 10).error, /허용되지 않는/);
   bad.seasons = [{ games: 1 }];
-  assert.match(parseImport(JSON.stringify(bad), 8).error, /지난 시즌 기록이 올바르지 않습니다/);
+  assert.match(parseImport(JSON.stringify(bad), 10).error, /지난 시즌 기록이 올바르지 않습니다/);
 });
 
-test('144경기에 가까운 시즌을 끝까지 치러도 진행 중 세이브와 시즌 보관 기록이 예산 안이다', async () => {
+test('144경기 시즌을 끝까지 치러도 진행 중 세이브와 시즌 보관 기록이 예산 안이다', async () => {
   const storage = memory();
   globalThis.localStorage = storage;
   const { state, schedule, team } = await import('./store.js');
-  const { makeSchedule } = await import('./data.js');
+  const { scheduleFor } = await import('./data.js');
   const { buildSeasonArchive } = await import('./archive.js');
   const league = await import('./league.js');
   const { DEFAULT_TACTICS } = await import('./sim.js');
-  schedule.splice(0, schedule.length, ...makeSchedule(8, 10));
+  schedule.splice(0, schedule.length, ...scheduleFor(10, 144));
   state.seasonLength = schedule.length;
   state.teamId = 0;
   state.lineup = team(0).hitters.slice(0, 9).map(p => p.id);

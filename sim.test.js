@@ -1,12 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTeams, developPlayers, makeSchedule, teamRatings } from './data.js';
+import { createTeams, developPlayers, makeSchedule, scheduleFor, teamRatings } from './data.js';
 import { advanceRunners, benchPlayers, changePitcher, changeTactic, createGame, finishGame, simulateGame, stealSecond, stepGame, substitute, bunt, buntChance, intentionalWalk, orderHitAndRun, steal, stealChance, matchup, expectedLine, simulateAtBat } from './sim.js';
 
-test('일정은 모든 구단을 라운드마다 한 번씩 배치한다', () => {
+test('일정은 모든 구단을 라운드마다 한 번씩 배치하고, 144경기는 상대마다 16경기(홈·원정 8번씩)다', () => {
   const schedule = makeSchedule();
-  assert.equal(schedule.length, 14);
-  for (const round of schedule) assert.equal(new Set(round.flat()).size, 8);
+  assert.equal(schedule.length, 18);
+  for (const round of schedule) assert.equal(new Set(round.flat()).size, 10);
+  const season = scheduleFor(10, 144);
+  assert.equal(season.length, 144);
+  const games = {};
+  for (const round of season) for (const [home, away] of round) { const key = `${home}-${away}`; games[key] = (games[key] ?? 0) + 1; }
+  for (let a = 0; a < 10; a++) for (let b = 0; b < 10; b++) if (a !== b) assert.equal(games[`${a}-${b}`], 8, `${a} 홈 대 ${b}`);
+  assert.equal(scheduleFor(8, 140).length, 140, '예전 8구단 시즌');
 });
 
 test('만루 홈런은 네 점을 만들고 주자를 비운다', () => {

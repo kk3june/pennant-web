@@ -26,6 +26,16 @@ export function parseSave(raw) {
   return { data, problem: null };
 }
 
+// 10구단 확장: 예전 8구단 리그에 빠진 구단을 새 선수단으로 더하고 순위표를 새로 만든다. 더한 구단 수를 돌려준다.
+// 시즌을 시작하기 전에만 부른다(진행 중인 시즌은 8구단 일정 그대로 마치고 다음 시즌에 합류한다).
+export function expandLeague(state) {
+  const fresh = createTeams();
+  const added = fresh.slice(state.teams.length);
+  state.teams.push(...added);
+  if (added.length) state.standings = freshLeague().standings;
+  return added.length;
+}
+
 // 예전 저장 데이터를 현재 형식으로 맞춘다. 이미 현재 형식이면 아무것도 바꾸지 않는다.
 export function migrate(saved) {
   const state = saved ?? freshLeague();
@@ -54,6 +64,7 @@ export function migrate(saved) {
       fitPayroll(club, rng(4500 + club.id));
     }
   }
+  if (state.round === 0 && !state.currentGame) expandLeague(state);
   const mine = state.teams[state.teamId ?? 0];
   for (const p of [...mine.hitters, ...mine.pitchers]) {
     if (p.morale) { p.mood ??= { 만족: 75, 보통: 55, 불만: 30 }[p.morale] ?? 55; delete p.morale; }
@@ -91,11 +102,11 @@ export function migrate(saved) {
   state.monthStartRank ??= null;
   state.load ??= {};
   state.trackedFrom ??= state.round + (state.currentGame && !state.currentGame.reported ? 0 : 1);
-  // 예전 시즌 길이(14·28·42경기): 아직 시작하지 않은 시즌이면 바로 새 기본 길이로, 진행 중이면 이번 시즌은 그대로 마치고 다음 시즌부터 바꾼다.
+  // 예전 시즌 길이(8구단 시절 14의 배수): 아직 시작하지 않은 시즌이면 바로 새 기본 길이로, 진행 중이면 이번 시즌은 그대로 마치고 다음 시즌부터 바꾼다.
   state.seasonLength ??= 14;
   if (state.nextSeasonLength !== undefined && !SEASON_LENGTHS.includes(state.nextSeasonLength)) delete state.nextSeasonLength;
   if (!SEASON_LENGTHS.includes(state.seasonLength)) {
-    const legacy = Number.isInteger(state.seasonLength / 14) && state.seasonLength >= 14 && state.seasonLength <= DEFAULT_SEASON_LENGTH;
+    const legacy = state.teams.length === 8 && Number.isInteger(state.seasonLength / 14) && state.seasonLength >= 14 && state.seasonLength <= 140;
     if (!legacy || (state.round === 0 && !state.currentGame)) { state.seasonLength = state.nextSeasonLength ?? DEFAULT_SEASON_LENGTH; delete state.nextSeasonLength; }
     else state.nextSeasonLength ??= DEFAULT_SEASON_LENGTH;
   }
@@ -154,10 +165,11 @@ export function parseImport(text, teamCount) {
   const { problem } = parseSave(JSON.stringify(data ?? null));
   if (!data || problem === 'corrupt') return { error: 'PENNANT 기록 파일이 아닙니다.' };
   if (problem === 'unknown-version') return { error: '이 버전에서 열 수 없는 기록입니다.' };
-  const teamsOk = Array.isArray(data.teams) && data.teams.length === teamCount
+  // 예전 8구단 기록도 받는다(불러온 뒤 확장한다).
+  const teamsOk = Array.isArray(data.teams) && data.teams.length >= 8 && data.teams.length <= teamCount
     && data.teams.every((club, i) => club?.id === i && Array.isArray(club.hitters) && Array.isArray(club.pitchers) && club.pitchers.length > 0 && club.hitters.length >= 9);
-  const teamIdOk = data.teamId === null || (Number.isInteger(data.teamId) && data.teamId >= 0 && data.teamId < teamCount);
-  const standingsOk = Array.isArray(data.standings) && data.standings.length === teamCount;
+  const teamIdOk = data.teamId === null || (Number.isInteger(data.teamId) && data.teamId >= 0 && data.teamId < data.teams.length);
+  const standingsOk = Array.isArray(data.standings) && data.standings.length === data.teams.length;
   if (!teamsOk || !teamIdOk || !standingsOk) return { error: '기록 파일의 구단 정보가 올바르지 않습니다.' };
   const seasons = file?.format === EXPORT_FORMAT ? (file.seasons ?? []) : [];
   if (!Array.isArray(seasons) || !seasons.every(r => r && typeof r === 'object' && Number.isInteger(r.season))) return { error: '기록 파일의 지난 시즌 기록이 올바르지 않습니다.' };

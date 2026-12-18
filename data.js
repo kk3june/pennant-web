@@ -17,7 +17,12 @@ export const TEAM_INFO = [
   { name: '수원 가디언스', short: '가디언스', city: '수원', color: '#c5ccd3',
     kit: { jersey: '#8b9096', cap: '#151515', trim: '#e2142d', pants: '#151515' }, alt: { jersey: '#151515', cap: '#e2142d', trim: '#e2142d', pants: '#8b9096' } },
   { name: '창원 랩터스', short: '랩터스', city: '창원', color: '#d9b25a',
-    kit: { jersey: '#1f3366', cap: '#c9a24a', trim: '#c9a24a', pants: '#f2f2ee' }, alt: { jersey: '#f2f2ee', cap: '#1f3366', trim: '#c9a24a', pants: '#f2f2ee' } }
+    kit: { jersey: '#1f3366', cap: '#c9a24a', trim: '#c9a24a', pants: '#f2f2ee' }, alt: { jersey: '#f2f2ee', cap: '#1f3366', trim: '#c9a24a', pants: '#f2f2ee' } },
+  // 10구단 확장(서울 두 번째 구단과 울산). 예전 8구단 리그는 다음 시즌부터 합류한다(save.js·league.js).
+  { name: '서울 나이츠', short: '나이츠', city: '서울', color: '#c0396b',
+    kit: { jersey: '#f2f2ee', cap: '#6e1a38', trim: '#6e1a38', pants: '#f2f2ee' }, alt: { jersey: '#6e1a38', cap: '#1c1c1f', trim: '#f2f2ee', pants: '#b8bec4' } },
+  { name: '울산 울브스', short: '울브스', city: '울산', color: '#1fb0a6',
+    kit: { jersey: '#16403d', cap: '#101615', trim: '#8fe0d8', pants: '#f2f2ee' }, alt: { jersey: '#f2f2ee', cap: '#16403d', trim: '#16403d', pants: '#f2f2ee' } }
 ];
 
 const surnames = ['강', '권', '김', '남', '문', '박', '백', '서', '송', '신', '안', '오', '유', '윤', '이', '임', '장', '정', '조', '최', '하', '한'];
@@ -160,12 +165,15 @@ export function developPlayers(clubs, stats, season, seed, options = {}) {
   return changes;
 }
 
-// 정규시즌 경기 수: 8구단이 상대마다 20경기(홈·원정 10번씩) 또는 10경기. 일정은 14경기 단위를 반복한다.
-export const SEASON_LENGTHS = [70, 140];
-export const DEFAULT_SEASON_LENGTH = 140;
+// 정규시즌 경기 수: 10구단이 상대마다 16경기(홈·원정 8번씩, 현실과 같은 144경기) 또는 8경기.
+// 일정은 모든 상대와 홈·원정 한 번씩(구단 수가 n이면 2(n-1)경기)을 반복한다.
+export const SEASON_LENGTHS = [72, 144];
+export const DEFAULT_SEASON_LENGTH = 144;
+export const cycleGames = teamCount => 2 * (teamCount - 1);
+export const scheduleFor = (teamCount, games) => makeSchedule(teamCount, games / cycleGames(teamCount));
 
-// cycles: 홈·원정 2연전 일정(팀 수 8이면 14경기)을 몇 번 반복할지.
-export function makeSchedule(teamCount = 8, cycles = 1) {
+// cycles: 모든 상대와 홈·원정 한 번씩인 일정을 몇 번 반복할지.
+export function makeSchedule(teamCount = TEAM_INFO.length, cycles = 1) {
   const once = baseSchedule(teamCount);
   return Array.from({ length: cycles }, () => once.map(round => round.map(pair => [...pair]))).flat();
 }
@@ -206,7 +214,9 @@ export const CITY_FINANCE = {
   광주: { revenue: [768.4, 768.4], profit: [-5.3, -5.3] },
   대구: { revenue: [948.3, 948.3], profit: [-1.9, -1.9] },
   수원: { revenue: [800.0, 982.4], profit: [-5.6, -5.6] },
-  창원: { revenue: [546.8, 546.8], profit: [4.7, 4.7] }
+  창원: { revenue: [546.8, 546.8], profit: [4.7, 4.7] },
+  // 울산은 프로야구 구단이 없어 창원과 비슷한 소도시 규모로 잡는다.
+  울산: { revenue: [520.0, 620.0], profit: [-10.0, 15.0] }
 };
 
 export const PAYROLL_SHARE = 0.14;

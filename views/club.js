@@ -1,5 +1,5 @@
 import { GOALS } from '../league.js';
-import { state } from '../store.js';
+import { schedule, state, teams } from '../store.js';
 
 export function offseasonPanel() {
   const report = state.offseason;
@@ -10,6 +10,7 @@ export function offseasonPanel() {
   return `<section class="panel offseason-panel"><div class="panel-heading"><div><p class="eyebrow">OFFSEASON</p><h2>시즌 ${report.season} 선수단 변화</h2></div></div>
     <h3>성장</h3>${grown.filter(c => c.delta > 0).slice(0, 3).map(row).join('') || '<p class="empty">눈에 띄게 성장한 선수가 없습니다.</p>'}
     <h3>하락</h3>${grown.filter(c => c.delta < 0).slice(-3).reverse().map(row).join('') || '<p class="empty">능력이 떨어진 선수가 없습니다.</p>'}
+    ${report.joined ? `<h3>리그 확장</h3><p class="card-note">${report.joined.join('·')}이(가) 새로 합류해 ${teams.length}구단 ${schedule.length}경기 체제가 됐습니다.</p>` : ''}
     ${retired.length ? `<h3>은퇴와 신인</h3>${retired.map(c => `<div class="recent-row"><strong>${c.name} 은퇴 (${c.age}세)</strong>신인 ${c.rookieName} 입단</div>`).join('')}` : ''}
   </section>`;
 }

@@ -4,12 +4,12 @@ import { traitOf, traitShift } from './traits.js';
 import { DEFAULT_TRAINING, trainRound } from './training.js';
 import { alignDefense, positionOf } from './fielding.js';
 import { pendingContracts, startNegotiation } from './contract.js';
-import { developPlayers, makeFreeAgents, rng, teamRatings } from './data.js';
+import { DEFAULT_SEASON_LENGTH, SEASON_LENGTHS, developPlayers, makeFreeAgents, rng, teamRatings } from './data.js';
 import { money } from './format.js';
 import { cpuSignings, payroll, renewSalaries, settleFinances } from './market.js';
 import { applyGameMorale } from './morale.js';
 import { closeListings, ensureOffers, marketTick } from './transfer.js';
-import { freshLeague } from './save.js';
+import { expandLeague, freshLeague } from './save.js';
 import { benchPlayers, createGame, fatigueLimit, finishGame, secondBaseStealChance, simulateGame, stepGame } from './sim.js';
 import { archiveSeason, batch, flushArchive, persist, schedule, setSeasonLength, state, team, teams } from './store.js';
 import { buildSeasonArchive } from './archive.js';
@@ -152,13 +152,15 @@ export function startNextSeason() {
   settleFinances(teams, id => rows.findIndex(t => t.id === id) + 1, postseasonFinish, rng(8800 + state.season));
   state.season++;
   const changes = developPlayers(teams, state.stats, state.season, 7000 + state.season * 131, { boostTeamId: ps.goal.achieved ? state.teamId : null, seasonGames: schedule.length, trained: true });
+  // 예전 8구단 리그는 새 시즌에 새 구단이 합류한다.
+  const joined = expandLeague(state) ? teams.slice(8).map(club => club.name) : [];
   state.postseason = null;
   state.goal = nextGoal(state.history[0]);
   for (const change of changes.filter(c => c.kind === 'retire' && c.teamId === state.teamId)) {
     state.lineup = state.lineup.map(id => id === change.id ? change.replacedBy : id);
     delete state.tactics.orders?.[change.id];
   }
-  state.offseason = { season: state.season, changes: changes.filter(c => c.teamId === state.teamId) };
+  state.offseason = { season: state.season, changes: changes.filter(c => c.teamId === state.teamId), ...(joined.length ? { joined } : {}) };
   renewSalaries(teams.filter(c => c.id !== state.teamId));
   startNegotiation(team(state.teamId), state.stats, schedule.length);
   state.market = { season: state.season, freeAgents: makeFreeAgents(state.season), log: [] };
@@ -166,7 +168,9 @@ export function startNextSeason() {
   state.marketMessage = '';
   delete state.quickReport;
   state.view = 'home';
-  if (state.nextSeasonLength) { setSeasonLength(state.nextSeasonLength); delete state.nextSeasonLength; }
+  // 일정은 구단 수와 시즌 길이로 다시 만든다(확장으로 구단 수가 바뀌었을 수 있다).
+  setSeasonLength(state.nextSeasonLength ?? (SEASON_LENGTHS.includes(state.seasonLength) ? state.seasonLength : DEFAULT_SEASON_LENGTH));
+  delete state.nextSeasonLength;
   state.round = 0;
   state.trackedFrom = 1;
   state.load = {};

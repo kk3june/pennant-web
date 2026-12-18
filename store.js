@@ -1,4 +1,4 @@
-import { SEASON_LENGTHS, makeSchedule } from './data.js';
+import { SEASON_LENGTHS, scheduleFor } from './data.js';
 import { loadLeague, saveLeague } from './save.js';
 import { assignNumbers } from './roster.js';
 import { archiveStore } from './archive.js';
@@ -15,12 +15,12 @@ export function setStorageNotice(value) { storageNotice = value; }
 export const teams = state.teams;
 
 // 시즌 일정. 다른 모듈이 같은 배열을 쓰므로 시즌 길이가 바뀌면 내용만 바꾼다.
-export const schedule = makeSchedule(8, state.seasonLength / 14);
+export const schedule = scheduleFor(state.teams.length, state.seasonLength);
 
 export function setSeasonLength(games) {
   if (!SEASON_LENGTHS.includes(games)) return false;
   state.seasonLength = games;
-  schedule.splice(0, schedule.length, ...makeSchedule(8, games / 14));
+  schedule.splice(0, schedule.length, ...scheduleFor(teams.length, games));
   return true;
 }
 

@@ -92,12 +92,12 @@ test('내보낸 기록은 그대로 다시 가져올 수 있다', () => {
   assert.equal(result.error, undefined);
   assert.deepEqual(result.data, JSON.parse(JSON.stringify(state)));
   assert.deepEqual(result.summary, { season: 1, round: 0, clubName: '광주 재규어스' });
-  assert.equal(parseImport(JSON.stringify(state), 8).error, undefined, '감싸지 않은 저장 데이터도 받는다');
+  assert.equal(parseImport(JSON.stringify(state), 10).error, undefined, '감싸지 않은 저장 데이터도 받는다');
 });
 
 test('기록 파일이 아니거나 구조가 다르거나 화면에 코드를 넣으려는 파일은 거부한다', () => {
   const good = () => JSON.parse(JSON.stringify(migrate(null)));
-  const check = (data, pattern) => assert.match(parseImport(typeof data === 'string' ? data : JSON.stringify(data), 8).error ?? '', pattern);
+  const check = (data, pattern) => assert.match(parseImport(typeof data === 'string' ? data : JSON.stringify(data), 10).error ?? '', pattern);
   check('not json', /기록 파일이 아닙니다/);
   check([1, 2], /기록 파일이 아닙니다/);
   check({ ...good(), version: 99 }, /열 수 없는/);
@@ -113,7 +113,7 @@ test('기록 파일이 아니거나 구조가 다르거나 화면에 코드를 �
   check(kit, /허용되지 않는/);
   const key = good(); key.stats['<b>'] = {};
   check(key, /허용되지 않는/);
-  assert.match(parseImport('x'.repeat(21 * 1024 * 1024), 8).error, /너무 크거나/);
+  assert.match(parseImport('x'.repeat(21 * 1024 * 1024), 10).error, /너무 크거나/);
 });
 
 test('앱에서 기록을 불러오면 확인 후 지금 기록을 백업하고 바꾼다', async () => {
@@ -170,25 +170,31 @@ test('이닝·평균자책점 표기', async () => {
   assert.equal(era({ outs: 0, er: 0 }), '—');
 });
 
-test('예전 시즌 길이(14·28·42경기)는 시작 전이면 바로, 진행 중이면 다음 시즌부터 140경기로 바꾼다', () => {
-  assert.equal(migrate(null).seasonLength, 140);
-  const before = migrate(null);
-  Object.assign(before, { seasonLength: 28, round: 0 });
-  assert.equal(migrate(before).seasonLength, 140);
+test('예전 8구단 세이브: 시작 전이면 바로 10구단 144경기로, 진행 중이면 그 시즌을 마치고 다음 시즌부터 바꾼다', () => {
+  assert.equal(migrate(null).seasonLength, 144);
+  assert.equal(migrate(null).teams.length, 10);
+  const legacy = (extra) => {
+    const state = migrate(null);
+    state.teams = state.teams.slice(0, 8);
+    state.standings = state.standings.slice(0, 8);
+    return Object.assign(state, extra);
+  };
+  const before = migrate(legacy({ seasonLength: 28, round: 0 }));
+  assert.equal(before.teams.length, 10, '시작 전이면 바로 확장');
+  assert.equal(before.standings.length, 10);
+  assert.equal(before.seasonLength, 144);
   assert.equal(before.nextSeasonLength, undefined);
-  const during = migrate(null);
-  Object.assign(during, { seasonLength: 42, round: 10 });
-  migrate(during);
-  assert.equal(during.seasonLength, 42, '진행 중인 시즌은 그대로 마친다');
-  assert.equal(during.nextSeasonLength, 140);
-  const chosen = migrate(null);
-  Object.assign(chosen, { seasonLength: 14, round: 3, nextSeasonLength: 70 });
-  migrate(chosen);
-  assert.equal(chosen.nextSeasonLength, 70, '이미 고른 다음 시즌 길이는 둔다');
-  const old = migrate(null);
+  const ids = before.teams.flatMap(c => [...c.hitters, ...c.pitchers].map(p => p.id));
+  assert.equal(new Set(ids).size, ids.length, '새 구단 선수 ID가 겹치지 않는다');
+  const during = migrate(legacy({ seasonLength: 140, round: 10 }));
+  assert.equal(during.teams.length, 8, '진행 중인 시즌은 8구단으로 마친다');
+  assert.equal(during.seasonLength, 140);
+  assert.equal(during.nextSeasonLength, 144);
+  const chosen = migrate(legacy({ seasonLength: 14, round: 3, nextSeasonLength: 72 }));
+  assert.equal(chosen.nextSeasonLength, 72, '이미 고른 다음 시즌 길이는 둔다');
+  const old = legacy({ round: 5 });
   delete old.seasonLength;
-  old.round = 5;
   migrate(old);
   assert.equal(old.seasonLength, 14, '길이가 없던 옛 세이브는 14경기였다');
-  assert.equal(old.nextSeasonLength, 140);
+  assert.equal(old.nextSeasonLength, 144);
 });

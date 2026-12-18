@@ -5,7 +5,7 @@
 
 art-src/mascot-<번호>.png(단색 배경으로 생성한 원본, scripts/generate-mascots.sh)를 읽어
 배경을 걷어 내고 여백을 자르고 밝은 바깥 테두리를 둘러 assets/mascots/<번호>.webp로 저장한다. 배경은 초록(#00FF00), 구단 색이
-초록인 구단은 자홍(#FF00FF)이다.
+초록·청록인 구단(드래곤즈·울브스)은 자홍(#FF00FF)이다.
 """
 from pathlib import Path
 
@@ -17,7 +17,7 @@ SRC, OUT = ROOT / 'art-src', ROOT / 'assets' / 'mascots'
 SIZE = 360
 BORDER = 7  # 워드마크 글씨처럼 두르는 밝은 바깥 테두리(픽셀, 가공 뒤 크기 기준)
 LIGHT = (244, 241, 232)
-MAGENTA = {2}
+MAGENTA = {2, 9}
 
 
 def process(path, magenta):

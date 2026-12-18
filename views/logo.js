@@ -14,7 +14,8 @@ const TYPE = {
 // 영문 이름, 연고지 로마자, 글씨체
 export const CLUB_EN = [
   ['Unicorns', 'Seoul', 'script'], ['Titans', 'Busan', 'varsity'], ['Dragons', 'Incheon', 'italic'], ['Hawks', 'Daejeon', 'script'],
-  ['Jaguars', 'Gwangju', 'script'], ['Buffalos', 'Daegu', 'varsity'], ['Guardians', 'Suwon', 'varsity'], ['Raptors', 'Changwon', 'italic']
+  ['Jaguars', 'Gwangju', 'script'], ['Buffalos', 'Daegu', 'varsity'], ['Guardians', 'Suwon', 'varsity'], ['Raptors', 'Changwon', 'italic'],
+  ['Knights', 'Seoul', 'varsity'], ['Wolves', 'Ulsan', 'italic']
 ];
 
 // 유니폼 글씨처럼 바깥 밝은 테두리 → 안쪽 어두운 테두리 → 구단 색 순으로 겹친 글자

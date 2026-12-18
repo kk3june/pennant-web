@@ -18,7 +18,7 @@ export function clubPreview(club) {
   const playerRow = p => `<div class="market-row"><div class="who">${miniCard(p, club, { size: 'chip' })}<div><strong>${p.name}</strong><small>${p.position ?? '투수'} · ${handLabel(p)} · ${p.age}세${p.bench ? ` · ${p.bench}` : ''}</small></div></div><span>종합 ${playerOverall(p)}<small>연봉 ${money(p.salary)}</small></span></div>`;
   const ratingRow = (key, label) => `<div class="rating-row"><span>${label}</span><div class="rating-bar"><i style="width:${mine[key]}%"></i></div><strong>${mine[key]}</strong><small>리그 ${rankOf(key)}위</small></div>`;
   return `<div class="shell pick-shell"><header class="topbar"><div class="top-left">${brandButton()}<button class="back-button" data-action="nav" data-to="clubs">← 다른 구단 보기</button></div><span class="top-meta">FICTIONAL BASEBALL LEAGUE</span></header>
-  <section class="club-strip club-preview-head" style="--club:${club.color}">${clubPrimary(club)}<div><h1>${club.name}</h1><p>${club.city} 연고 · 전력 <b>${overallRank}위</b> / 8 · 난이도 <b>${difficulty[0]}</b></p></div></section>
+  <section class="club-strip club-preview-head" style="--club:${club.color}">${clubPrimary(club)}<div><h1>${club.name}</h1><p>${club.city} 연고 · 전력 <b>${overallRank}위</b> / ${teams.length} · 난이도 <b>${difficulty[0]}</b></p></div></section>
   <div class="content-grid club-preview">
     <div>
       <section class="panel"><div class="panel-heading"><div><p class="eyebrow">TEAM RATING</p><h2>팀 능력치</h2></div></div>
@@ -49,11 +49,11 @@ export function renderPicker() {
   if (state.pickStep === 'club' && teams[state.pickClubId]) return clubPreview(teams[state.pickClubId]);
   if (state.pickStep === 'clubs') {
     return `<div class="shell pick-shell"><header class="topbar"><div class="top-left">${brandButton()}</div><span class="top-meta">FICTIONAL BASEBALL LEAGUE</span></header>
-  <section class="pick-hero pick-step"><button class="back-button" data-action="nav" data-to="intro">← 처음으로</button><p class="eyebrow">STEP 1 · CHOOSE YOUR CLUB</p><h1>운영할 구단을 고르세요</h1><p>8개 가상 구단 중 하나를 맡아 ${schedule.length}경기 정규시즌과 포스트시즌에 도전합니다. 팀 능력치는 선수 능력치로 계산한 값입니다.</p></section>
+  <section class="pick-hero pick-step"><button class="back-button" data-action="nav" data-to="intro">← 처음으로</button><p class="eyebrow">STEP 1 · CHOOSE YOUR CLUB</p><h1>운영할 구단을 고르세요</h1><p>${teams.length}개 가상 구단 중 하나를 맡아 ${schedule.length}경기 정규시즌과 포스트시즌에 도전합니다. 팀 능력치는 선수 능력치로 계산한 값입니다.</p></section>
   <section class="pick-grid">${teams.map(t => `<button class="club-card" data-action="preview" data-id="${t.id}" style="--club:${t.color}">${clubPrimary(t)}<span class="club-city">${t.city}</span><strong>${t.short}</strong><span class="club-rating">종합 ${teamRatings(t).overall} · 타격 ${teamRatings(t).batting} · 투수 ${teamRatings(t).pitching}</span><span class="club-arrow">구단 정보 보기 ↗</span></button>`).join('')}</section>
   <footer class="foot">PENNANT · 브라우저에서 바로 시작하는 가상 야구 리그</footer></div>`;
   }
   return `<div class="shell pick-shell"><header class="topbar"><div class="top-left">${brandButton()}</div><span class="top-meta">FICTIONAL BASEBALL LEAGUE</span></header>
-  <section class="pick-hero"><p class="eyebrow">YOUR CLUB. YOUR CALL.</p><h1>야구의 다음 장면을<br><em>직접 결정하세요.</em></h1><p>컴퓨터가 운영하는 7개 구단과 홈·원정 ${schedule.length}경기를 치러 리그 우승에 도전하세요.</p><button class="primary guest-start" data-action="guest-start">게스트로 바로 시작 →</button><div class="intro-import">${importControl('다른 기기의 기록 불러오기')}</div></section>
+  <section class="pick-hero"><p class="eyebrow">YOUR CLUB. YOUR CALL.</p><h1>야구의 다음 장면을<br><em>직접 결정하세요.</em></h1><p>컴퓨터가 운영하는 ${teams.length - 1}개 구단과 홈·원정 ${schedule.length}경기를 치러 리그 우승에 도전하세요.</p><button class="primary guest-start" data-action="guest-start">게스트로 바로 시작 →</button><div class="intro-import">${importControl('다른 기기의 기록 불러오기')}</div></section>
   <footer class="foot">PENNANT · 브라우저에서 바로 시작하는 가상 야구 리그</footer></div>`;
 }

@@ -11,7 +11,7 @@ const { DEFAULT_TACTICS } = await import('./sim.js');
 const saved = () => JSON.parse(map.get('pennant-mvp-v1'));
 
 test('한꺼번에 진행: 내 경기도 결과만 내며 치르고, 끝날 때 한 번만 저장하고, 멈춘 이유를 남긴다', () => {
-  assert.equal(state.seasonLength, 140, '새 리그는 140경기');
+  assert.equal(state.seasonLength, 144, '새 리그는 144경기');
   state.teamId = 0;
   state.lineup = team(0).hitters.slice(0, 9).map(p => p.id);
   state.pitcherId = team(0).pitchers[0].id;
@@ -26,7 +26,7 @@ test('한꺼번에 진행: 내 경기도 결과만 내며 치르고, 끝날 때 
   assert.equal(writes, 1, '진행이 끝날 때 한 번만 저장');
   assert.equal(saved().round, week.games);
   assert.deepEqual(saved().quickReport, week);
-  const first = gameDate(1, 1, 140), last = gameDate(1, week.games, 140);
+  const first = gameDate(1, 1, 144), last = gameDate(1, week.games, 144);
   assert.ok(Date.UTC(last.year, last.month - 1, last.day) - Date.UTC(first.year, first.month - 1, first.day) < 7 * 86400000);
 
   const month = quickPlay('month');
@@ -35,10 +35,10 @@ test('한꺼번에 진행: 내 경기도 결과만 내며 치르고, 끝날 때 
 
   // 결정할 일까지는 월간 결산을 지나친다: 시즌이 끝나거나 이적 제안·요청·마감에서 멈춘다.
   let guard = 0;
-  while (state.round < 140 && guard++ < 200) {
+  while (state.round < 144 && guard++ < 200) {
     const r = quickPlay('decision');
     assert.doesNotMatch(r.reason, /결산/);
   }
-  assert.equal(state.round, 140);
+  assert.equal(state.round, 144);
   assert.equal(quickPlay('week'), null, '정규시즌이 끝나면 진행하지 않는다');
 });
