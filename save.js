@@ -1,4 +1,4 @@
-import { ROSTER } from './roster.js';
+import { ROSTER, assignNumbers } from './roster.js';
 import { DEFAULT_TRAINING, INTENSITY, TEAM_FOCUS, isFieldKey } from './training.js';
 import { LINEUP_POSITIONS, ensureFielding } from './fielding.js';
 import { RATING_KEYS, SEASON_LENGTHS, TEAM_INFO, createTeams, fitPayroll, makeFreeAgents, rng, salaryFor } from './data.js';
@@ -65,6 +65,14 @@ export function migrate(saved) {
   state.stats ??= {};
   state.monthly ??= {};
   state.traitsKnown ??= {};
+  // 등번호가 없던 세이브는 지금 보이던 번호(타자 1번부터, 투수 21번부터 명단 순서)를 그대로 저장한다.
+  for (const club of state.teams) {
+    if (![...club.hitters, ...club.pitchers].some(p => p.number)) {
+      club.hitters.forEach((p, i) => { p.number = i + 1; });
+      club.pitchers.forEach((p, i) => { p.number = 21 + i; });
+    }
+    assignNumbers(club);
+  }
   state.potentialSeen ??= {};
   state.training ??= structuredClone(DEFAULT_TRAINING);
   const plan = state.training;

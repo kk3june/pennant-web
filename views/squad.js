@@ -6,7 +6,7 @@ import { concerns, expectedRole, isUnhappy, leaders, playShare } from '../morale
 import { transferWindowOpen } from '../league.js';
 import { state, team } from '../store.js';
 import { TACTIC_SIDES, handLabel, moraleBadge, pitchNames, playerPlan, readiness, seasonLine, tacticGroup, tacticOptions, traitBadge } from './common.js';
-import { miniCard } from './card.js';
+import { miniCard, numberOf } from './card.js';
 
 export function moralePanel() {
   const mine = team(state.teamId);
@@ -43,7 +43,6 @@ export function benchControl(p, mine) {
 
 export function playerCard(p, index, mine, bench = false) {
   const starter = p.id === state.pitcherId;
-  const number = p.position ? mine.hitters.indexOf(p) + 1 : 21 + index;
   const align = p.position && !bench ? lineupAlignment(mine) : null;
   const pos = align ? positionOf(align, p.id) : null;
   const staffRole = !p.position && (inBullpen(mine, p) ? '불펜' : `로테이션 ${index + 1}`);
@@ -51,7 +50,7 @@ export function playerCard(p, index, mine, bench = false) {
   return `<article class="player-card ${starter ? 'starter' : ''}" style="--club:${mine.color}">
     <header>
       ${miniCard(p, mine)}
-      <div><small>${role} · ${handLabel(p)} · ${p.age}세${p.rookie ? ' · 신인' : ''}</small><strong>${p.name} <small>#${number}</small></strong>${moraleBadge(p)}</div>
+      <div><small>${role} · ${handLabel(p)} · ${p.age}세${p.rookie ? ' · 신인' : ''}</small><strong>${p.name} <small>#${numberOf(mine, p)}</small></strong>${moraleBadge(p)}</div>
       ${bench ? benchControl(p, mine) : p.position ? `<div class="lineup-controls">
         <button title="위로" data-action="move" data-from="${index}" data-to="${index - 1}" ${index === 0 ? 'disabled' : ''}>↑</button>
         <button title="아래로" data-action="move" data-from="${index}" data-to="${index + 1}" ${index === 8 ? 'disabled' : ''}>↓</button>

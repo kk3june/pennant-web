@@ -1,4 +1,5 @@
 import { ensureFielding } from './fielding.js';
+import { PLAYER_NUMBERS } from './roster.js';
 // 연고지 구단의 컨셉 색을 참고한 가상 구단. kit는 기본 유니폼, alt는 상의 색이 비슷한 팀을 만났을 때 원정에서 입는 보조 유니폼.
 export const TEAM_INFO = [
   { name: '서울 유니콘즈', short: '유니콘즈', city: '서울', color: '#9b6dff',
@@ -80,6 +81,13 @@ export function createTeams() {
     fitPayroll(club, money);
   }
   for (const club of clubs) club.hitters.forEach(ensureFielding);
+  // 등번호: 구단마다 1~69번을 섞어 선수에게 하나씩 준다(포지션과 상관없음).
+  const numbers = rng(6911);
+  for (const club of clubs) {
+    const pool = Array.from({ length: PLAYER_NUMBERS[1] - PLAYER_NUMBERS[0] + 1 }, (_, i) => PLAYER_NUMBERS[0] + i);
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(numbers() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    [...club.hitters, ...club.pitchers].forEach((p, i) => { p.number = pool[i]; });
+  }
   return clubs;
 }
 

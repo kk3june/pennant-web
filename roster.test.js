@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTeams, makeFreeAgents, playerOverall } from './data.js';
 import { PRICE, cpuSignings, buyPlayer, buyPrice, lockedThisWindow, releasePlayer, severance } from './market.js';
-import { ROSTER, ROTATION_SIZE, canLose, hasRoom, rosterProblem, rotationOf } from './roster.js';
+import { ROSTER, ROTATION_SIZE, assignNumbers, canLose, hasRoom, rosterProblem, rotationOf } from './roster.js';
+import { migrate } from './save.js';
 import { createGame, nextPitcher } from './sim.js';
 
 const freshMarket = () => ({ season: 1, freeAgents: makeFreeAgents(1), log: [] });
@@ -104,4 +105,53 @@ test('CPU 구단은 약한 투수를 더 나은 FA와 맞바꾸고, 투수가 �
   assert.ok(signed.pitchers.some(p => p.id === 'fa-ace2'), '맞바꾼 뒤에도 투수가 모자라면 한 명 더 영입한다');
   assert.equal(signed.pitchers.length, 5);
   assert.ok(teams.every(c => !c.pitchers.some(p => p.id === 'fa-scrub')), '약한 투수로 머릿수를 채우지 않는다');
+});
+
+test('등번호는 구단 안에서 겹치지 않는 1~69번이고, 명단이 바뀌어도 그대로다', () => {
+  const clubs = createTeams();
+  for (const club of clubs) {
+    const numbers = [...club.hitters, ...club.pitchers].map(p => p.number);
+    assert.equal(new Set(numbers).size, numbers.length, club.name);
+    assert.ok(numbers.every(n => n >= 1 && n <= 69));
+  }
+  // 포지션으로 정해지지 않는다: 투수 번호가 한 구간에 몰려 있지 않다.
+  assert.ok(clubs.flatMap(c => c.pitchers.map(p => p.number)).some(n => n <= 20));
+  const club = clubs[0];
+  const before = [...club.hitters, ...club.pitchers].map(p => [p.id, p.number]);
+  club.hitters.reverse();
+  club.pitchers.reverse();
+  assignNumbers(club);
+  for (const [id, number] of before) assert.equal([...club.hitters, ...club.pitchers].find(p => p.id === id).number, number);
+});
+
+test('새로 온 선수: 번호가 비어 있으면 그대로, 겹치면 가장 가까운 빈 번호, 번호가 없던 신인·FA는 40번부터 남은 번호', () => {
+  const [club, other] = createTeams();
+  const keep = other.hitters.find(p => ![...club.hitters, ...club.pitchers].some(q => q.number === p.number));
+  club.hitters.push(keep);
+  const taken = club.hitters[0].number;
+  const clash = { ...other.hitters[1], id: 'clash', number: taken };
+  club.hitters.push(clash);
+  const rookie = { id: 'rookie', position: 'SS' };
+  const pitcher = { id: 'fa-p' };
+  club.hitters.push(rookie);
+  club.pitchers.push(pitcher);
+  const kept = keep.number;
+  assignNumbers(club);
+  assert.equal(keep.number, kept);
+  const used = [...club.hitters, ...club.pitchers].map(p => p.number);
+  assert.equal(new Set(used).size, used.length);
+  // 겹친 선수는 원래 번호에서 가장 가까운 빈 번호: 그보다 가까운 번호는 모두 다른 선수가 쓰고 있다.
+  const others = new Set([...club.hitters, ...club.pitchers].filter(p => p !== clash).map(p => p.number));
+  const distance = Math.abs(clash.number - taken);
+  assert.ok(distance >= 1 && !others.has(clash.number));
+  for (let d = 1; d < distance; d++) for (const n of [taken - d, taken + d]) if (n >= 1 && n <= 69) assert.ok(others.has(n), `${n}번이 비어 있는데 ${clash.number}번을 받음`);
+  assert.ok(rookie.number >= 40 && pitcher.number >= 40);
+});
+
+test('등번호가 없던 세이브는 지금 보이던 번호(명단 순서)를 그대로 저장한다', () => {
+  const old = migrate(null);
+  for (const club of old.teams) for (const p of [...club.hitters, ...club.pitchers]) delete p.number;
+  const club = migrate(old).teams[0];
+  assert.deepEqual(club.hitters.map(p => p.number), club.hitters.map((_, i) => i + 1));
+  assert.deepEqual(club.pitchers.map(p => p.number), club.pitchers.map((_, i) => 21 + i));
 });

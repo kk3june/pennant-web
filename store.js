@@ -1,5 +1,6 @@
 import { SEASON_LENGTHS, makeSchedule } from './data.js';
 import { loadLeague, saveLeague } from './save.js';
+import { assignNumbers } from './roster.js';
 
 export const loaded = loadLeague(localStorage);
 
@@ -23,6 +24,8 @@ export function setSeasonLength(games) {
 }
 
 export function persist() {
+  // 영입·방출·이적·신인 입단 같은 로스터 변화가 어디서 일어나든, 저장 전에 새 선수에게 등번호를 준다.
+  teams.forEach(assignNumbers);
   const ok = saveLeague(localStorage, state);
   if (!ok) setStorageNotice('save-failed');
   else if (storageNotice === 'save-failed') setStorageNotice(null);

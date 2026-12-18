@@ -60,7 +60,8 @@ export function playerArt(p, kit, small = false) {
 export const FREE_AGENT = { id: null, short: 'FA', color: '#6f7f86', kit: { jersey: '#8d9aa1', cap: '#3a464c', trim: '#f4f4ef', pants: '#e8e8e2' }, hitters: [], pitchers: [] };
 const kitOf = club => (club.id === null ? club.kit : uniform(club.id));
 
-export const numberOf = (club, p) => (club.id === null ? '' : p.position ? club.hitters.indexOf(p) + 1 : 21 + club.pitchers.indexOf(p));
+// 등번호는 선수에 저장된 값(roster.js assignNumbers). 자유계약 선수는 비운다.
+export const numberOf = (club, p) => (club.id === null ? '' : p.number ?? '');
 
 // 선수 ID로 선수와 소속(없으면 FREE_AGENT)을 찾는다.
 export function findPlayer(id) {
