@@ -465,14 +465,23 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 
 /* 볼카운트 판: B 3칸, S 2칸, O 2칸 */
 .count-board { position: absolute; top: 10px; left: 12px; z-index: 1; display: grid; gap: 4px; padding: 7px 9px; border: 1px solid #3a4b4c; border-radius: 6px; background: #0f1e1f; box-shadow: 0 2px 8px #0008; font-size: 11px; font-weight: 800; }
+.count-row { display: flex; align-items: center; gap: 8px; }
+.count-lamps { display: grid; gap: 4px; }
 .count-board span { display: flex; align-items: center; gap: 5px; }
+.base-diamond { width: 40px; height: 34px; }
+.base-diamond rect { fill: #2c3b3b; stroke: #435453; stroke-width: 1; }
+.base-diamond rect.on { fill: #ffd24a; stroke: #fff3b8; filter: drop-shadow(0 0 3px #ffd24a); }
+.base-runners { display: grid; gap: 2px; margin: 4px 0 0; padding: 5px 0 0; border-top: 1px solid #2c3b3b; list-style: none; font-weight: 700; }
+.base-runners li { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.count-board .base-runners b { width: auto; color: #ffd24a; }
+.base-runners small { color: #8fa29c; font-size: 10px; font-weight: 600; }
 .count-board b { width: 11px; color: #c9d0c8; }
 .count-board i { width: 9px; height: 9px; border-radius: 50%; background: #2c3b3b; box-shadow: inset 0 0 0 1px #435453; }
 .count-b i.on { background: #6fcf8f; box-shadow: 0 0 6px #6fcf8f; }
 .count-s i.on { background: #f0c552; box-shadow: 0 0 6px #f0c552; }
 .count-o i.on { background: #ef6a5a; box-shadow: 0 0 6px #ef6a5a; }
 .pitch-hint { margin: 0 0 12px; padding: 8px 10px; border-radius: 5px; background: #1d3232; color: #a9bdb6; font-size: 11px; line-height: 1.5; }
-@media (max-width: 540px) { .count-board { top: 6px; left: 6px; padding: 5px 7px; font-size: 10px; gap: 3px; } .count-board i { width: 7px; height: 7px; } }
+@media (max-width: 540px) { .count-board { top: 6px; left: 6px; padding: 5px 7px; font-size: 10px; gap: 3px; } .count-board i { width: 7px; height: 7px; } .count-lamps { gap: 3px; } .base-diamond { width: 30px; height: 26px; } .base-runners { display: none; } }
 .repertoire { display: block; margin-top: 4px; color: #9fb3ac; font-size: 11px; }
 .live-controls .repertoire { margin: 10px 0 4px; }
 .season-length { display: flex; gap: 8px; margin-bottom: 4px; }

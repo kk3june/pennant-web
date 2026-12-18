@@ -296,9 +296,23 @@ export function countAfter(pitches, n = pitches?.length ?? 0) {
   return { balls, strikes };
 }
 
-export function countBoard(balls, strikes, outs) {
+// 볼카운트 판과 출루 상태. runners: [{ base: 1~3, player }] — 주자가 있는 베이스를 다이아몬드에 밝히고,
+// 넓은 화면에서는 아래에 주자 이름과 주력을 보여 준다(확대 구도에서는 베이스가 화면 밖에 있을 수 있다).
+export function countBoard(balls, strikes, outs, runners = []) {
   const lamps = (n, max) => Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
-  return `<div class="count-board" role="img" aria-label="${Math.min(balls, 4)}볼 ${Math.min(strikes, 3)}스트라이크 ${outs}아웃"><span class="count-b"><b>B</b>${lamps(Math.min(balls, 3), 3)}</span><span class="count-s"><b>S</b>${lamps(Math.min(strikes, 2), 2)}</span><span class="count-o"><b>O</b>${lamps(Math.min(outs, 2), 2)}</span></div>`;
+  const on = base => runners.some(r => r.base === base);
+  const bag = (base, x, y) => `<rect class="${on(base) ? 'on' : ''}" x="${x - 5}" y="${y - 5}" width="10" height="10" rx="1.5" transform="rotate(45 ${x} ${y})"/>`;
+  const where = runners.length ? runners.map(r => `${r.base}루 ${r.player?.name ?? '주자'}`).join(', ') : '주자 없음';
+  return `<div class="count-board" role="img" aria-label="${Math.min(balls, 4)}볼 ${Math.min(strikes, 3)}스트라이크 ${outs}아웃, ${where}">
+    <div class="count-row"><div class="count-lamps"><span class="count-b"><b>B</b>${lamps(Math.min(balls, 3), 3)}</span><span class="count-s"><b>S</b>${lamps(Math.min(strikes, 2), 2)}</span><span class="count-o"><b>O</b>${lamps(Math.min(outs, 2), 2)}</span></div>
+    <svg class="base-diamond" viewBox="0 0 40 34" aria-hidden="true">${bag(2, 20, 8)}${bag(3, 8, 20)}${bag(1, 32, 20)}</svg></div>
+    ${runners.length ? `<ol class="base-runners">${runners.map(r => `<li><b>${r.base}루</b><span>${r.player?.name ?? '주자'}</span>${r.player?.speed ? `<small>주력 ${r.player.speed}</small>` : ''}</li>`).join('')}</ol>` : ''}
+  </div>`;
+}
+
+// 출루 상태: bases(1·2·3루 선수 ID)를 countBoard에 넘길 주자 목록으로. 3루부터 위에 둔다.
+function runnersOn(teamId, bases) {
+  return (bases ?? []).map((id, i) => (id ? { base: i + 1, player: who(teamId, id) } : null)).filter(Boolean).reverse();
 }
 
 // 구종별 공 궤적(그림 좌표): 투수의 손(마운드 위)에서 포수 미트까지. [놓는 곳, 조절점, 미트].
@@ -371,7 +385,7 @@ export function renderPitchField(game, event, shown, animate) {
       ${animate ? pitchBall(event, shown - 1) : ''}
       ${animate && foul ? `<path class="ball-trail foul-trail" d="${foul}" style="animation-delay:${sec(arrive)}"/>${ballShape('ball-foul', `offset-path:path('${foul}');animation-delay:${sec(arrive)}`)}` : ''}
     </svg></div>
-    ${countBoard(balls, strikes, event.beforeOuts)}
+    ${countBoard(balls, strikes, event.beforeOuts, runnersOn(event.offenseId, event.beforeBases))}
     <div class="field-caption">${caption}</div>
     ${pitchTag(event, shown - 1, animate)}
     <strong aria-hidden="true" class="field-result ${animate ? 'field-result-pop' : ''}" data-outcome="pitch-${code}"${animate ? ` style="animation-delay:${sec(arrive + 0.07)}"` : ''}>${shown}구 ${PITCH_LABELS[code]}</strong>
@@ -572,7 +586,7 @@ export function renderField(game, event, animate) {
       ${byDepth([...defenders, batter, ...runners, ...scoring, extraRunner, outRunner, caughtRunner])}
       ${pitching ? `${event.pitchTypes ? pitchBall(event, event.pitchTypes.length - 1, Boolean(t)) : ballShape('ball-pitch', `offset-path:path('${pitchPath()}');animation-delay:${PLAY_TIME.windup}s`, 2)}` : ''}${moving ? `${contact}${throwBall}${stamps}` : ''}
     </svg></div>
-    ${countBoard(finalCount.balls, finalCount.strikes, event?.outs ?? game.outs)}
+    ${countBoard(finalCount.balls, finalCount.strikes, event?.outs ?? game.outs, (event?.outs ?? game.outs) >= 3 ? [] : runnersOn(offenseId, bases))}
     <div class="field-caption">${caption}</div>
     ${event?.pitchTypes ? pitchTag(event, event.pitchTypes.length - 1, moving) : ''}
     ${moving ? momentEffect(game, event, t, attack, defense) : ''}

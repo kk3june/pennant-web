@@ -90,3 +90,16 @@ test('설정 변경은 현재 경기장 노드를 유지하고 다음 투구는 
   patch(root, '2-2');
   assert.notEqual(root.childNodes[0], playing);
 });
+
+test('볼카운트 판에 출루 상태: 주자가 있는 베이스를 밝히고 이름과 주력을 적는다', async () => {
+  const { countBoard } = await import('./views/field.js');
+  const empty = countBoard(1, 2, 0);
+  assert.match(empty, /주자 없음/);
+  assert.doesNotMatch(empty, /rect class="on"/);
+  assert.doesNotMatch(empty, /base-runners/);
+  const runners = [{ base: 3, player: { name: '이찬혁', speed: 51 } }, { base: 1, player: { name: '서지환', speed: 86 } }];
+  const board = countBoard(0, 0, 1, runners);
+  assert.equal(board.match(/rect class="on"/g).length, 2);
+  assert.match(board, /aria-label="0볼 0스트라이크 1아웃, 3루 이찬혁, 1루 서지환"/);
+  assert.match(board, /<b>3루<\/b><span>이찬혁<\/span><small>주력 51<\/small>/);
+});
