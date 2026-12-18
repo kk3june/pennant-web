@@ -3,6 +3,7 @@
 // 팀 훈련·개인 훈련·강도로 정해진다. 시즌 말에는 노화에 따른 하락만 남는다(data.js developPlayers).
 // 잠재력과 적성은 선수 ID로 정해지므로 저장하지 않는다.
 import { RATING_KEYS } from './data.js';
+import { curveAge } from './aging.js';
 import { FIELD_POSITIONS, POSITION_NAMES } from './fielding.js';
 
 export const RATING_NAMES = {
@@ -38,7 +39,7 @@ export const INTENSITY = {
 export const FOCUS_RATE = 2.5;
 export const OTHER_RATE = 0.75;
 
-// 나이별 한 시즌 기본 성장(적성·잠재력 1배, 능력치 하나당)
+// 나이별 한 시즌 기본 성장(적성·잠재력 1배, 능력치 하나당). 나이는 선수의 전성기에 맞춘 곡선 나이(aging.js curveAge).
 export function ageGrowth(age) {
   if (age <= 23) return 2.8;
   if (age <= 26) return 1.7;
@@ -105,7 +106,7 @@ export function fieldXp(p, pos, plan = DEFAULT_TRAINING, current = p.position) {
   const key = fieldKey(pos);
   const focus = plan.focus?.[p.id];
   if (pos !== current && focus !== key) return 0;
-  let rate = ageGrowth(p.age) * potentialOf(p).rate * aptitudeOf(p, 'field');
+  let rate = ageGrowth(curveAge(p, 'field')) * potentialOf(p).rate * aptitudeOf(p, 'field');
   if (plan.team === 'rest') rate *= 0.3;
   else if (plan.team === 'fielding') rate *= 1.6;
   else if (TEAM_FOCUS[plan.team]?.boost) rate *= 0.8;
@@ -118,7 +119,7 @@ export function fieldXp(p, pos, plan = DEFAULT_TRAINING, current = p.position) {
 export function seasonXp(p, key, plan = DEFAULT_TRAINING) {
   const group = groupOf(p);
   const team = TEAM_FOCUS[plan.team] ?? TEAM_FOCUS.balanced;
-  let rate = ageGrowth(p.age) * potentialOf(p).rate * aptitudeOf(p, key);
+  let rate = ageGrowth(curveAge(p, key)) * potentialOf(p).rate * aptitudeOf(p, key);
   if (plan.team === 'rest') rate *= 0.3;
   else if (team.boost) rate *= team.boost[group]?.includes(key) ? 1.4 : 0.8;
   else if (plan.team === 'fielding') rate *= 0.8;

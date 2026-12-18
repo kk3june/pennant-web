@@ -4,6 +4,7 @@
 // 타석을 시뮬레이션해 낸다(운의 흔들림이 자연스럽게 들어간다).
 import { RATING_KEYS, rng } from './data.js';
 import { ageGrowth, potentialOf } from './training.js';
+import { curveAge, declinePerSeason } from './aging.js';
 import { simulateAtBat } from './sim.js';
 
 export const PAST_SEASONS = 3;
@@ -16,10 +17,10 @@ const TEAM_FACED = 39;
 const FATIGUE = 3;
 const PER_GAME = { rotation: 25, bullpen: 4.5 };
 
-// 그 나이에서 한 살 더 먹을 때 능력치 하나가 얼마나 바뀌었는지(성장은 잠재력만큼, 30대는 하락)
-function yearChange(p, age) {
-  if (age <= 29) return ageGrowth(age) * potentialOf(p).rate;
-  return age <= 32 ? -1.2 : -2.8;
+// 그 나이에서 한 살 더 먹을 때 능력치 하나가 얼마나 바뀌었는지: 그해 훈련 성장(잠재력만큼)에서 그 시즌 끝 하락을 뺀다.
+// 나이는 선수의 전성기·능력치별로 옮긴 곡선 나이를 쓴다(aging.js).
+function yearChange(p, key, age) {
+  return ageGrowth(curveAge(p, key, age)) * potentialOf(p).rate - declinePerSeason(p, key, age + 1);
 }
 
 // years년 전의 선수: 능력치를 그만큼 되돌린다.
@@ -27,7 +28,7 @@ function younger(p, years) {
   const past = { ...p, age: p.age - years };
   for (const key of RATING_KEYS[p.position ? 'hitters' : 'pitchers']) {
     let value = p[key];
-    for (let age = p.age - 1; age >= past.age; age--) value -= yearChange(p, age);
+    for (let age = p.age - 1; age >= past.age; age--) value -= yearChange(p, key, age);
     past[key] = Math.max(25, Math.min(99, Math.round(value)));
   }
   return past;

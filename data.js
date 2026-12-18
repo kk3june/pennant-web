@@ -1,5 +1,6 @@
 import { ensureFielding } from './fielding.js';
 import { PLAYER_NUMBERS } from './roster.js';
+import { curveAge, declinePerSeason, retireChance } from './aging.js';
 // 연고지 구단의 컨셉 색을 참고한 가상 구단. kit는 기본 유니폼, alt는 상의 색이 비슷한 팀을 만났을 때 원정에서 입는 보조 유니폼.
 export const TEAM_INFO = [
   { name: '서울 유니콘즈', short: '유니콘즈', city: '서울', color: '#9b6dff',
@@ -123,6 +124,7 @@ export const RATING_KEYS = {
   pitchers: ['stuff', 'control', 'breaking', 'composure', 'stamina', 'left', 'right']
 };
 
+// 훈련 없이 시즌 말에 한꺼번에 성장시키던 예전 방식(테스트용)의 성장 곡선. 하락은 aging.js가 맡는다.
 function ageCurve(age) {
   if (age <= 23) return 2.5;
   if (age <= 26) return 1.2;
@@ -152,7 +154,8 @@ export function developPlayers(clubs, stats, season, seed, options = {}) {
   for (const club of clubs) for (const group of ['hitters', 'pitchers']) club[group].forEach((p, index) => {
     p.age++;
     delete p.rookie;
-    if (p.age >= 35 && random() < (p.age - 34) * 0.3) {
+    // 은퇴는 나이 그 자체보다 선수의 전성기 기준 나이와 기량으로 정한다(aging.js).
+    if (random() < retireChance(p, playerOverall(p))) {
       const rookie = makeRookie(random, club, group, index, season);
       club[group][index] = rookie;
       changes.push({ teamId: club.id, kind: 'retire', id: p.id, name: p.name, age: p.age, replacedBy: rookie.id, rookieName: rookie.name });
@@ -167,14 +170,16 @@ export function developPlayers(clubs, stats, season, seed, options = {}) {
     let total = 0;
     for (const key of RATING_KEYS[group]) {
       // trained: 성장은 시즌 중 훈련으로 이미 받았으므로 시즌 말에는 노화 하락과 작은 변동만 남긴다.
+      // 하락은 선수의 전성기 나이·노화 속도와 능력치마다 꺾이는 때를 따른다(aging.js).
       const delta = options.trained
-        ? Math.round(Math.min(0, ageCurve(p.age)) + boost + random() * 2 - 1)
-        : Math.round(ageCurve(p.age) + bonus + random() * 4 - 2);
+        ? Math.round(-declinePerSeason(p, key) + boost + random() * 2 - 1)
+        : Math.round(Math.max(0, ageCurve(curveAge(p, key))) - declinePerSeason(p, key) + bonus + random() * 4 - 2);
       const next = Math.max(25, Math.min(99, p[key] + delta));
       total += next - p[key];
       p[key] = next;
     }
-    if (options.trained && p.field && p.age >= 31) for (const pos of Object.keys(p.field)) p.field[pos] = Math.max(15, p.field[pos] - (p.age >= 34 ? 2 : 1));
+    const fieldAge = curveAge(p, 'field');
+    if (options.trained && p.field && fieldAge >= 31) for (const pos of Object.keys(p.field)) p.field[pos] = Math.max(15, p.field[pos] - (fieldAge >= 34 ? 2 : 1));
     changes.push({ teamId: club.id, kind: 'develop', id: p.id, name: p.name, age: p.age, delta: Math.round(total / RATING_KEYS[group].length * 10) / 10 });
   });
   return changes;
