@@ -199,7 +199,7 @@ export function playerSprite(x, y, kit, role, path = '', timing = null, player =
   if (motion?.after?.length) acts = [...acts, ...motion.after].sort((a, b) => a.at - b.at);
   if (motion?.turnAt?.length) flips = [...flips, ...motion.turnAt].sort((a, b) => a - b);
   const h = heightAt(at[1]);
-  const leaving = RUNNERS.slice(1).includes(role) ? ' runner-exit' : '';
+  const leaving = motion?.caught ? ' caught-exit' : RUNNERS.slice(1).includes(role) ? ' runner-exit' : '';
   const gone = motion?.exit != null ? ` style="animation:spr-gone 1ms ${sec(motion.exit)} forwards"` : '';
   // 홈에서 출발하는 타자 주자는 달리기 시작할 때 나타난다(그 전에는 타석의 타자가 보인다).
   const enter = motion?.enter ? ` style="animation:spr-enter 1ms ${sec(start)} both"` : '';
@@ -319,7 +319,8 @@ export function renderPitchField(game, event, shown, animate) {
   const { balls, strikes } = countAfter(event.pitches, shown);
   const caption = `${event.inning}회 ${event.half === 'top' ? '초' : '말'} · ${event.beforeOuts}아웃`;
   const camera = cameraOn() ? ` zoom${animate && shown === 1 ? ' cam-in' : ''}` : ' wide';
-  return `<div class="field" data-view="pitch" data-play="pitch-${code}" data-replay="${game.events.length}-${shown}">
+  const cues = animate ? `${swung && code === 'F' ? 'crack' : 'mitt'}@${arrive.toFixed(2)}` : '';
+  return `<div class="field" data-view="pitch" data-play="pitch-${code}" data-replay="${game.events.length}-${shown}"${cues ? ` data-sfx="${cues}"` : ''}>
     <div class="cam${camera}"><svg viewBox="0 0 400 300" role="img" aria-label="${caption}, ${shown}구 ${pitchText(event, shown - 1)} ${PITCH_LABELS[code]}">
       ${fieldGround(game, event.beforeScore, `${event.inning}회${event.half === 'top' ? '초' : '말'}`)}
       ${byDepth([...defenders, batter, ...runners])}
@@ -423,7 +424,7 @@ export function renderField(game, event, animate) {
   const extraRunner = moving && event.outcome === 'HR'
     ? playerSprite(...basesOnField[0], attack, 'scoring-runner', runnerPath(0, 4), run(0, 4), who(offenseId, event.batterId), { enter: true })
     : moving && event.outcome === 'CS'
-      ? playerSprite(...basesOnField[event.base + 1], attack, 'caught-runner', runnerPath(event.base, event.base + 1), null, team(offenseId).hitters.find(p => p.name === event.runnerName) ?? null, { slide: true }) : '';
+      ? playerSprite(...basesOnField[event.base + 1], attack, 'caught-runner', runnerPath(event.base, event.base + 1), null, team(offenseId).hitters.find(p => p.name === event.runnerName) ?? null, { slide: true, caught: true }) : '';
   const { targets, flight: flatFlight, relay: flatRelay } = defensivePlay(moving ? event : null);
   const kind = event?.outcome === 'E' ? event.errorOn ?? 'GO' : event?.outcome;
   const landing = flatFlight ? flatFlight.split(/[A-Z]/).at(-1).trim().split(' ').map(Number) : null;
@@ -479,6 +480,18 @@ export function renderField(game, event, animate) {
   const throwBall = relay ? `<circle class="field-ball ball-throw" r="3" style="offset-path:path('${relay}')${ballTime(t?.landed ?? 0, t?.throwTime ?? 0)}"/>` : '';
   const stamps = moving ? calls.map(call => stamp(call)).join('') : '';
   const slow = moving && cameraOn() ? slowWindow(event, calls) : null;
+  // 소리: 공이 미트에 꽂히거나 방망이에 맞는 소리, 홈팀에 좋은 장면은 함성, 원정팀에 좋은 장면은 아쉬움.
+  const homeAttack = offenseId === game.homeId;
+  const crowd = (homeGood, at, level = 1) => (homeGood ? `cheer:${level}@${at.toFixed(2)}` : `groan@${at.toFixed(2)}`);
+  const cues = !moving ? [] : [
+    pitching && !inPlay ? `mitt@${arrive.toFixed(2)}` : '',
+    inPlay ? `crack@${arrive.toFixed(2)}` : '',
+    event.outcome === 'K' ? crowd(!homeAttack, arrive + 0.1, before[1] || before[2] ? 2 : 1) : '',
+    event.outcome === 'HR' && t ? crowd(homeAttack, t.landed, 3) : '',
+    event.runs && event.outcome !== 'HR' ? crowd(homeAttack, t?.scoreAt ?? t?.end ?? arrive + 0.3, Math.min(3, event.runs + 1)) : '',
+    hit && !event.runs && t ? crowd(homeAttack, t.landed) : '',
+    ...calls.map(call => crowd(call.safe === homeAttack, call.at))
+  ].filter(Boolean);
   // 타자는 공이 올 때 스윙하고, 뛰어 나가면 타자 자리의 모습은 사라진다(달리는 주자가 대신 보인다).
   const batter = playerSprite(172, 250, attack, 'batter', '', null, who(offenseId, event?.batterId ?? nextBatterId(game, offenseId)),
     moving && inPlay ? { swing: arrive, exit: hit || groundOut ? t?.runStart : null } : null);
@@ -492,7 +505,7 @@ export function renderField(game, event, animate) {
   const stealBases = isSteal ? [basesOnField[event.base], basesOnField[event.base + 1]].map(project) : [];
   const camera = !cameraOn() ? ' wide' : !event ? '' : isSteal ? (moving ? ` cam-out" style="${cameraFrame(stealBases)};animation-delay:.1s` : ` cam-hold" style="${cameraFrame(stealBases)}`)
     : !inPlay ? ' zoom' : moving && spots.length ? ` cam-out" style="${cameraFrame(spots)};animation-delay:${sec(arrive)}` : '';
-  return `<div class="field" data-play="${event?.outcome ?? ''}" data-replay="${game.events.length}-end"${slow ? ` data-slow="${slow.map(v => v.toFixed(2)).join(',')}"` : ''}>
+  return `<div class="field" data-play="${event?.outcome ?? ''}" data-replay="${game.events.length}-end"${slow ? ` data-slow="${slow.map(v => v.toFixed(2)).join(',')}"` : ''}${cues.length ? ` data-sfx="${cues.join(',')}"` : ''}>
     <div class="cam${camera}"><svg viewBox="0 0 400 300" role="img" aria-label="${caption}, ${bases.map((id, i) => id ? `${i + 1}루 주자 있음` : '').filter(Boolean).join(', ') || '주자 없음'}">
       ${fieldGround(game, event?.score ?? game.score, event ? `${event.inning}회${event.half === 'top' ? '초' : '말'}` : '')}
       ${byDepth([...defenders, batter, ...runners, ...scoring, extraRunner, outRunner])}

@@ -1,4 +1,5 @@
 // 경기 화면의 벤치 지시와 관전 버튼.
+import { countLine } from './commentary.js';
 import { rate } from '../format.js';
 import { GAME_SHORTCUTS } from '../keys.js';
 import { DEFAULT_TACTICS, benchPlayers, buntChance, expectedLine, fatigueLimit, hitAndRunAvailable, matchup, nextPitcher, pullRate, resolvePlan, shiftOn, stealChance } from '../sim.js';
@@ -125,7 +126,7 @@ export function pitchCall(game, event, shown) {
   const code = event.pitches[shown - 1];
   const { balls, strikes } = countAfter(event.pitches, shown);
   const half = `${event.inning}회 ${event.half === 'top' ? '초' : '말'}`;
-  return `<div class="play-call" aria-live="polite" aria-atomic="true"><span class="sr-only">${half}, ${shown}구 ${pitchText(event, shown - 1)} ${PITCH_LABELS[code]}, ${balls}볼 ${strikes}스트라이크 ${event.beforeOuts}아웃.</span><span>${event.batterName} · ${event.pitcherName} 상대</span><strong>${shown}구 ${PITCH_LABELS[code]}</strong>${event.pitchTypes ? `<span>${pitchText(event, shown - 1)}</span>` : ''}${event.hitAndRun ? '<span>히트앤드런 작전 중</span>' : ''}${pitchLog(event, shown)}</div>`;
+  return `<div class="play-call" aria-live="polite" aria-atomic="true"><span class="sr-only">${half}, ${shown}구 ${pitchText(event, shown - 1)} ${PITCH_LABELS[code]}, ${balls}볼 ${strikes}스트라이크 ${event.beforeOuts}아웃.</span><span>${event.batterName} · ${event.pitcherName} 상대</span><strong>${shown}구 ${PITCH_LABELS[code]}</strong>${countLine(event, balls, strikes) ? `<em class="call-line">${countLine(event, balls, strikes)}</em>` : ''}${event.pitchTypes ? `<span>${pitchText(event, shown - 1)}</span>` : ''}${event.hitAndRun ? '<span>히트앤드런 작전 중</span>' : ''}${pitchLog(event, shown)}</div>`;
 }
 
 export function shortcutKeys(action) {

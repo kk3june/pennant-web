@@ -140,6 +140,9 @@ table { border-collapse: collapse; width: 100%; }
 .foul-trail { animation-duration: .5s; }
 .sprite-route { offset-rotate: 0deg; offset-distance: 100%; animation: run-bases .63s .21s linear both; }
 .sprite-route:has(.runner-exit) { animation: run-bases .63s .21s linear both, runner-exit .91s linear both; }
+/* 도루 실패 주자는 태그되고 OUT 도장이 찍힌 뒤에 사라진다. */
+.sprite-route:has(.caught-exit) { animation: run-bases .63s .21s linear both, caught-exit .4s 1.5s linear both; }
+@keyframes caught-exit { to { opacity: 0; } }
 .field-ball { fill: #fff4cc; stroke: #e7ae64; stroke-width: 1; offset-rotate: 0deg; }
 .ball-pitch { animation: ball-flight .24s linear both; }
 .sprite-route:is([data-role="fielder"], [data-role="pitcher"]) { animation-duration: .47s; animation-delay: .24s; }
@@ -161,7 +164,7 @@ table { border-collapse: collapse; width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   .field *, .field .cam, .field-result-pop, .pitch-tag-pop { animation: none !important; }
   .call-pop { opacity: 1 !important; }
-  .field-ball, .ball-trail, .sprite-route:has(.runner-exit) { display: none; }
+  .field-ball, .ball-trail, .sprite-route:has(.runner-exit), .sprite-route:has(.caught-exit) { display: none; }
 }
 .field-caption { position: absolute; bottom: 13px; left: 16px; padding: 5px 9px; background: #13241fc9; border-radius: 4px; color: #e7e8d9; font-size: 11px; font-weight: 700; }
 .play-call { min-height: 78px; padding: 15px 23px; display: grid; align-content: center; gap: 4px; background: #1d2c31; }
@@ -451,7 +454,7 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .field-result[data-outcome="pitch-F"] { border-color: #b5a066; color: #efdca7; }
 
 /* 볼카운트 판: B 3칸, S 2칸, O 2칸 */
-.count-board { position: absolute; top: 10px; left: 12px; display: grid; gap: 4px; padding: 7px 9px; border: 1px solid #3a4b4c; border-radius: 6px; background: #0f1e1fd9; font-size: 11px; font-weight: 800; }
+.count-board { position: absolute; top: 10px; left: 12px; z-index: 1; display: grid; gap: 4px; padding: 7px 9px; border: 1px solid #3a4b4c; border-radius: 6px; background: #0f1e1f; box-shadow: 0 2px 8px #0008; font-size: 11px; font-weight: 800; }
 .count-board span { display: flex; align-items: center; gap: 5px; }
 .count-board b { width: 11px; color: #c9d0c8; }
 .count-board i { width: 9px; height: 9px; border-radius: 50%; background: #2c3b3b; box-shadow: inset 0 0 0 1px #435453; }
@@ -759,3 +762,16 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .pcard-insights p { margin: 0 0 6px; color: #c9d4cf; font-size: 12px; line-height: 1.5; }
 .pcard-insights b { display: inline-block; min-width: 42px; margin-right: 6px; color: #f3d6ab; }
 .pcard-insights h3 small { color: #7f9197; font-weight: 600; }
+
+/* 중계 문구, 소리 버튼, 승리 확률 그래프 */
+.call-line { display: block; margin-top: 4px; color: #f3d6ab; font-style: normal; font-size: 14px; font-weight: 700; }
+.speed-controls .sound-toggle { margin-left: auto; min-width: 64px; }
+.win-graph { margin: 4px 0 18px; --home: #e0ad6b; --away: #e0ad6b; }
+.win-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.win-head span { color: #9fb3ac; font-size: 12px; }
+.win-head strong { font-size: 22px; } .win-head strong[data-trend="down"] { color: #ef8a7a; } .win-head strong[data-trend="up"] { color: #8fe0a5; }
+.win-graph svg { display: block; width: 100%; height: 84px; border-radius: 6px; background: #13232a; }
+.win-ticks line { stroke: #ffffff10; stroke-width: 1; } .win-mid { stroke: #ffffff40; stroke-dasharray: 3 3; }
+.win-area.up { fill: #6fcf8f40; } .win-area.down { fill: #ef6a5a40; }
+.win-line { fill: none; stroke: #e7e8d9; stroke-width: 1.8; vector-effect: non-scaling-stroke; }
+.win-axis { display: flex; justify-content: space-between; margin-top: 3px; color: #7f918b; font-size: 10px; }

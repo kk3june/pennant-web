@@ -1,4 +1,5 @@
 // 클릭·선택 입력 처리: data-action 이름(또는 data-* 속성) → 처리 함수.
+import { toggleSound } from './sound.js';
 import { negotiate, pendingContracts, talk } from '../contract.js';
 import { rng } from '../data.js';
 import { positionOf } from '../fielding.js';
@@ -162,6 +163,7 @@ export const ACTIONS = {
   skip: () => { stop(); advanceGame('finish'); },
   auto: () => { if (autoOn()) stop(); else startAuto(); ui.render(); },
   speed: b => { state.speed = Number(b.dataset.value); if (autoOn()) startAuto(); save(); },
+  sound: () => { toggleSound(); ui.render(false); },
   // 벤치 지시: 지금 보던 타석의 결과를 먼저 보여 준 뒤 적용한다(REVEAL_FIRST).
   steal: b => benchPlay(game => steal(game, team(state.teamId), Number(b.dataset.base ?? 1))),
   bunt: () => benchPlay(game => bunt(game, team(game.homeId), team(game.awayId))),

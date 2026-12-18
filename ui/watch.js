@@ -3,6 +3,7 @@ import { progressGame } from '../league.js';
 import { state } from '../store.js';
 import { AUTO_MS, resultDelay } from '../views/game.js';
 import { SLOW } from '../views/field.js';
+import { playCues } from './sound.js';
 import { ui } from './hooks.js';
 
 let timer = null;
@@ -73,9 +74,12 @@ export function matchAnimationSpeed() {
   setRate(rate);
   slowTimers.forEach(clearTimeout);
   slowTimers = [];
-  const field = document.querySelector?.('.field[data-slow]');
-  if (!field) return;
-  const [from, to] = field.dataset.slow.split(',').map(Number);
+  const field = document.querySelector?.('.watch-panel .field');
+  const [from, to] = field?.dataset.slow?.split(',').map(Number) ?? [Infinity, Infinity];
+  // 1배속 시간 → 실제로 기다릴 시간(배속과 슬로모션 구간을 반영)
+  const wall = at => (Math.min(at, from) + Math.max(0, Math.min(at, to) - from) / SLOW.rate + Math.max(0, at - to)) / rate;
+  playCues(field?.dataset.sfx, wall);
+  if (!Number.isFinite(from)) return;
   slowTimers.push(setTimeout(() => { if (!field.isConnected) return; setRate(rate * SLOW.rate); field.classList.add('slowmo'); }, from / rate * 1000));
   slowTimers.push(setTimeout(() => { if (!field.isConnected) return; setRate(rate); field.classList.remove('slowmo'); }, (from / rate + (to - from) / (rate * SLOW.rate)) * 1000));
 }
