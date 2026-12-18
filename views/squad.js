@@ -5,7 +5,7 @@ import { money } from '../format.js';
 import { concerns, expectedRole, isUnhappy, leaders, playShare } from '../morale.js';
 import { transferWindowOpen } from '../league.js';
 import { state, team } from '../store.js';
-import { TACTIC_SIDES, bodyBadge, handLabel, moraleBadge, pitchNames, playerPlan, readiness, seasonLine, tacticGroup, tacticOptions, traitBadge } from './common.js';
+import { TACTIC_SIDES, bodyBadge, handLabel, insightChips, moraleBadge, pitchNames, playerPlan, readiness, seasonLine, tacticGroup, tacticOptions, traitBadge } from './common.js';
 import { miniCard, numberOf } from './card.js';
 
 export function moralePanel() {
@@ -63,6 +63,7 @@ export function playerCard(p, index, mine, bench = false) {
     <small>${seasonLine(p)} · 종합 ${playerOverall(p)} · 연봉 ${money(p.salary)}</small>
     ${traitBadge(p)}
     <small class="role-line">${expectedRole(mine, p)} 기대${leaders(mine).includes(p) ? ' · 리더' : ''}${concerns(mine, p).length ? ` · ${concerns(mine, p).join(' · ')}` : ''}</small>
+    ${insightChips(p)}
     <details class="card-more" data-key="more-${p.id}"><summary>${p.position ? '능력치 · 수비 · 개인 지시' : '능력치 · 컨디션 · 개인 지시'}</summary>
     ${p.position ? `<small class="field-line">${pos ? `수비 ${POSITION_NAMES[pos]}${pos === 'DH' ? '' : ` ${fieldValue(p, pos)}`} · ` : ''}잘하는 자리 ${bestPositions(p)}</small>` : ''}
     ${pos ? positionControl(p, pos) : ''}

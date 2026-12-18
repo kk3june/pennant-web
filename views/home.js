@@ -9,6 +9,7 @@ import { TRAITS } from '../traits.js';
 import { VIEWS, calendarMeta, dateOf, handLabel, hitterLine, pitchNames, pitcherLine, readiness, squadMorale } from './common.js';
 import { gainText, seasonGains } from './training.js';
 import { clubPrimary } from './logo.js';
+import { INSIGHTS } from '../insights.js';
 
 export function postseasonPanel(rank) {
   const ps = state.postseason;
@@ -131,5 +132,6 @@ export function monthReportPanel() {
     ${r.pitcher ? `<div class="recent-row"><strong>월간 MVP 투수 · ${name(r.pitcher)}</strong>${pitcherLine(players[r.pitcher])}</div>` : ''}
     ${(() => { const rows = Object.entries(seasonGains(g => g.month === r.month)).map(([id, row]) => [[...mine.hitters, ...mine.pitchers].find(p => p.id === id), row]).filter(([p]) => p).sort((a, b) => Object.values(b[1]).reduce((x, y) => x + y, 0) - Object.values(a[1]).reduce((x, y) => x + y, 0)).slice(0, 3); return rows.length ? `<div class="recent-row"><strong>이달의 성장</strong>${rows.map(([p, row]) => `${p.name} ${gainText(p, row)}`).join(' / ')}</div>` : ''; })()}
     ${(r.discoveries ?? []).map(d => { const p = [...mine.hitters, ...mine.pitchers].find(x => x.id === d.id); const line = players[d.id]; return p ? `<div class="coach-note"><strong>코치 보고 · ${p.name}</strong><span>${TRAITS[d.trait].name}: ${TRAITS[d.trait].hint}. ${r.month}월 ${p.position ? hitterLine(line) : pitcherLine(line)}</span></div>` : ''; }).join('')}
+    ${(r.insights ?? []).map(d => { const p = [...mine.hitters, ...mine.pitchers].find(x => x.id === d.id); return p ? `<div class="coach-note"><strong>코치 판단 · ${p.name} · ${INSIGHTS[d.key].name}</strong><span>${INSIGHTS[d.key].report(p)}</span></div>` : ''; }).join('')}
   </section>`;
 }

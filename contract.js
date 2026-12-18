@@ -1,5 +1,6 @@
 import { salaryFor } from './data.js';
 import { changeMood, isUnhappy, moodOf } from './morale.js';
+import { greedOf } from './insights.js';
 
 const round1 = value => Math.round(value * 10) / 10;
 
@@ -22,7 +23,8 @@ export function startNegotiation(club, stats, seasonGames = 14) {
   for (const p of [...club.hitters, ...club.pitchers]) {
     p.talked = false;
     if (p.salary === undefined) { p.salary = salaryFor(p); delete p.contract; continue; }
-    p.contract = { demand: demandFor(p, stats[p.id], seasonGames), previous: p.salary, status: 'pending' };
+    // 연봉 욕심(insights.js greedOf)만큼 요구액을 올리거나 내린다.
+    p.contract = { demand: Math.round(demandFor(p, stats[p.id], seasonGames) * greedOf(p).rate * 10) / 10, previous: p.salary, status: 'pending' };
   }
 }
 

@@ -8,10 +8,10 @@ import { gradeFromOverall } from './grade.js';
 
 const LAST_AGE = 40;
 
-// 코치가 아는 전성기 나이 범위: 처음엔 27~32세 전부, 우리 팀에서 한 시즌 지내면 ±1세, 두 시즌이면 정확히
-export function peakRange(p, seen = 0) {
+// 코치가 아는 전성기 나이 범위: 처음엔 27~32세 전부, 우리 팀에서 한 시즌 지내면 ±1세, 두 시즌이거나 코치 보고로 알아내면 정확히
+export function peakRange(p, seen = 0, known = {}) {
   const { peak } = agingOf(p);
-  if (seen >= 2) return [peak, peak];
+  if (seen >= 2 || known.peak) return [peak, peak];
   if (seen >= 1) return [Math.max(27, peak - 1), Math.min(32, peak + 1)];
   return [27, 32];
 }
@@ -30,10 +30,10 @@ function bestOverall(p, rate, peak) {
   return best;
 }
 
-export function projectedGrades(p, seen = 0) {
+export function projectedGrades(p, seen = 0, known = {}) {
   const { high, low } = potentialRange(p, seen);
   const grades = POTENTIALS.slice(POTENTIALS.findIndex(x => x.grade === high), POTENTIALS.findIndex(x => x.grade === low) + 1);
-  const [first, last] = peakRange(p, seen);
+  const [first, last] = peakRange(p, seen, known);
   const results = [];
   for (const level of grades) for (let peak = first; peak <= last; peak++) results.push(bestOverall(p, level.rate, peak));
   const lowOverall = Math.min(...results), highOverall = Math.max(...results);

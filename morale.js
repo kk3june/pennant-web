@@ -1,5 +1,6 @@
 import { playerOverall } from './data.js';
 import { rotationOf } from './roster.js';
+import { mentalOf } from './insights.js';
 
 // 사기는 0~100 점수로 관리하고 7단계로 보여 준다.
 export const MOOD_LEVELS = [[15, '최악'], [28, '매우 나쁨'], [40, '나쁨'], [60, '보통'], [72, '좋음'], [85, '매우 좋음'], [101, '최고']];
@@ -126,6 +127,8 @@ export function applyGameMorale(club, game, streak) {
     }
     // 원치 않는데 매물로 나와 있으면 경기마다 조금씩 처진다.
     if (p.listed && !p.transferRequest) { delta -= 1; reasons.push('이적 매물'); }
+    // 멘탈(insights.js mentalOf): 사기가 깎일 때 강하면 덜, 여리면 더 깎인다.
+    if (delta < 0) delta *= mentalOf(p).rate;
     delta += (DEFAULT_MOOD - before) * 0.08;
     changeMood(p, delta);
     changes.push({ p, before, reasons });

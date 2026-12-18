@@ -7,6 +7,7 @@ import { uniform } from './field.js';
 import { recordsPanel } from './records.js';
 import { GRADE_ORDER, gradeFromOverall } from '../grade.js';
 import { projectedGrades } from '../projection.js';
+import { INSIGHTS, INSIGHT_KEYS } from '../insights.js';
 
 function hash(id) {
   let h = 2166136261;
@@ -21,7 +22,7 @@ export const gradeOf = p => gradeFromOverall(playerOverall(p));
 function projectionTag(p, club) {
   if (club.id !== state.teamId) return '';
   const now = GRADE_ORDER.indexOf(gradeOf(p));
-  const { low, high } = projectedGrades(p, state.potentialSeen?.[p.id] ?? 0);
+  const { low, high } = projectedGrades(p, state.potentialSeen?.[p.id] ?? 0, state.insightsKnown?.[p.id]);
   if (GRADE_ORDER.indexOf(high) <= now) return '';
   const text = low === high ? high : `${GRADE_ORDER.indexOf(low) <= now ? gradeOf(p) : low}~${high}`;
   return `<span class="pcard-proj" title="전성기 예상 등급(코치 판단, 우리 팀에서 지낼수록 정확해진다)">→ ${text}</span>`;
@@ -109,10 +110,18 @@ export function fullCard(p, club) {
   </div></article>`;
 }
 
+// 코치 판단(알아낸 성향). 하나도 모르면 보이지 않는다.
+function insightPanel(p) {
+  const known = state.insightsKnown?.[p.id] ?? {};
+  const keys = INSIGHT_KEYS.filter(key => known[key]);
+  if (!keys.length) return '';
+  return `<section class="pcard-records pcard-insights"><h3>코치 판단 <small>${keys.length}/${INSIGHT_KEYS.length}</small></h3>${keys.map(key => `<p><b>${INSIGHTS[key].name}</b>${INSIGHTS[key].report(p)}</p>`).join('')}</section>`;
+}
+
 // 큰 카드 창. 어느 구단 선수든, 자유계약 선수든 연다.
 export function cardDialog(playerId) {
   const found = findPlayer(playerId);
   if (!found) return '';
   const { p, club } = found;
-  return `<div class="modal-backdrop pcard-backdrop" data-action="dialog-cancel" data-backdrop><div class="pcard-modal" role="dialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-desc">${fullCard(p, club)}${recordsPanel(p, club)}<button type="button" class="pcard-close" data-action="dialog-cancel">닫기</button></div></div>`;
+  return `<div class="modal-backdrop pcard-backdrop" data-action="dialog-cancel" data-backdrop><div class="pcard-modal" role="dialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-desc">${fullCard(p, club)}${insightPanel(p)}${recordsPanel(p, club)}<button type="button" class="pcard-close" data-action="dialog-cancel">닫기</button></div></div>`;
 }

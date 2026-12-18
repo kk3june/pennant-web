@@ -14,6 +14,7 @@ import { benchPlayers, createGame, fatigueLimit, finishGame, secondBaseStealChan
 import { archiveSeason, batch, flushArchive, persist, schedule, setSeasonLength, state, team, teams } from './store.js';
 import { buildSeasonArchive } from './archive.js';
 import { available, passDay, rolesInGame } from './condition.js';
+import { INSIGHT_KEYS } from './insights.js';
 
 export const GOALS = {
   winrate: { text: '5할 승률 이상', check: rec => rec.w >= rec.l },
@@ -63,7 +64,7 @@ export function passBodyDay(game) {
     const { injured, healed } = passDay(club, rolesInGame(game, club), rng(9100 + state.season * 1000 + state.round * 13 + club.id), mine ? trainingBody() : 0);
     if (!mine) continue;
     state.injuryLog ??= [];
-    for (const i of injured) state.injuryLog.unshift({ kind: 'injury', round: state.round, ...i });
+    for (const i of injured) { state.injuryLog.unshift({ kind: 'injury', round: state.round, ...i }); learnInsight(i.id, 'durability'); }
     for (const h of healed) state.injuryLog.unshift({ kind: 'healed', round: state.round, ...h });
     state.injuryLog = state.injuryLog.slice(0, 20);
   }
@@ -220,6 +221,8 @@ export function startNextSeason() {
   state.offseason = { season: state.season, changes: changes.filter(c => c.teamId === state.teamId), ...(joined.length ? { joined } : {}) };
   renewSalaries(teams.filter(c => c.id !== state.teamId));
   startNegotiation(team(state.teamId), state.stats, schedule.length);
+  // 연봉 협상에서 부르는 값으로 선수의 연봉 성향을 알게 된다.
+  for (const p of [...team(state.teamId).hitters, ...team(state.teamId).pitchers]) if (p.contract) learnInsight(p.id, 'greed');
   state.market = { season: state.season, freeAgents: makeFreeAgents(state.season), log: [] };
   cpuSignings(state.market, teams, state.teamId);
   state.marketMessage = '';
@@ -419,10 +422,38 @@ export function discoverTraits(month, players) {
   return found;
 }
 
+// 코치 판단: 월간 결산 때 그달 뛴 우리 팀 선수 중 일부에게서 아직 모르는 성향 하나를 알아낸다(insights.js).
+// 한 달에 INSIGHT_MAX건까지. 그 밖에 다친 선수의 몸, 연봉 협상을 시작한 선수의 연봉 성향도 알게 된다.
+export const INSIGHT_CHANCE = 0.12;
+export const INSIGHT_MAX = 4;
+export function learnInsight(id, key) {
+  state.insightsKnown ??= {};
+  const known = state.insightsKnown[id] ??= {};
+  if (known[key]) return false;
+  known[key] = true;
+  return true;
+}
+export function discoverInsights(month, players) {
+  const mine = team(state.teamId);
+  const random = rng(4700 + state.season * 41 + month);
+  const found = [];
+  for (const p of [...mine.hitters, ...mine.pitchers]) {
+    if (found.length >= INSIGHT_MAX) break;
+    const line = players[p.id];
+    if (!(line?.ab || line?.outs) || random() >= INSIGHT_CHANCE) continue;
+    const unknown = INSIGHT_KEYS.filter(key => !state.insightsKnown?.[p.id]?.[key]);
+    if (!unknown.length) continue;
+    const key = unknown[Math.floor(random() * unknown.length)];
+    learnInsight(p.id, key);
+    found.push({ id: p.id, key });
+  }
+  return found;
+}
+
 export function closeMonth(month) {
   const box = state.monthly[month];
   const rank = rankRows().findIndex(t => t.id === state.teamId) + 1;
-  const report = { month, w: box.w, l: box.l, t: box.t, runs: box.runs, allowed: box.allowed, rank, rankBefore: state.monthStartRank ?? null, ...monthMvp(box.players, team(state.teamId)), discoveries: discoverTraits(month, box.players) };
+  const report = { month, w: box.w, l: box.l, t: box.t, runs: box.runs, allowed: box.allowed, rank, rankBefore: state.monthStartRank ?? null, ...monthMvp(box.players, team(state.teamId)), discoveries: discoverTraits(month, box.players), insights: discoverInsights(month, box.players) };
   state.monthReports ??= [];
   state.monthReports.push(report);
   state.monthReport = report;

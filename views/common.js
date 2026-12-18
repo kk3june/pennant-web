@@ -8,6 +8,7 @@ import { DEFAULT_TACTICS, LEVEL_MAX, PITCH_TYPES, fatigueLimit, repertoire, tact
 import { schedule, state, team, teams } from '../store.js';
 import { TRAITS, traitOf, traitShift } from '../traits.js';
 import { conditionLevel, conditionOf } from '../condition.js';
+import { knownNotes } from '../insights.js';
 
 export function financePanel() {
   const mine = team(state.teamId);
@@ -24,6 +25,12 @@ export const MORALE_ICON = { happy: '▲', ok: '●', unhappy: '▼' };
 export function moraleBadge(p) {
   const tone = moodTone(p);
   return `<span class="morale morale-${tone}" title="사기 ${moodLabel(p)} (${moodOf(p)})">${MORALE_ICON[tone]} ${moodLabel(p)}</span>${p.transferRequest ? '<span class="morale morale-unhappy">이적 요청</span>' : ''}`;
+}
+
+// 코치 판단으로 알아낸 성향(insights.js)
+export function insightChips(p) {
+  const notes = knownNotes(p, state.insightsKnown?.[p.id]);
+  return notes.length ? `<span class="insights" title="코치 판단">${notes.map(n => `<i>${n}</i>`).join('')}</span>` : '';
 }
 
 // 컨디션 화살표와 부상(condition.js)

@@ -732,3 +732,10 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .cond-low { background: #3a3324; color: #eac98a; }
 .cond-bottom { background: #3d2626; color: #f0a39a; }
 .injury { background: #5a2323; color: #ffd0c9; }
+
+/* 코치 판단(insights.js): 라커룸 칩과 큰 카드 아래 목록 */
+.insights { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.insights i { padding: 1px 7px; border-radius: 8px; background: #233033; color: #c9d8d3; font-size: 10.5px; font-style: normal; font-weight: 600; }
+.pcard-insights p { margin: 0 0 6px; color: #c9d4cf; font-size: 12px; line-height: 1.5; }
+.pcard-insights b { display: inline-block; min-width: 42px; margin-right: 6px; color: #f3d6ab; }
+.pcard-insights h3 small { color: #7f9197; font-weight: 600; }
