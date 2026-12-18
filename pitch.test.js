@@ -68,3 +68,23 @@ test('결과 장면은 타구와 주루 거리에 따라 길이가 다르고, �
   // 삼진은 시간표를 쓰지 않는다.
   assert.equal(playTimeline(ev('K')), null);
 });
+
+test('아슬아슬한 판정: 병살은 2루와 1루에서 아웃 도장, 도루는 슬로모션으로 보여 주고 그만큼 더 머문다', async () => {
+  const { closeCalls, defensivePlay, playTimeline, relayThrows, slowExtraMs, slowWindow } = await import('./views/field.js');
+  const { resultDelay } = await import('./views/game.js');
+  const ev = (outcome, extra = {}) => ({ outcome, beforeBases: [null, null, null], bases: [null, null, null], runs: 0, pitchTypes: [['FF', 145]], pitches: 'X', ...extra });
+  const dp = ev('DP', { beforeBases: ['r', null, null], hitX: 180 });
+  const t = playTimeline(dp);
+  const throws = relayThrows(dp, defensivePlay(dp).relay, t.landed, t.throwTime);
+  assert.equal(throws.length, 2, '중계를 거쳐 1루까지 두 번 던진다');
+  assert.ok(throws[0].at < throws[1].at && Math.abs(throws[1].at - (t.landed + t.throwTime)) < 1e-9);
+  const calls = closeCalls(dp, throws, t);
+  assert.deepEqual(calls.map(c => c.safe), [false, false]);
+  assert.equal(slowWindow(dp, calls), null, '병살은 슬로모션 없이 도장만');
+  const steal = ev('SB', { base: 1, beforeBases: ['r', null, null], bases: [null, 'r', null] });
+  const [call] = closeCalls(steal, [], null);
+  assert.ok(call.safe && call.tag && call.close);
+  const [from, to] = slowWindow(steal, [call]);
+  assert.ok(from < call.at && call.at < to);
+  assert.ok(slowExtraMs(steal) > 500 && resultDelay(steal) >= 2400 + slowExtraMs(steal));
+});

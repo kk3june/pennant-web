@@ -5,7 +5,7 @@ import { schedule, state, team } from '../store.js';
 import { moraleChangesPanel, pitchLog, renderBoxScore, renderLineScore, renderTacticReview } from './boxscore.js';
 import { brandButton, dateOf } from './common.js';
 import { pitchCall, renderBench, shortcutHint, shortcutKeys } from './controls.js';
-import { playHoldMs, renderField, renderPitchField, uniform } from './field.js';
+import { playHoldMs, renderField, renderPitchField, slowExtraMs, uniform } from './field.js';
 import { miniCard, styleOf } from './card.js';
 
 export const SPEEDS = [0.5, 1, 2, 4];
@@ -27,11 +27,11 @@ export function matchupBar(game, event, nextBatter) {
 export const AUTO_MS = { pitch: 1800, quickResult: 1900, result: 2400, runs: 600 };
 
 // 타석 결과 장면 뒤 대기(밀리초, 1배속): 결과 연출(타구·송구·주루)이 끝난 뒤 잠깐 머문다.
-// 삼진·볼넷처럼 짧은 결과도 quickResult보다 짧지 않게, 득점이 나면 runs만큼 더 머문다.
+// 삼진·볼넷처럼 짧은 결과도 quickResult보다 짧지 않게, 득점이 나면 runs만큼, 아슬아슬한 판정의 슬로모션만큼 더 머문다.
 export function resultDelay(event) {
   const play = playHoldMs(event);
   const base = play === null ? (['K', 'BB', 'IBB'].includes(event.outcome) ? AUTO_MS.quickResult : AUTO_MS.result) : Math.max(AUTO_MS.quickResult, play);
-  return base + (event.runs ? AUTO_MS.runs : 0);
+  return base + (event.runs ? AUTO_MS.runs : 0) + slowExtraMs(event);
 }
 
 // shown: 마지막 타석에서 지금까지 보여 준 공 수. 비어 있으면 타석 결과까지 모두 보여 준다.

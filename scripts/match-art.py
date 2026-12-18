@@ -5,7 +5,7 @@
 
 art-src/match/의 원본(scripts/generate-match-art.sh)을 읽어 assets/match/에 저장한다.
 - field.png → field.webp (선수 없는 야구장 배경)
-- pitch·swing·catcher·runner·fielder·throw.png (자홍 배경, 파란 상의·모자의 동작 그림) → sprites.webp 한 장(칸 CELL_W×CELL_H를 가로로 이어 붙임)
+- pitch·swing·catcher·runner·fielder·throw·receive.png (자홍 배경, 파란 상의·모자의 동작 그림) → sprites.webp 한 장(칸 CELL_W×CELL_H를 가로로 이어 붙임)
   파란 상의와 모자는 회색 명암으로 바꾸고, 그 자리를 sprites-jersey.webp·sprites-cap.webp(흰색=칠할 곳)로 따로 남긴다.
   화면에서 그 자리에 구단 색을 곱해 칠한다(views/sprite.js).
 칸 순서와 동작 이름은 views/sprite.js의 FRAMES와 맞춘다.
@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC, OUT = ROOT / 'art-src' / 'match', ROOT / 'assets' / 'match'
 CELL_W, CELL_H, GROUND, STAND = 200, 208, 200, 150  # 칸 크기, 발이 닿는 줄, 선 키(픽셀)
 # 원본 파일: (프레임 수, 선 키를 재는 프레임)
-SHEETS = [('pitch', 6, 0), ('swing', 6, 5), ('catcher', 3, 2), ('runner', 7, 0), ('fielder', 7, 0), ('throw', 4, 0)]
+SHEETS = [('pitch', 6, 0), ('swing', 6, 5), ('catcher', 3, 2), ('runner', 7, 0), ('fielder', 7, 0), ('throw', 4, 0), ('receive', 4, 1)]
 CAP_BOX = {4: (114, 70, 142, 91), 16: (84, 72, 116, 101)}  # 칸 번호: 모자 자리
 
 

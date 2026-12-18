@@ -2,6 +2,7 @@
 import { progressGame } from '../league.js';
 import { state } from '../store.js';
 import { AUTO_MS, resultDelay } from '../views/game.js';
+import { SLOW } from '../views/field.js';
 import { ui } from './hooks.js';
 
 let timer = null;
@@ -63,9 +64,18 @@ export function advanceGame(mode = 'step') {
 }
 
 // 자동 관전 중에는 야구장 애니메이션도 배속에 맞춰 재생한다. 그래야 4배속에서도 판정이 다음 공 전에 보인다.
+// 아슬아슬한 판정 장면(.field[data-slow="시작,끝"])은 그 구간만 SLOW.rate배로 느리게 재생한다.
+let slowTimers = [];
 export function matchAnimationSpeed() {
   const rate = timer ? state.speed : 1;
-  for (const el of document.querySelectorAll?.('.watch-panel') ?? []) {
-    for (const animation of el.getAnimations?.({ subtree: true }) ?? []) animation.playbackRate = rate;
-  }
+  const animations = () => [...(document.querySelectorAll?.('.watch-panel') ?? [])].flatMap(el => el.getAnimations?.({ subtree: true }) ?? []);
+  const setRate = value => { for (const animation of animations()) animation.playbackRate = value; };
+  setRate(rate);
+  slowTimers.forEach(clearTimeout);
+  slowTimers = [];
+  const field = document.querySelector?.('.field[data-slow]');
+  if (!field) return;
+  const [from, to] = field.dataset.slow.split(',').map(Number);
+  slowTimers.push(setTimeout(() => { if (!field.isConnected) return; setRate(rate * SLOW.rate); field.classList.add('slowmo'); }, from / rate * 1000));
+  slowTimers.push(setTimeout(() => { if (!field.isConnected) return; setRate(rate); field.classList.remove('slowmo'); }, (from / rate + (to - from) / (rate * SLOW.rate)) * 1000));
 }
