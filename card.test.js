@@ -74,15 +74,18 @@ test('경기 화면: 투타 대결 띠에 두 선수 카드', async () => {
   assert.ok(bar.includes(`data-id="${event.pitcherId}"`));
 });
 
-test('야구장 선수는 카드 그림 얼굴로 그린다', async () => {
+test('야구장 선수는 동작 그림 칸에 구단 유니폼 색을 칠해 그린다', async () => {
   const { playerSprite } = await import('./views/field.js');
   const club = clubs[0];
-  const p = club.hitters[0];
-  const token = playerSprite(0, 0, club.kit, 'runner', '', '', null, '', p);
-  assert.match(token, /class="face-token/);
-  assert.ok(token.includes(`assets/players/${artOf(p).id}-sm.webp`));
-  assert.ok(token.includes(`fill="${club.kit.jersey}"`));
-  assert.match(playerSprite(0, 0, club.kit, 'runner'), /class="pixel-player/);
+  const still = playerSprite(200, 161, club.kit, 'pitcher');
+  assert.ok(still.includes('assets/match/sprites.webp'));
+  assert.ok(still.includes(`fill="${club.kit.jersey}"`) && still.includes(`fill="${club.kit.cap}"`));
+  assert.equal(still.match(/class="spr-frame/g).length, 1, '가만히 있으면 한 칸');
+  const moving = playerSprite(200, 161, club.kit, 'pitcher', '', null, null, { pitch: 0.45 });
+  assert.equal(moving.match(/class="spr-frame/g).length, 6, '투구는 쉬는 칸과 동작 다섯 칸');
+  assert.match(moving, /spr-on [\d.]+s 0\.45s/, '공을 놓는 칸은 릴리스 때 나온다');
+  const lefty = playerSprite(200, 161, club.kit, 'pitcher', '', null, { hand: 'left' });
+  assert.match(lefty, /scale\(-/, '왼손잡이는 좌우를 뒤집는다');
 });
 
 test('홈런에는 타자 그림이 사선 칸으로 끼어든다', async () => {

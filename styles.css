@@ -102,17 +102,25 @@ table { border-collapse: collapse; width: 100%; }
 .score-team span { color: #a9b8b2; font-size: 12px; }
 .score-team strong { font-size: 40px; line-height: 1; }
 .score-colon { color: #82928e; font-size: 30px; }
-.field { position: relative; background: #18342e; }
-.field svg { display: block; width: 100%; max-height: 430px; }
-.pixel-player { shape-rendering: crispEdges; }
+.field { position: relative; background: #0d1820; overflow: hidden; }
+.field svg { display: block; width: 100%; }
+/* 카메라: 투구 때는 홈플레이트 쪽으로 다가가고, 타구가 나오면 전체로 빠진다. */
+.cam { transform-origin: 50% 88%; }
+.cam.zoom { transform: scale(1.9); }
+.cam.cam-in { animation: cam-in .5s ease-out both; }
+.cam.cam-out { animation: cam-out .7s ease-in-out both; }
+@keyframes cam-in { from { transform: scale(1); } }
+@keyframes cam-out { to { transform: scale(1); } }
+/* 선수 그림의 동작 칸: 쉬는 칸은 동작이 시작되면 숨고(spr-off), 동작 칸은 제 차례에만 보인다(spr-on). */
+.spr-hidden { visibility: hidden; }
+@keyframes spr-off { to { visibility: hidden; } }
+@keyframes spr-on { from, to { visibility: visible; } }
+@keyframes spr-gone { to { opacity: 0; } }
+.ball-foul { animation: ball-flight .5s ease-out both; }
+.foul-trail { animation-duration: .5s; }
 .sprite-route { offset-rotate: 0deg; offset-distance: 100%; animation: run-bases .63s .21s linear both; }
-.sprite-route .pixel-player { animation: running-steps .16s .21s steps(2, end) 4; }
-.sprite-route .face-token { animation: running-steps .16s .21s steps(2, end) 4; }
-.face-token { transform-box: fill-box; transform-origin: 50% 100%; }
+.sprite-route .spr-bob { animation: running-steps .16s .21s steps(2, end) 4; }
 .sprite-route:has(.runner-exit) { animation: run-bases .63s .21s linear both, runner-exit .91s linear both; }
-.pitch-motion { animation: pitch-motion .24s ease-out; }
-.swing-motion { animation: swing-motion .23s .22s ease-out; }
-.batter-exit { animation: swing-motion .23s .14s ease-out, runner-exit .37s linear both; }
 .field-ball { fill: #fff4cc; stroke: #e7ae64; stroke-width: 1; offset-rotate: 0deg; }
 .ball-pitch { animation: ball-flight .24s linear both; }
 .sprite-route:is([data-role="fielder"], [data-role="pitcher"]) { animation-duration: .47s; animation-delay: .24s; }
@@ -129,8 +137,6 @@ table { border-collapse: collapse; width: 100%; }
 @keyframes run-bases { from { offset-distance: 0%; } to { offset-distance: 100%; } }
 @keyframes running-steps { 50% { transform: translateY(-3px); } }
 @keyframes runner-exit { 0%, 83% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes pitch-motion { 50% { transform: translate(2px, 4px) rotate(8deg); } }
-@keyframes swing-motion { 50% { transform: rotate(-16deg); } }
 @keyframes ball-flight { 0% { opacity: 0; offset-distance: 0%; } 13%, 83% { opacity: 1; } 100% { opacity: 0; offset-distance: 100%; } }
 @keyframes trail { 0%, 100% { opacity: 0; } 45% { opacity: .85; } }
 @keyframes field-result-pop { from { opacity: 0; transform: translateY(5px) scale(.9); } to { opacity: 1; transform: none; } }
@@ -420,12 +426,7 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .intro-import .file-button { font-size: 13px; color: #b7c1bd; }
 
 /* 1구씩 보기: 공이 조금 더 천천히 들어오고 타자는 공이 올 때 스윙한다. */
-.field[data-view="pitch"] .pitch-motion { animation-duration: .4s; }
 .field[data-view="pitch"] .ball-pitch { animation-duration: .55s; animation-timing-function: ease-in; }
-.field[data-view="pitch"] .swing-motion { animation: swing-motion .26s .4s ease-out; }
-.field[data-view="pitch"] .field-result-pop { animation-delay: .62s; }
-.ball-foul { animation: ball-flight .5s .55s ease-out both; }
-.foul-trail { animation-delay: .55s; animation-duration: .5s; }
 .field-result[data-outcome="pitch-B"] { border-color: #5f97ab; color: #bfe6f3; }
 .field-result:is([data-outcome="pitch-C"], [data-outcome="pitch-S"]) { border-color: #c47a6a; color: #f6c4b8; }
 .field-result[data-outcome="pitch-F"] { border-color: #b5a066; color: #efdca7; }
