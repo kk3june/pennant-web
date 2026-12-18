@@ -653,6 +653,7 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .pcard-ovr { position: absolute; left: 18px; top: 14px; font: italic 700 54px/1 'Barlow Condensed', sans-serif; color: #fff; text-shadow: 0 2px 12px rgb(0 0 0 / 45%); }
 .pcard-rank { position: absolute; left: 19px; top: 70px; display: flex; align-items: center; gap: 7px; font: 700 15px 'Barlow Condensed', sans-serif; letter-spacing: .06em; background: var(--metal); -webkit-background-clip: text; background-clip: text; color: transparent; filter: brightness(1.5); }
 .pcard-rank i { width: 18px; height: 1px; background: rgb(255 255 255 / 40%); }
+.pcard-proj { position: absolute; left: 19px; top: 92px; padding: 2px 7px; border-radius: 10px; background: rgb(12 18 22 / 55%); font: 700 12px 'Barlow Condensed', sans-serif; letter-spacing: .04em; color: #f3d6ab; }
 .pcard-pos { position: absolute; right: 16px; top: 18px; z-index: 1; padding: 3px 9px; border-radius: 20px; background: rgb(12 18 22 / 55%); font-size: 11px; font-weight: 700; letter-spacing: .04em; color: rgb(255 255 255 / 85%); }
 .pcard-info { position: absolute; left: 18px; right: 18px; bottom: 16px; }
 .pcard-name { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }

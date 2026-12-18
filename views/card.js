@@ -5,6 +5,8 @@ import { ART } from './art.js';
 import { state, teams } from '../store.js';
 import { uniform } from './field.js';
 import { recordsPanel } from './records.js';
+import { GRADE_ORDER, gradeFromOverall } from '../grade.js';
+import { projectedGrades } from '../projection.js';
 
 function hash(id) {
   let h = 2166136261;
@@ -12,11 +14,17 @@ function hash(id) {
   return h >>> 0;
 }
 
-// 종합 능력에 따른 카드 등급(SS~E). 새 리그에서는 S가 가장 높고, SS는 키워야 나온다.
-const GRADES = [[80, 'SS'], [74, 'S'], [67, 'A'], [60, 'B'], [53, 'C'], [46, 'D']];
-export function gradeOf(p) {
-  const overall = playerOverall(p);
-  return GRADES.find(([min]) => overall >= min)?.[1] ?? 'E';
+// 카드 등급(SS~E, grade.js)
+export const gradeOf = p => gradeFromOverall(playerOverall(p));
+
+// 전성기 예상 등급: 우리 팀 선수만(잠재력처럼 코치가 아는 범위), 더 자랄 여지가 있을 때만 보인다.
+function projectionTag(p, club) {
+  if (club.id !== state.teamId) return '';
+  const now = GRADE_ORDER.indexOf(gradeOf(p));
+  const { low, high } = projectedGrades(p, state.potentialSeen?.[p.id] ?? 0);
+  if (GRADE_ORDER.indexOf(high) <= now) return '';
+  const text = low === high ? high : `${GRADE_ORDER.indexOf(low) <= now ? gradeOf(p) : low}~${high}`;
+  return `<span class="pcard-proj" title="전성기 예상 등급(코치 판단, 우리 팀에서 지낼수록 정확해진다)">→ ${text}</span>`;
 }
 
 const STATS = {
@@ -92,7 +100,7 @@ export function fullCard(p, club) {
   return `<article class="pcard g-${grade.toLowerCase()}${moodClass(p)}" style="--club:${club.color}"><div class="pcard-in">
     <span class="pcard-bg"></span><span class="pcard-num" aria-hidden="true">${numberOf(club, p)}</span>
     <span class="pcard-art">${playerArt(p, kitOf(club))}</span><span class="pcard-scrim"></span>
-    <span class="pcard-ovr" title="종합 능력">${playerOverall(p)}</span><span class="pcard-rank" title="카드 등급"><i></i>${grade}</span>
+    <span class="pcard-ovr" title="종합 능력">${playerOverall(p)}</span><span class="pcard-rank" title="카드 등급"><i></i>${grade}</span>${projectionTag(p, club)}
     <span class="pcard-pos">${p.position ?? 'P'} · ${hand}</span>
     ${tone === 'ok' ? '' : `<span class="pcard-state ${tone}"><i></i>사기 ${moodLabel(p)}</span>`}
     <div class="pcard-info"><h2 id="dialog-title" class="pcard-name">${p.name}</h2>
