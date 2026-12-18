@@ -27,7 +27,6 @@ gen h-captain "team captain shortstop, 30 years old, fit medium build, kind matu
 gen h-wild "wild free-swinging left fielder, 26 years old, muscular build, tan skin, sharp fang-like grin, long messy red-brown hair spilling out from under a batting helmet, pointing the wooden bat straight at the viewer with one arm." &
 gen h-quiet "quiet technical hitter, 28 years old, slim build, pale face, tired half-closed eyes, small mole under one eye, straight black hair covering one eyebrow under a batting helmet, adjusting his batting glove strap with the wooden bat tucked under his arm." &
 gen h-strong "strongman designated hitter, 27 years old, enormous round build, thick neck, shaved head under a batting helmet, small cheerful eyes, big friendly laugh, holding two wooden bats over one shoulder with one hand." &
-gen h-old "old pinch hitter, 37 years old, lean wiry build, deep wrinkles, grey short hair and grey stubble, sharp hawk-like eyes, thin knowing smile, batting helmet tilted back, leaning on a wooden bat planted on the ground like a cane." &
 gen h-grit "gritty veteran third baseman, 33 years old, thick solid build, broken-nose rugged face, scar on his eyebrow, fierce scowl, short dark hair under a baseball cap, dirt on his jersey, crouched low with a brown glove open near the ground ready to field." &
 wait
 gen h-mentor "veteran outfielder and mentor, 34 years old, tall build, calm handsome face, short beard, gentle eyes with crow's feet, medium dark hair tied back under a baseball cap, resting a brown glove on his hip and shading his eyes with the other hand looking far away." &
@@ -42,6 +41,5 @@ gen p-crafty "crafty middle reliever, 27 years old, average build, thin foxy fac
 gen p-work "workhorse starting pitcher, 28 years old, big sturdy build, square honest face, steady calm eyes, short buzz cut under a baseball cap, wiping sweat from his forehead with his forearm, white baseball in his hand, brown glove on the other." &
 gen p-ice "ice-cold setup pitcher, 30 years old, tall thin build, sharp pale face, emotionless stare, rectangular glasses, straight black hair to the jaw under a baseball cap, standing sideways in the set position with the brown glove at his belt and looking over his shoulder." &
 gen p-vet "veteran starting pitcher, 34 years old, medium build, weathered kind face, crow's feet, salt-and-pepper short hair and goatee under a baseball cap, tipping his cap with one hand and holding a brown glove with a white baseball inside at his chest." &
-gen p-old "old knuckleball pitcher, 38 years old, thin slightly stooped build, long wrinkled face, sleepy smile, grey hair sticking out from under a baseball cap, showing a white baseball held with his fingertips dug in for a knuckleball grip, brown glove at his side." &
 wait
 ls *.png | wc -l

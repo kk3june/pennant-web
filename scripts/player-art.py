@@ -25,12 +25,13 @@ SMALL = 240
 TAGS = {
     'h-slugger': 'young', 'h-speed': 'young', 'h-rookie': 'young', 'h-young': 'young', 'h-prospect': 'young', 'h-switch': 'young', 'h-cool': 'young', 'h-bunt': 'young', 'h-first': 'young',
     'h-contact': 'prime', 'h-third': 'prime', 'h-speed2': 'prime', 'h-clutch': 'prime', 'h-captain': 'prime', 'h-wild': 'prime', 'h-quiet': 'prime', 'h-strong': 'prime',
-    'h-slugger2': 'vet', 'h-veteran': 'vet', 'h-old': 'vet', 'h-grit': 'vet', 'h-mentor': 'vet', 'h-power3': 'vet',
+    'h-slugger2': 'vet', 'h-veteran': 'vet', 'h-grit': 'vet', 'h-mentor': 'vet', 'h-power3': 'vet',
     'c-young': 'young', 'c-prime': 'prime', 'c-veteran': 'vet',
     'p-control': 'young', 'p-young': 'young', 'p-rookie': 'young', 'p-lefty2': 'young', 'p-flame': 'young',
     'p-ace': 'prime', 'p-lefty': 'prime', 'p-submarine': 'prime', 'p-crafty': 'prime', 'p-work': 'prime', 'p-ice': 'prime',
-    'p-closer': 'vet', 'p-vet': 'vet', 'p-old': 'vet'
+    'p-closer': 'vet', 'p-vet': 'vet'
 }
+# h-old·p-old는 30대 후반으로 주문했지만 60대 노인처럼 그려져 쓰지 않는다(태그가 없으면 건너뛴다).
 LEFT = {'p-lefty', 'p-lefty2'}
 # 얼굴 자동 찾기가 팔(소매)을 모자로 잘못 잡은 그림은 직접 적는다: [가운데 x, 가운데 y, 반지름] (그림 폭·높이 비율).
 HEAD_FIX = {
