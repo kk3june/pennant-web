@@ -88,28 +88,28 @@ function benchAlert(game, ctx) {
 
 // 경기 중 벤치: 모바일에서는 하단 작전 바 + 아래에서 올라오는 작전 시트, 넓은 화면에서는 옆 패널에 그대로 펼친다.
 export function renderBench(game, partial = false, open = false) {
+  if (partial) return '<div class="bench-pending"><span>타석 진행 중입니다.</span><button data-action="reveal">결과 확인 후 작전 선택</button></div>';
   if (game.finished) return '';
   const ctx = benchContext(game);
   const alert = benchAlert(game, ctx);
   const dock = `<div class="bench-dock${alert ? ' alert' : ''}"><div class="dock-info"><small>${ctx.batting ? '공격' : '수비'}${alert ? ` · ${alert}` : ` · ${ctx.player.name} vs ${ctx.rival.name}`}</small><strong>${ctx.batting ? '타격' : '투구'} ${ctx.instruction}</strong></div><div class="dock-actions">${quickPlays(game, ctx)}<button class="dock-open" data-action="sheet-open" aria-expanded="${open}" aria-controls="bench-sheet">작전 ▲</button></div></div>`;
-  return `${dock}<div class="bench-sheet${open ? ' open' : ''}" id="bench-sheet">${renderLiveControls(game, partial, ctx)}</div>${open ? '<div class="sheet-backdrop" data-action="sheet-close" aria-hidden="true"></div>' : ''}`;
+  return `${dock}<div class="bench-sheet${open ? ' open' : ''}" id="bench-sheet">${renderLiveControls(game, ctx)}</div>${open ? '<div class="sheet-backdrop" data-action="sheet-close" aria-hidden="true"></div>' : ''}`;
 }
 
-// 벤치 상태 한 줄: 승부처 알림, 타석 진행 중 안내, 다음 타석 안내 중 하나. 늘 같은 자리·같은 높이로 그린다.
-function benchStatus(game, partial, ctx) {
-  if (game.pauseReason && !partial) return `<p class="bench-status pause-hint" role="status">승부처 · ${game.pauseReason}</p>`;
-  if (partial) return '<p class="bench-status" role="status">타석 진행 중입니다. 지시하면 이 타석 결과를 먼저 보여 주고 다음 타석부터 적용합니다.</p>';
+// 벤치 상태 한 줄: 승부처 알림 또는 다음 타석 안내. 늘 같은 자리·같은 높이로 그린다.
+function benchStatus(game, ctx) {
+  if (game.pauseReason) return `<p class="bench-status pause-hint" role="status">승부처 · ${game.pauseReason}</p>`;
   return `<p class="bench-status" role="status">다음 타석 · ${ctx.batting ? ctx.player.name : ctx.rival.name} 타석 · 지시는 이 타석부터 적용됩니다.</p>`;
 }
 
-export function renderLiveControls(game, partial = false, ctx = benchContext(game)) {
+export function renderLiveControls(game, ctx = benchContext(game)) {
   if (game.finished) return '';
   const { mine, plan, current, batting, player, other, rival, next, hitAndRun, instruction } = ctx;
   const side = batting ? 'offense' : 'defense';
   // skip: 작전 버튼 칸에 이미 있는 지시(수비의 내야 위치·시프트)는 빼고 그린다.
   const groups = (wanted, compact, skip = []) => tacticOptions.filter(group => wanted.includes(group.side) && !skip.includes(group.group)).map(group => tacticGroup(group, plan, 'live-tactic', compact)).join('');
   const otherPlan = { ...DEFAULT_TACTICS, ...game.tactics[other.id] };
-  return `<div class="live-controls"><div class="sheet-head"><h3>벤치 지시 · ${batting ? '공격' : '수비'}</h3><button class="sheet-close" data-action="sheet-close">닫기 ▼</button></div>${benchStatus(game, partial, ctx)}
+  return `<div class="live-controls"><div class="sheet-head"><h3>벤치 지시 · ${batting ? '공격' : '수비'}</h3><button class="sheet-close" data-action="sheet-close">닫기 ▼</button></div>${benchStatus(game, ctx)}
     <div class="next-order"><strong>${player.name} ${moraleBadge(player)} · ${batting ? '타격' : '투구'} ${instruction}</strong> (${hitAndRun ? '작전' : next.source})
     <p>상대 ${rival.name} · ${handLabel(rival)} · 상성 능력치 ${player[rival.hand]} 대 ${rival[player.hand]}</p>
     ${batting ? matchupLine(player, rival, next.value, otherPlan.pitching, plan.approach) : matchupLine(rival, player, otherPlan.batting, next.value)}

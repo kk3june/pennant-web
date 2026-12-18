@@ -4,7 +4,7 @@ import { labels } from '../format.js';
 import { PITCH_TYPES, fielderFor } from '../sim.js';
 import { state, team } from '../store.js';
 import { playerArt } from './card.js';
-import { FRAMES, heightAt, pitchActs, project, projectPath, routeTurns, sprite, spriteDefs, swingActs, throwActs } from './sprite.js';
+import { FRAMES, heightAt, pitchActs, project, projectPath, routeDepth, routeTurns, sprite, spriteDefs, swingActs, throwActs } from './sprite.js';
 
 export const basesOnField = [[200, 254], [309, 171], [200, 91], [91, 171]];
 
@@ -16,15 +16,16 @@ export const fielders = {
 
 export function defensivePlay(event) {
   const targets = {};
-  const play = { targets, flight: '', relay: '' };
+  const play = { targets, receivers: [], flight: '', relay: '' };
   if (!event) return play;
   const { outcome } = event;
   // 실책은 원래 아웃이 될 타구처럼 날아가되, 공을 놓쳐 송구가 없다.
-  if (outcome === 'E') return { ...defensivePlay({ ...event, outcome: event.errorOn ?? 'GO' }), relay: '' };
+  if (outcome === 'E') return { ...defensivePlay({ ...event, outcome: event.errorOn ?? 'GO' }), relay: '', receivers: [] };
   if ((outcome === 'SB' || outcome === 'CS') && event.base === 2) {
     targets['3B'] = [99, 165];
     targets.C = [196, 259];
     play.relay = 'M196 247 L99 165';
+    play.receivers = ['3B'];
     return play;
   }
   if (outcome === 'SB' || outcome === 'CS') {
@@ -32,6 +33,7 @@ export function defensivePlay(event) {
     targets['2B'] = [218, 78];
     targets.C = [207, 259];
     play.relay = 'M207 247 L190 81';
+    play.receivers = ['SS'];
     return play;
   }
   if (['SAC', 'BH', 'BF'].includes(outcome)) {
@@ -40,6 +42,9 @@ export function defensivePlay(event) {
     targets['3B'] = [150, 206];
     play.flight = 'M200 247 L200 222';
     play.relay = outcome === 'BF' ? `M200 222 L${event.beforeBases[1] ? '91 171' : '309 171'}` : 'M200 222 L309 168';
+    const receiver = outcome === 'BF' && event.beforeBases[1] ? '3B' : '1B';
+    targets[receiver] = receiver === '3B' ? [96, 176] : [312, 172];
+    play.receivers = [receiver];
     return play;
   }
   if (!['GO', 'DP', 'FO', 'SF', '1B', '2B', '3B', 'HR'].includes(outcome)) return play;
@@ -55,6 +60,7 @@ export function defensivePlay(event) {
     play.flight = `M200 247 L${pickupX} ${pickupY}`;
     play.relay = outcome === 'DP' ? `M${pickupX} ${pickupY} L200 91 L314 158` : `M${pickupX} ${pickupY} L314 158`;
     if (outcome === 'DP') targets[position === '2B' ? 'SS' : '2B'] = [200, 97];
+    play.receivers = outcome === 'DP' ? [position === '2B' ? 'SS' : '2B', '1B'] : ['1B'];
     return play;
   }
 
@@ -69,10 +75,15 @@ export function defensivePlay(event) {
   if (outcome !== 'HR') targets[x < 200 ? 'SS' : '2B'] = [x < 200 ? 180 : 220, 106];
   const endY = outcome === 'HR' ? wall - 9 : y;
   play.flight = `M200 247 Q200 ${endY - 35} ${x} ${endY}`;
-  if (outcome === 'SF' || event.note?.includes('홈에서 아웃')) play.relay = `M${x} ${y} L200 247`;
-  else if (event.note?.includes('3루에서 아웃')) { play.relay = `M${x} ${y} L91 171`; targets['3B'] = [96, 166]; }
+  if (outcome === 'SF' || event.note?.includes('홈에서 아웃')) { play.relay = `M${x} ${y} L200 247`; play.receivers = ['C']; }
+  else if (event.note?.includes('3루에서 아웃')) { play.relay = `M${x} ${y} L91 171`; targets['3B'] = [96, 176]; play.receivers = ['3B']; }
   // 안타는 외야수가 공을 잡아 내야로 돌려 던지며 끝난다(단타는 2루, 장타는 3루 쪽).
-  else if (['1B', '2B', '3B'].includes(outcome)) play.relay = outcome === '1B' ? `M${x} ${y} L200 101` : `M${x} ${y} L99 165`;
+  else if (['1B', '2B', '3B'].includes(outcome)) {
+    play.relay = outcome === '1B' ? `M${x} ${y} L200 101` : `M${x} ${y} L99 165`;
+    const receiver = outcome === '1B' ? (x < 200 ? '2B' : 'SS') : '3B';
+    targets[receiver] = outcome === '1B' ? [200, 107] : [99, 171];
+    play.receivers = [receiver];
+  }
   return play;
 }
 
@@ -80,7 +91,7 @@ export function defensivePlay(event) {
 // 주자는 베이스 하나에 base초가 걸려서, 단타·2루타·홈런과 주자 득점이 길이로 구분된다.
 // 땅볼은 공을 잡아 던지는 시간(flight + throw)이 타자가 1루까지 뛰는 시간보다 조금 짧아 한 발 차이로 아웃된다.
 // windup: 투수가 공을 놓기까지의 동작 시간.
-export const PLAY_TIME = { base: 0.85, throw: 0.35, hold: 1.1, homer: 0.6, windup: 0.45 };
+export const PLAY_TIME = { base: 0.85, throw: 0.35, transfer: 0.12, hold: 1.1, homer: 0.6, windup: 0.45 };
 const FLIGHT = { GO: 0.55, DP: 0.55, SAC: 0.4, BH: 0.4, BF: 0.4, FO: 1.3, SF: 1.3, '1B': 0.8, '2B': 1.1, '3B': 1.25, HR: 1.6 };
 // 주자 시간표를 쓰는 결과(도루는 따로 짧은 연출을 쓴다)
 const TIMED = new Set(['1B', '2B', '3B', 'HR', 'GO', 'DP', 'FO', 'SF', 'SAC', 'BH', 'BF', 'E', 'BB', 'IBB', 'HBP']);
@@ -91,6 +102,14 @@ const pitchSeconds = (event, index, slow = true) => {
 };
 
 // 이 장면에서 뛰는 주자: [시작 베이스, 도착 베이스](0 홈, 4 득점). 땅볼 아웃의 타자 주자는 1루까지 뛰다 아웃된다.
+function scoringBases(event) {
+  // 기록 계산과 같이 앞선 주자부터 실제 득점 수만큼만 선택한다.
+  return [3, 2, 1].filter(base => {
+    const id = event.beforeBases?.[base - 1];
+    return id && !event.bases?.includes(id);
+  }).slice(0, event.runs ?? 0);
+}
+
 export function runnerLegs(event) {
   const before = event.beforeBases ?? [];
   const bases = event.bases ?? [];
@@ -100,7 +119,7 @@ export function runnerLegs(event) {
     const from = before.indexOf(id) + 1;
     if (from < i + 1) legs.push([from, i + 1]);
   });
-  if (event.runs) before.forEach((id, i) => { if (id && !bases.includes(id)) legs.push([i + 1, 4]); });
+  for (const base of scoringBases(event)) legs.push([base, 4]);
   if (event.outcome === 'HR') legs.push([0, 4]);
   if (['GO', 'DP', 'SAC'].includes(event.outcome)) legs.push([0, 1]);
   return legs;
@@ -128,7 +147,7 @@ export function playTimeline(event) {
   const runEnd = Math.max(0, ...[...legs, ...(caught ? [[caught.from, caught.to]] : [])].map(([from, to]) => runStart + (to - from) * PLAY_TIME.base));
   const scoreAt = Math.min(Infinity, ...legs.filter(([, to]) => to === 4).map(([from]) => runStart + (4 - from) * PLAY_TIME.base));
   const { relay } = defensivePlay(event);
-  const throwTime = kind === 'DP' ? PLAY_TIME.throw * 2 : PLAY_TIME.throw;
+  const throwTime = kind === 'DP' ? PLAY_TIME.throw * 2 + PLAY_TIME.transfer : PLAY_TIME.throw;
   const throwEnd = relay ? landed + throwTime : 0;
   const end = Math.max(landed, runEnd, throwEnd);
   return { contact, flight, landed, runStart, throwTime, end, scoreAt: Number.isFinite(scoreAt) ? scoreAt : null };
@@ -180,7 +199,7 @@ export function playerSprite(x, y, kit, role, path = '', timing = null, player =
   const lefty = player?.hand === 'left';
   const route = path && role !== 'catcher' ? projectPath(path) : '';
   const end = route ? route.split(/[A-Z]/).at(-1).trim().split(' ').map(Number) : null;
-  const at = SPOT[role === 'batter' && lefty ? 'batterLeft' : role] ?? end ?? project([x, y]);
+  const at = end ?? SPOT[role === 'batter' && lefty ? 'batterLeft' : role] ?? project([x, y]);
   const [start, duration] = timing ?? (RUNNERS.includes(role) ? ROUTE_TIME : COVER_TIME);
   // 잡힌 주자는 달리기(run-bases)와 퇴장(caught-exit) 두 애니메이션의 시간을 따로 준다: 판정 0.6초 뒤에 사라진다.
   const timingCss = motion?.caught ? `animation-delay:${sec(start)},${sec((motion.caughtAt ?? start + duration) + 0.6)};animation-duration:${sec(duration)},.4s` : `animation-delay:${sec(start)};animation-duration:${sec(duration)}`;
@@ -203,7 +222,7 @@ export function playerSprite(x, y, kit, role, path = '', timing = null, player =
     } else {
       acts = [...acts, { cycle: FRAMES.chase, at: start, until: arrive }, { frame: FRAMES[motion?.field] ?? FRAMES.fielder, at: arrive }];
       if (motion?.throwAt != null) {
-        const time = Math.max(arrive + 0.12, motion.throwAt);
+        const time = Math.max(arrive + PLAY_TIME.transfer, motion.throwAt);
         acts.push(...throwActs(time));
         if (motion.throwLeft !== turns.endsLeft) flips = [...flips, time - 0.12];
       }
@@ -212,14 +231,18 @@ export function playerSprite(x, y, kit, role, path = '', timing = null, player =
   if (motion?.after?.length) acts = [...acts, ...motion.after].sort((a, b) => a.at - b.at);
   if (motion?.turnAt?.length) flips = [...flips, ...motion.turnAt].sort((a, b) => a - b);
   const h = heightAt(at[1]);
+  const depth = route ? routeDepth(route) : [];
+  const depthName = `spr-depth-${route.replace(/[^\d]/g, '-')}`;
+  const depthStyle = route ? `<style>@keyframes ${depthName}{${depth.map(p => `${(p.offset * 100).toFixed(3)}%{scale:${(p.height / h).toFixed(4)}}`).join('')}}</style>` : '';
   const leaving = motion?.caught ? ' caught-exit' : RUNNERS.slice(1).includes(role) ? ' runner-exit' : '';
   const gone = motion?.exit != null ? ` style="animation:spr-gone 1ms ${sec(motion.exit)} forwards"` : '';
   // 홈에서 출발하는 타자 주자는 달리기 시작할 때 나타난다(그 전에는 타석의 타자가 보인다).
   const enter = motion?.enter ? ` style="animation:spr-enter 1ms ${sec(start)} both"` : '';
   const name = player && NAMED.includes(role) ? `<text class="spr-name" y="${(-h - 2.5).toFixed(1)}" text-anchor="middle">${player.name}</text>` : '';
   return `<g data-role="${role}" data-y="${at[1].toFixed(1)}" ${position}${gone}>
+    ${depthStyle}<g class="spr-depth"${route ? ` style="transform-origin:0 0;animation:${depthName} ${sec(duration)} ${sec(start)} linear both"` : ''}>
     <ellipse rx="${(h * .3).toFixed(1)}" ry="${(h * .09).toFixed(1)}" fill="#0b1a14" opacity=".45"${enter}/>
-    <g class="spr-body${leaving}"${enter}>${sprite(at, kit, rest, { flip, acts, flips })}${name}</g></g>`;
+    <g class="spr-body${leaving}"${enter}>${sprite(at, kit, rest, { flip, acts, flips })}${name}</g></g></g>`;
 }
 
 // 선수들을 먼 쪽부터 그려 가까운 선수가 앞에 오게 한다.
@@ -367,15 +390,21 @@ function ballFlight(kind, flat) {
   return { arc: `M${pt(from)} Q${pt(control)} ${pt(to)}`, ground: `M${pt(from)} L${pt(to)}` };
 }
 
-// 송구 구간마다 [출발, 도착(평면 좌표), 도착하는 때]. 송구 공은 경로를 일정한 빠르기로 가므로 길이에 비례해 나눈다.
+// 송구 구간마다 출발·도착(평면 좌표), 릴리스·도착 시각. 병살은 포구 후 바꿔 쥐는 시간을 둔다.
 export function relayThrows(event, flat, start, duration) {
   if (!flat) return [];
   const points = [...flat.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])]);
   const screen = points.map(project);
   const lengths = screen.slice(1).map((p, i) => Math.hypot(p[0] - screen[i][0], p[1] - screen[i][1]));
   const total = lengths.reduce((a, b) => a + b, 0) || 1;
+  const transfer = event?.outcome === 'DP' ? PLAY_TIME.transfer : 0;
+  const flightTime = duration - transfer * (lengths.length - 1);
   let run = 0;
-  return points.slice(1).map((to, i) => { run += lengths[i]; return { from: points[i], to, at: start + duration * run / total }; });
+  return points.slice(1).map((to, i) => {
+    const release = start + flightTime * run / total + i * transfer;
+    run += lengths[i];
+    return { from: points[i], to, start: release, at: start + flightTime * run / total + i * transfer };
+  });
 }
 
 // 판정이 갈리는 곳: { point(평면 좌표), at(초), safe, tag(태그 플레이), close(슬로모션) }.
@@ -445,13 +474,13 @@ export function renderField(game, event, animate) {
     const runs = moving && previous < base;
     return playerSprite(...basesOnField[base], attack, 'runner', runs ? runnerPath(previous, base) : '', runs ? run(previous, base) : null, who(offenseId, id), runs ? { slide: base > 1, enter: previous === 0 } : null);
   });
-  const scoring = moving && event.runs ? before.map((id, i) => id && !bases.includes(id)
-    ? playerSprite(...basesOnField[0], attack, 'scoring-runner', runnerPath(i + 1, 4), run(i + 1, 4), who(offenseId, id), { slide: true }) : '') : [];
+  const scoring = moving ? scoringBases(event).map(base =>
+    playerSprite(...basesOnField[0], attack, 'scoring-runner', runnerPath(base, 4), run(base, 4), who(offenseId, before[base - 1]), { slide: true })) : [];
   const extraRunner = moving && event.outcome === 'HR'
     ? playerSprite(...basesOnField[0], attack, 'scoring-runner', runnerPath(0, 4), run(0, 4), who(offenseId, event.batterId), { enter: true })
     : moving && event.outcome === 'CS'
       ? playerSprite(...basesOnField[event.base + 1], attack, 'caught-runner', runnerPath(event.base, event.base + 1), null, team(offenseId).hitters.find(p => p.name === event.runnerName) ?? null, { slide: true, caught: true, caughtAt: ROUTE_TIME[0] + ROUTE_TIME[1] }) : '';
-  const { targets, flight: flatFlight, relay: flatRelay } = defensivePlay(moving ? event : null);
+  const { targets, receivers, flight: flatFlight, relay: flatRelay } = defensivePlay(moving ? event : null);
   // 송구에 잡히는 주자: 베이스로 달려 슬라이딩하고, 태그되어 OUT 도장이 찍힌 뒤 물러난다.
   const caught = moving && t ? thrownOut(event) : null;
   const caughtId = caught ? before[caught.from - 1] : null;
@@ -475,21 +504,22 @@ export function renderField(game, event, animate) {
   const receiving = {};
   throws.forEach((leg, i) => {
     const thrower = i ? receiving.last : isSteal ? 'C' : ballFielder;
-    const position = nearest(leg.to, [thrower].filter(Boolean));
+    const position = receivers[i] ?? nearest(leg.to, [thrower].filter(Boolean));
     receiving.last = position;
     const call = calls.find(c => Math.hypot(c.point[0] - leg.to[0], c.point[1] - leg.to[1]) < 20);
     const next = throws[i + 1];
-    const pose = position === 'C' ? null : position === '1B' && Math.hypot(leg.to[0] - basesOnField[1][0], leg.to[1] - basesOnField[1][1]) < 20 ? FRAMES.stretch : isSteal || call?.tag ? FRAMES.tag : FRAMES.receive;
+    const pose = position === 'C' ? null : position === '1B' && Math.hypot(leg.to[0] - basesOnField[1][0], leg.to[1] - basesOnField[1][1]) < 20 ? FRAMES.stretch : FRAMES.receive;
     const after = position === 'C' ? [] : [{ frame: pose, at: leg.at - 0.12 }];
+    if (position !== 'C' && call?.tag) after.push({ frame: FRAMES.tag, at: call.at - 0.12 });
     const turnAt = [];
     if (next) {
-      after.push(...throwActs(leg.at + 0.1));
+      after.push(...throwActs(next.start));
       // 던지는 그림은 오른쪽을 본다. 받은 선수가 달려온 방향과 던질 방향이 다르면 돌아선다.
       const route = targets[position] ? projectPath(`M${fielders[position][0]} ${fielders[position][1]} L${targets[position][0]} ${targets[position][1]}`) : '';
       const facingLeft = route ? routeTurns(route, [0, 1]).endsLeft : false;
       if ((next.to[0] < next.from[0]) !== facingLeft) turnAt.push(leg.at - 0.02);
-    } else if (call && !call.safe) after.push({ frame: FRAMES.show, at: leg.at + 0.35 });
-    else after.push({ frame: FRAMES.fielder, at: leg.at + 0.5 });
+    } else if (call && !call.safe) after.push({ frame: FRAMES.show, at: call.at + 0.35 });
+    else after.push({ frame: FRAMES.fielder, at: (call?.at ?? leg.at) + 0.5 });
     receiving[position] = position === 'C' ? { catch: leg.at } : { after, turnAt };
   });
   const defenders = Object.entries(fielders).map(([position, [x, y]]) => {
@@ -499,7 +529,7 @@ export function renderField(game, event, animate) {
     const motion = !moving ? null : position === 'C' ? (isSteal ? { rise: 0.25 } : receiving.C ?? (pitching && !inPlay ? { catch: arrive } : null))
       : { ...(position === 'P' && pitching ? { pitch: PLAY_TIME.windup } : {}), ...(position === ballFielder ? fielding : {}), ...(receiving[position] ?? {}) };
     // 수비수는 타구가 떨어질 때 그 자리에 닿는다.
-    return playerSprite(x, y, defense, role, route, route && t ? [t.contact, Math.max(0.3, t.flight)] : null,
+    return playerSprite(x, y, defense, role, route, route && t ? [t.contact, Math.max(0.2, t.flight - PLAY_TIME.transfer)] : null,
       who(defenseId, position === 'P' ? event?.pitcherId ?? game.pitcherIds?.[defenseId] : game.defense?.[defenseId]?.[position]), motion);
   });
   const ballTime = (delay, duration) => (t ? `;animation-delay:${sec(delay)};animation-duration:${sec(duration)}` : '');
@@ -507,7 +537,7 @@ export function renderField(game, event, animate) {
   const contact = flight ? `<path class="ball-trail" d="${flight.arc}" style="${flightTime.slice(1)}"/>
     ${flight.ground ? `<ellipse class="ball-shadow" rx="2.6" ry="1" style="offset-path:path('${flight.ground}')${flightTime}"/>` : ''}
     ${ballShape('ball-hit', `offset-path:path('${flight.arc}')${flightTime}`)}` : '';
-  const throwBall = relay ? ballShape('ball-throw', `offset-path:path('${relay}')${ballTime(t?.landed ?? 0, t?.throwTime ?? 0)}`) : '';
+  const throwBall = throws.map(leg => ballShape('ball-throw', `offset-path:path('${projectPath(`M${leg.from.join(' ')} L${leg.to.join(' ')}`)}');animation-delay:${sec(leg.start)};animation-duration:${sec(leg.at - leg.start)}`)).join('');
   const stamps = moving ? calls.map(call => stamp(call)).join('') : '';
   const caughtRunner = caughtId ? playerSprite(...basesOnField[caught.to % 4], attack, 'caught-runner', runnerPath(caught.from, caught.to), run(caught.from, caught.to), who(offenseId, caughtId), { slide: true, caught: true, caughtAt: calls[0]?.at }) : '';
   const slow = moving && cameraOn() ? slowWindow(event, calls) : null;
@@ -532,7 +562,7 @@ export function renderField(game, event, animate) {
   // 타구가 나오면 공이 맞는 순간 전체 구도로 빠지고, 삼진·볼넷은 홈플레이트 구도에 머문다.
   // 구도에 넣을 곳: 공이 떨어지는 자리, 송구가 가는 자리, 주자가 뛰는 베이스(주자가 뛰면 홈도).
   const legs = moving && inPlay ? runnerLegs(event) : [];
-  const spots = [landing, ...[...legs, ...(caught ? [[caught.from, caught.to]] : [])].flatMap(([from, to]) => [basesOnField[from % 4], basesOnField[to % 4]]), ...(legs.length ? [basesOnField[0]] : [])].filter(Boolean).map(project);
+  const spots = [landing, ...throws.flatMap(leg => [leg.from, leg.to]), ...[...legs, ...(caught ? [[caught.from, caught.to]] : [])].flatMap(([from, to]) => [basesOnField[from % 4], basesOnField[to % 4]]), ...(legs.length ? [basesOnField[0]] : [])].filter(Boolean).map(project);
   const stealBases = isSteal ? [basesOnField[event.base], basesOnField[event.base + 1]].map(project) : [];
   const camera = !cameraOn() ? ' wide' : !event ? '' : isSteal ? (moving ? ` cam-out" style="${cameraFrame(stealBases)};animation-delay:.1s` : ` cam-hold" style="${cameraFrame(stealBases)}`)
     : !inPlay ? ' zoom' : moving && spots.length ? ` cam-out" style="${cameraFrame(spots)};animation-delay:${sec(arrive)}` : '';

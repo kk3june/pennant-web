@@ -33,6 +33,8 @@ function morphNode(current, next) {
     return;
   }
   if (current.hasAttribute('data-replay')) {
+    // 같은 투구·결과 장면은 설정을 바꿔도 재생 중인 노드를 유지한다.
+    if (next.getAttribute('class') === 'field' && current.getAttribute('data-replay') === next.getAttribute('data-replay')) return;
     if (current.outerHTML !== next.outerHTML) current.replaceWith(next);
     return;
   }

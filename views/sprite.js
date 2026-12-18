@@ -43,6 +43,15 @@ export const projectPath = d => d.replace(/(-?\d+(?:\.\d+)?)[ ,]+(-?\d+(?:\.\d+)
 // 그림 좌표 y에서 선 사람의 키(그림 단위). 홈(257)에서 44, 마운드(176)에서 30, 담장 앞에서 17쯤.
 export const heightAt = y => Math.max(14, 44 - (257 - y) * 0.175);
 
+// 경로의 각 꼭짓점에서 필요한 키. 이동 거리 비율로 보간해 베이스를 돌아도 크기가 튀지 않는다.
+export function routeDepth(route) {
+  const points = [...route.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map(m => [Number(m[1]), Number(m[2])]);
+  const distances = [0];
+  points.slice(1).forEach((p, i) => distances.push(distances[i] + Math.hypot(p[0] - points[i][0], p[1] - points[i][1])));
+  const total = distances.at(-1) || 1;
+  return points.map((p, i) => ({ offset: distances[i] / total, height: heightAt(p[1]) }));
+}
+
 const sec = value => `${Math.max(0, value).toFixed(2)}s`;
 const SHEET = CELL.w * CELL.count;
 
