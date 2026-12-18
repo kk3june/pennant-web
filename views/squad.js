@@ -73,7 +73,7 @@ export function playerCard(p, index, mine, bench = false) {
   return `<article class="player-card ${starter ? 'starter' : ''}" style="--club:${mine.color}">
     <header>
       ${miniCard(p, mine)}
-      <div><small>${role} · ${handLabel(p)} · ${p.age}세${p.rookie ? ' · 신인' : ''}</small><strong>${p.name} <small>#${numberOf(mine, p)}</small></strong>${moraleBadge(p)}${bodyBadge(p)}</div>
+      <div><small>${role} · ${handLabel(p)} · ${p.age}세${p.rookie ? ' · 신인' : ''}</small><strong class="nb">${p.name} <small>#${numberOf(mine, p)}</small></strong>${moraleBadge(p)}${bodyBadge(p)}</div>
       ${bench ? benchControl(p, mine) : p.position ? `<div class="lineup-controls">
         <button title="위로" data-action="move" data-from="${index}" data-to="${index - 1}" ${index === 0 ? 'disabled' : ''}>↑</button>
         <button title="아래로" data-action="move" data-from="${index}" data-to="${index + 1}" ${index === 8 ? 'disabled' : ''}>↓</button>

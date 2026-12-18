@@ -1,6 +1,7 @@
 import { FIELD_POSITIONS, POSITION_NAMES, fieldValue } from '../fielding.js';
 import { state, team } from '../store.js';
 import { miniCard } from './card.js';
+import { keepParts } from '../format.js';
 import { FOCUS_RATE, INTENSITY, RATING_NAMES, TEAM_FOCUS, fastKeys, fieldKey, groupOf, keyName, potentialRange } from '../training.js';
 
 // 이번 시즌 훈련으로 오른 능력치 요약: { id: { key: n } }
@@ -29,7 +30,7 @@ export function trainingRow(p) {
       ${p.position ? `<optgroup label="수비">${FIELD_POSITIONS.map(pos => `<option value="${fieldKey(pos)}" ${focus === fieldKey(pos) ? 'selected' : ''}>${POSITION_NAMES[pos]} 수비 (${fieldValue(p, pos)})</option>`).join('')}</optgroup>` : ''}
     </select></label>
     ${focus ? `<div class="training-progress" title="다음 +1까지"><i style="width:${progress}%"></i></div><small>${keyName(p, focus)} 다음 +1까지</small>` : ''}
-    ${gains ? `<small class="training-gains">이번 시즌 ${gains}</small>` : ''}
+    ${gains ? `<small class="training-gains">이번 시즌 ${keepParts(gains)}</small>` : ''}
   </div>`;
 }
 

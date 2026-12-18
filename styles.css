@@ -952,9 +952,6 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 /* 모바일 레이아웃 손질 */
 .club-card { min-width: 0; }
 .club-card svg { max-width: 100%; height: auto; }
-.recent-row.month-gains { align-items: flex-start; gap: 10px; padding: 10px 0; }
-.recent-row.month-gains strong { flex: none; }
-.recent-row.month-gains p { flex: 1; margin: 0; line-height: 1.55; }
 @media (max-width: 360px) {
   .rotation-strip { gap: 4px; }
   .rot .pcard.chip { width: 38px; height: 45px; }
@@ -963,3 +960,29 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 }
 /* 그리드 칸이 안의 긴 내용 때문에 화면보다 넓어지지 않게 한다. */
 .content-grid > *, .game-grid > *, .content-grid > div > * { min-width: 0; }
+/* 한글은 띄어쓰기 단위로만 줄을 바꾼다("5위"가 "5 / 위"로 갈라지지 않게). 너무 긴 낱말은 그래도 넘치지 않게 끊는다. */
+body { word-break: keep-all; overflow-wrap: break-word; }
+.nb { white-space: nowrap; }
+/* 월간 결산: 이름표·값을 옆으로 붙이지 않고 위아래로 놓는다. */
+.month-report .month-summary b { display: block; font-size: 20px; }
+.month-report .month-summary > span { display: block; margin-top: 2px; font-size: 13px; color: #b9c3bd; }
+.month-row { display: grid; gap: 3px; padding: 10px 0; border-top: 1px solid #314046; font-size: 12px; color: #c9d1cb; line-height: 1.5; }
+.month-row small { color: #d7ae79; font-size: 11px; font-weight: 800; letter-spacing: .02em; }
+.month-row strong { color: #f3f0e5; font-size: 14px; }
+.month-row b { color: #f3f0e5; margin-right: 4px; }
+/* 짧은 기록 글자는 중간에서 끊지 않는다. */
+.season-months .month small, .hud-stat b { white-space: nowrap; }
+@media (max-width: 540px) {
+  .confirm-bar { flex-direction: column; align-items: stretch; }
+  .confirm-bar .primary { width: 100%; }
+}
+@media (max-width: 540px) {
+  /* 전술 선택지: 좁은 칸 셋에 설명을 접어 넣지 않고, 한 줄에 하나씩 이름 | 설명으로 놓는다. */
+  .game-shell .tactic-choices { grid-template-columns: 1fr; gap: 6px; }
+  .game-shell .tactic-choice { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; }
+  .game-shell .tactic-choice small { margin-top: 0; font-size: 11px; }
+}
+@media (max-width: 540px) {
+  /* 예상 선발: 반쪽 칸 둘에 접어 넣지 않고 한 줄씩 넓게 */
+  .probables { grid-template-columns: 1fr !important; }
+}

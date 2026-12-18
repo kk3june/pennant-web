@@ -1,6 +1,6 @@
 import { offersFor, pendingContracts } from '../contract.js';
 import { playerOverall } from '../data.js';
-import { money } from '../format.js';
+import { keepParts, money } from '../format.js';
 import { PRICE, acquisitionCost, buyPrice, findPlayer, groupOf, isCore, lockedThisWindow, payroll, salePrice, severance } from '../market.js';
 import { transferWindowOpen } from '../league.js';
 import { OFFER, askLimit, interestLabel, offersFor as transferOffers } from '../transfer.js';
@@ -53,7 +53,7 @@ export function marketRow(p, seller) {
   const rumor = fond ? `<i class="rumor good">우리 구단을 좋아한다는 소문${seller ? '' : ' · 계약금 할인'}</i>` : attached ? `<i class="rumor">${seller.short}에 애정이 깊다는 소문 · 떠나면 서운해함</i>` : '';
   const sellerShort = seller && !canLose(seller, group);
   const buyNote = !room ? '자리 없음' : sellerShort ? `${seller.short} 인원 부족` : '';
-  return `<div class="market-row"><div class="who">${miniCard(p, seller ?? FREE_AGENT, { size: 'chip' })}<div><strong>${p.name}</strong><small>${seller ? seller.short : 'FA'} · ${p.position ?? '투수'} · ${p.age}세 · 종합 ${playerOverall(p)}${seller && isCore(seller, p) ? ' · 핵심 선수' : ''}</small>${rumor}</div></div>
+  return `<div class="market-row"><div class="who">${miniCard(p, seller ?? FREE_AGENT, { size: 'chip' })}<div><strong>${p.name}</strong><small>${keepParts(`${seller ? seller.short : 'FA'} · ${p.position ?? '투수'} · ${p.age}세 · 종합 ${playerOverall(p)}${seller && isCore(seller, p) ? ' · 핵심 선수' : ''}`)}</small>${rumor}</div></div>
     <span>연봉 ${money(p.salary)}<small>${seller ? '현금 이적료' : '계약금'} ${money(cost)}</small></span>
     <span class="offer-buttons"><button data-action="buy" data-id="${p.id}" ${buyNote ? `disabled title="${buyNote}"` : ''}>${buyNote || (seller ? '현금 영입' : '영입')}</button>${seller ? `<button data-action="trade-pick" data-id="${p.id}">트레이드 ${money(acquisitionCost(p, seller, mine.id))}</button>` : ''}</span></div>`;
 }

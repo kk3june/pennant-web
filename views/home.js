@@ -1,6 +1,6 @@
 import { SEASON_MONTHS, dateLabel } from '../calendar.js';
 import { pendingContracts } from '../contract.js';
-import { money } from '../format.js';
+import { keepParts, money } from '../format.js';
 import { EXHIBITIONS, GOALS, QUICK_UNTIL, postseasonFinish, postseasonPairs, preseasonSteps, rankRows, ratingsOf, seasonBlocker, starterFor } from '../league.js';
 import { payroll } from '../market.js';
 import { concerns } from '../morale.js';
@@ -58,7 +58,7 @@ export function roundPanel(next, rank) {
   const starter = club => {
     const p = starterFor(club);
     const line = state.stats?.[p.id];
-    return `<div class="probable">${miniCard(p, club, { size: 'chip' })}<div><strong>${p.name}</strong><small>${handLabel(p)} · ${line?.outs ? pitcherLine(line) : `구위 ${p.stuff} · 제구 ${p.control}`}</small>${club === mine ? `<small class="ready">${readiness(p, state.load)}</small>` : `<small>${pitchNames(p)}</small>`}</div></div>`;
+    return `<div class="probable">${miniCard(p, club, { size: 'chip' })}<div><strong>${p.name}</strong><small>${keepParts(`${handLabel(p)} · ${line?.outs ? pitcherLine(line) : `구위 ${p.stuff} · 제구 ${p.control}`}`)}</small>${club === mine ? `<small class="ready">${readiness(p, state.load)}</small>` : `<small>${pitchNames(p)}</small>`}</div></div>`;
   };
   const blocker = seasonBlocker();
   return `<section class="panel match-card" style="--home:${home.color};--away:${away.color}">
@@ -165,7 +165,7 @@ export function calendarPanel() {
     const played = games.filter(n => n <= done).length;
     const box = state.monthly?.[month];
     const status = played === 0 ? 'upcoming' : played === games.length ? 'done' : 'current';
-    return `<li class="month month-${status}" style="--fill:${games.length ? played / games.length * 100 : 0}%"><span>${month}월</span><i></i><small>${box ? `${box.w}승 ${box.l}패${box.t ? ` ${box.t}무` : ''}` : `${games.length}경기`}</small></li>`;
+    return `<li class="month month-${status}" style="--fill:${games.length ? played / games.length * 100 : 0}%"><span>${month}월</span><i></i><small${box ? ` title="${box.w}승 ${box.l}패${box.t ? ` ${box.t}무` : ''}"` : ''}>${box ? `${box.w}-${box.l}${box.t ? `-${box.t}` : ''}` : `${games.length}경기`}</small></li>`;
   }).join('');
   return `<section class="panel calendar-panel"><div class="panel-heading"><div><p class="eyebrow">SEASON CALENDAR</p><h2>${calendarMeta()}</h2></div><span class="subtle">${done} / ${schedule.length}경기</span></div>
     <ol class="season-months" aria-label="월별 시즌 진행">${months}</ol></section>`;
@@ -180,10 +180,10 @@ export function monthReportPanel() {
   const name = id => [...mine.hitters, ...mine.pitchers].find(p => p.id === id)?.name ?? '—';
   const change = r.rankBefore === null ? `개막 첫 달 ${r.rank}위` : r.rankBefore === r.rank ? `${r.rank}위 유지` : `${r.rankBefore}위 → ${r.rank}위 ${r.rank < r.rankBefore ? '▲' : '▼'}`;
   return `<section class="panel month-report"><div class="panel-heading"><div><p class="eyebrow">MONTHLY REPORT</p><h2>${r.month}월 결산</h2></div><button data-action="dismiss-month">확인</button></div>
-    <p class="month-summary"><b>${r.w}승 ${r.l}패${r.t ? ` ${r.t}무` : ''}</b> · 득점 ${r.runs} / 실점 ${r.allowed} · ${change}</p>
-    ${r.hitter ? `<div class="recent-row"><strong>월간 MVP 타자 · ${name(r.hitter)}</strong>${hitterLine(players[r.hitter])}</div>` : ''}
-    ${r.pitcher ? `<div class="recent-row"><strong>월간 MVP 투수 · ${name(r.pitcher)}</strong>${pitcherLine(players[r.pitcher])}</div>` : ''}
-    ${(() => { const rows = Object.entries(seasonGains(g => g.month === r.month)).map(([id, row]) => [[...mine.hitters, ...mine.pitchers].find(p => p.id === id), row]).filter(([p]) => p).sort((a, b) => Object.values(b[1]).reduce((x, y) => x + y, 0) - Object.values(a[1]).reduce((x, y) => x + y, 0)).slice(0, 3); return rows.length ? `<div class="recent-row month-gains"><strong>이달의 성장</strong><p>${rows.map(([p, row]) => `${p.name} ${gainText(p, row)}`).join(' / ')}</p></div>` : ''; })()}
+    <p class="month-summary"><b>${r.w}승 ${r.l}패${r.t ? ` ${r.t}무` : ''}</b><span>${keepParts(`득점 ${r.runs} / 실점 ${r.allowed} · ${change}`)}</span></p>
+    ${r.hitter ? `<div class="month-row"><small>월간 MVP 타자</small><strong>${name(r.hitter)}</strong><span>${keepParts(hitterLine(players[r.hitter]))}</span></div>` : ''}
+    ${r.pitcher ? `<div class="month-row"><small>월간 MVP 투수</small><strong>${name(r.pitcher)}</strong><span>${keepParts(pitcherLine(players[r.pitcher]))}</span></div>` : ''}
+    ${(() => { const rows = Object.entries(seasonGains(g => g.month === r.month)).map(([id, row]) => [[...mine.hitters, ...mine.pitchers].find(p => p.id === id), row]).filter(([p]) => p).sort((a, b) => Object.values(b[1]).reduce((x, y) => x + y, 0) - Object.values(a[1]).reduce((x, y) => x + y, 0)).slice(0, 3); return rows.length ? `<div class="month-row"><small>이달의 성장</small>${rows.map(([p, row]) => `<span><b>${p.name}</b> ${keepParts(gainText(p, row))}</span>`).join('')}</div>` : ''; })()}
     ${(r.discoveries ?? []).map(d => { const p = [...mine.hitters, ...mine.pitchers].find(x => x.id === d.id); const line = players[d.id]; return p ? `<div class="coach-note"><strong>코치 보고 · ${p.name}</strong><span>${TRAITS[d.trait].name}: ${TRAITS[d.trait].hint}. ${r.month}월 ${p.position ? hitterLine(line) : pitcherLine(line)}</span></div>` : ''; }).join('')}
     ${(r.insights ?? []).map(d => { const p = [...mine.hitters, ...mine.pitchers].find(x => x.id === d.id); return p ? `<div class="coach-note"><strong>코치 판단 · ${p.name} · ${INSIGHTS[d.key].name}</strong><span>${INSIGHTS[d.key].report(p)}</span></div>` : ''; }).join('')}
   </section>`;

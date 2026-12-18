@@ -24,3 +24,6 @@ export function innings(outs = 0) {
 export function era(line) {
   return line?.outs ? (line.er * 27 / line.outs).toFixed(2) : '—';
 }
+
+// " · "로 이은 짧은 항목들: 줄은 항목 사이에서만 바꾸고 항목 안(예: "장타 +1")에서는 끊지 않는다.
+export const keepParts = text => text.split(' · ').map(part => `<span class="nb">${part}</span>`).join(' · ');
