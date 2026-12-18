@@ -169,3 +169,26 @@ test('이닝·평균자책점 표기', async () => {
   assert.equal(era({ outs: 27, er: 3 }), '3.00');
   assert.equal(era({ outs: 0, er: 0 }), '—');
 });
+
+test('예전 시즌 길이(14·28·42경기)는 시작 전이면 바로, 진행 중이면 다음 시즌부터 140경기로 바꾼다', () => {
+  assert.equal(migrate(null).seasonLength, 140);
+  const before = migrate(null);
+  Object.assign(before, { seasonLength: 28, round: 0 });
+  assert.equal(migrate(before).seasonLength, 140);
+  assert.equal(before.nextSeasonLength, undefined);
+  const during = migrate(null);
+  Object.assign(during, { seasonLength: 42, round: 10 });
+  migrate(during);
+  assert.equal(during.seasonLength, 42, '진행 중인 시즌은 그대로 마친다');
+  assert.equal(during.nextSeasonLength, 140);
+  const chosen = migrate(null);
+  Object.assign(chosen, { seasonLength: 14, round: 3, nextSeasonLength: 70 });
+  migrate(chosen);
+  assert.equal(chosen.nextSeasonLength, 70, '이미 고른 다음 시즌 길이는 둔다');
+  const old = migrate(null);
+  delete old.seasonLength;
+  old.round = 5;
+  migrate(old);
+  assert.equal(old.seasonLength, 14, '길이가 없던 옛 세이브는 14경기였다');
+  assert.equal(old.nextSeasonLength, 140);
+});

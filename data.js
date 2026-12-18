@@ -160,7 +160,9 @@ export function developPlayers(clubs, stats, season, seed, options = {}) {
   return changes;
 }
 
-export const SEASON_LENGTHS = [14, 28, 42];
+// 정규시즌 경기 수: 8구단이 상대마다 20경기(홈·원정 10번씩) 또는 10경기. 일정은 14경기 단위를 반복한다.
+export const SEASON_LENGTHS = [70, 140];
+export const DEFAULT_SEASON_LENGTH = 140;
 
 // cycles: 홈·원정 2연전 일정(팀 수 8이면 14경기)을 몇 번 반복할지.
 export function makeSchedule(teamCount = 8, cycles = 1) {

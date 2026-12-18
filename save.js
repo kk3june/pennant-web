@@ -1,7 +1,7 @@
 import { ROSTER, assignNumbers } from './roster.js';
 import { DEFAULT_TRAINING, INTENSITY, TEAM_FOCUS, isFieldKey } from './training.js';
 import { LINEUP_POSITIONS, ensureFielding } from './fielding.js';
-import { RATING_KEYS, SEASON_LENGTHS, TEAM_INFO, createTeams, fitPayroll, makeFreeAgents, rng, salaryFor } from './data.js';
+import { DEFAULT_SEASON_LENGTH, RATING_KEYS, SEASON_LENGTHS, TEAM_INFO, createTeams, fitPayroll, makeFreeAgents, rng, salaryFor } from './data.js';
 import { DEFAULT_TACTICS, LEVEL_GROUPS, tacticLevel } from './sim.js';
 
 export const SAVE_KEY = 'pennant-mvp-v1';
@@ -10,7 +10,7 @@ export const SAVE_VERSION = 2;
 
 export function freshLeague() {
   return {
-    version: SAVE_VERSION, teamId: null, round: 0, results: [], lineup: [], pitcherId: null, currentGame: null,
+    version: SAVE_VERSION, teamId: null, round: 0, results: [], lineup: [], pitcherId: null, currentGame: null, seasonLength: DEFAULT_SEASON_LENGTH,
     standings: TEAM_INFO.map(() => ({ w: 0, l: 0, t: 0, runs: 0, allowed: 0 }))
   };
 }
@@ -91,8 +91,14 @@ export function migrate(saved) {
   state.monthStartRank ??= null;
   state.load ??= {};
   state.trackedFrom ??= state.round + (state.currentGame && !state.currentGame.reported ? 0 : 1);
-  if (!SEASON_LENGTHS.includes(state.seasonLength)) state.seasonLength = 14;
+  // 예전 시즌 길이(14·28·42경기): 아직 시작하지 않은 시즌이면 바로 새 기본 길이로, 진행 중이면 이번 시즌은 그대로 마치고 다음 시즌부터 바꾼다.
+  state.seasonLength ??= 14;
   if (state.nextSeasonLength !== undefined && !SEASON_LENGTHS.includes(state.nextSeasonLength)) delete state.nextSeasonLength;
+  if (!SEASON_LENGTHS.includes(state.seasonLength)) {
+    const legacy = Number.isInteger(state.seasonLength / 14) && state.seasonLength >= 14 && state.seasonLength <= DEFAULT_SEASON_LENGTH;
+    if (!legacy || (state.round === 0 && !state.currentGame)) { state.seasonLength = state.nextSeasonLength ?? DEFAULT_SEASON_LENGTH; delete state.nextSeasonLength; }
+    else state.nextSeasonLength ??= DEFAULT_SEASON_LENGTH;
+  }
   state.trust ??= 50;
   state.speed ??= 1;
   return state;

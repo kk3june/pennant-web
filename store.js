@@ -24,7 +24,15 @@ export function setSeasonLength(games) {
   return true;
 }
 
+// 여러 경기를 한꺼번에 진행하는 동안에는 저장을 미루고 끝날 때 한 번만 저장한다.
+let batching = false;
+export function batch(work) {
+  batching = true;
+  try { return work(); } finally { batching = false; persist(); }
+}
+
 export function persist() {
+  if (batching) return;
   // 영입·방출·이적·신인 입단 같은 로스터 변화가 어디서 일어나든, 저장 전에 새 선수에게 등번호를 준다.
   teams.forEach(assignNumbers);
   const ok = saveLeague(localStorage, state);

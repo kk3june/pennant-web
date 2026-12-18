@@ -2,7 +2,7 @@
 import { negotiate, pendingContracts, talk } from '../contract.js';
 import { rng } from '../data.js';
 import { positionOf } from '../fielding.js';
-import { myAlignment, playPostseason, playRound, reportGame, startNextSeason, syncMyRoster, transferWindowOpen } from '../league.js';
+import { myAlignment, playPostseason, playRound, quickPlay, reportGame, startNextSeason, syncMyRoster, transferWindowOpen } from '../league.js';
 import { acquire, buyPlayer, releasePlayer } from '../market.js';
 import { listPlayer, marketTick, respondOffer, unlistPlayer } from '../transfer.js';
 import { makePromise } from '../morale.js';
@@ -150,7 +150,8 @@ export const ACTIONS = {
   'training-intensity': b => { state.training.intensity = b.dataset.value; save(); },
   'dismiss-month': () => { state.monthReport = null; save(); },
   // 시즌 진행
-  play: () => { playRound(); ui.render(); },
+  play: () => { delete state.quickReport; playRound(); ui.render(); },
+  quick: b => { stop(); quickPlay(b.dataset.until); ui.render(); },
   'next-season': () => { startNextSeason(); ui.render(); },
   postseason: () => { playPostseason(); ui.render(); },
   // 경기 관전

@@ -703,3 +703,10 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .pcard-close { padding: 8px 18px; border: 1px solid #415156; border-radius: 20px; background: #16242b; color: #e9e9df; font-size: 12px; font-weight: 700; }
 @keyframes pcard-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
 @media (prefers-reduced-motion: reduce) { .pcard-modal { animation: none; } .pcard.mini { transition: none; } }
+
+/* 한꺼번에 진행(홈 다음 경기 카드) */
+.quick-play { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.quick-play span { color: #93a29e; font-size: 12px; font-weight: 700; margin-right: 2px; }
+.quick-play button { flex: 1 1 auto; min-height: 36px; padding: 0 10px; border: 1px solid #40545a; border-radius: 8px; background: #142126; color: #e8e9dd; font-size: 12px; font-weight: 700; }
+.quick-play button:disabled { opacity: .45; }
+.quick-report { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid #e0ad6b; background: #1d2b2a; border-radius: 4px; color: #e8e9dd; font-size: 12px; }

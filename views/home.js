@@ -1,7 +1,7 @@
 import { SEASON_MONTHS, dateLabel } from '../calendar.js';
 import { pendingContracts } from '../contract.js';
 import { money } from '../format.js';
-import { GOALS, postseasonFinish, postseasonPairs, rankRows, ratingsOf, seasonBlocker, starterFor } from '../league.js';
+import { GOALS, QUICK_UNTIL, postseasonFinish, postseasonPairs, rankRows, ratingsOf, seasonBlocker, starterFor } from '../league.js';
 import { payroll } from '../market.js';
 import { concerns } from '../morale.js';
 import { schedule, state, team } from '../store.js';
@@ -61,8 +61,17 @@ export function roundPanel(next, rank) {
     <p class="condition">내 선발 · ${readiness(starterFor(mine), state.load)}</p>
     ${seasonBlocker() ? `<p class="pause-hint">${seasonBlocker()} · 해결해야 시즌을 시작할 수 있습니다. <button class="link-button" data-action="view" data-view="${pendingContracts(team(state.teamId)).length ? 'contracts' : 'market'}">해결하러 가기 ›</button></p>` : ''}
     <button class="primary" data-action="play" ${seasonBlocker() ? 'disabled' : ''}>경기 시작 →</button>
+    <div class="quick-play" role="group" aria-label="한꺼번에 진행"><span>빠르게</span>${Object.entries(QUICK_UNTIL).map(([until, label]) => `<button data-action="quick" data-until="${until}" ${seasonBlocker() ? 'disabled' : ''}>${label}</button>`).join('')}</div>
+    ${quickReportNote()}
     <p class="card-note">상대한 타자 수만큼 피로가 쌓이고 매 경기 후 9타자분을 회복합니다.</p>
   </section>`;
+}
+
+// 한꺼번에 진행한 결과: 몇 경기를 치렀고 왜 멈췄는지
+function quickReportNote() {
+  const r = state.quickReport;
+  if (!r) return '';
+  return `<p class="quick-report" role="status">${r.games}경기 진행 · ${r.w}승 ${r.l}패${r.t ? ` ${r.t}무` : ''} · ${r.reason}</p>`;
 }
 
 export function inboxItems() {

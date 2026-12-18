@@ -11,7 +11,7 @@ import { applyGameMorale } from './morale.js';
 import { closeListings, ensureOffers, marketTick } from './transfer.js';
 import { freshLeague } from './save.js';
 import { benchPlayers, createGame, fatigueLimit, finishGame, secondBaseStealChance, simulateGame, stepGame } from './sim.js';
-import { archiveSeason, flushArchive, persist, schedule, setSeasonLength, state, team, teams } from './store.js';
+import { archiveSeason, batch, flushArchive, persist, schedule, setSeasonLength, state, team, teams } from './store.js';
 import { buildSeasonArchive } from './archive.js';
 
 export const GOALS = {
@@ -164,6 +164,7 @@ export function startNextSeason() {
   state.market = { season: state.season, freeAgents: makeFreeAgents(state.season), log: [] };
   cpuSignings(state.market, teams, state.teamId);
   state.marketMessage = '';
+  delete state.quickReport;
   state.view = 'home';
   if (state.nextSeasonLength) { setSeasonLength(state.nextSeasonLength); delete state.nextSeasonLength; }
   state.round = 0;
@@ -219,6 +220,43 @@ export function playRound() {
   runTraining();
   marketDay();
   persist();
+}
+
+// 한꺼번에 진행: 내 경기도 결과만 내며 여러 경기를 치르고, 끝날 때 한 번만 저장한다.
+// until: week(7일), month(그달 결산까지), decision(판단할 일이 생길 때까지, 월간 결산은 지나친다).
+// 어느 방식이든 판단할 일이 생기면 멈춘다: 새 이적 제안, 선수의 새 이적 요청, 이적 마감, 정규시즌 끝.
+export const QUICK_UNTIL = { week: '일주일', month: '월말까지', decision: '결정할 일까지' };
+
+export function quickPlay(until) {
+  if (!QUICK_UNTIL[until] || state.currentGame || state.round >= schedule.length || seasonBlocker()) return null;
+  const mine = team(state.teamId);
+  const requests = () => [...mine.hitters, ...mine.pitchers].filter(p => p.transferRequest).length;
+  const day = n => { const d = gameDate(state.season, n, schedule.length); return Date.UTC(d.year, d.month - 1, d.day); };
+  const startDay = day(state.round + 1);
+  const report = { until, games: 0, w: 0, l: 0, t: 0, reason: '' };
+  batch(() => {
+    while (state.round < schedule.length) {
+      const before = { requests: requests(), month: state.monthReports?.length ?? 0, open: transferWindowOpen() };
+      playRound();
+      if (state.currentGame) {
+        progressGame('finish');
+        const game = state.currentGame;
+        if (game.winnerId === null) report.t++; else if (game.winnerId === state.teamId) report.w++; else report.l++;
+        state.currentGame = null;
+        state.gameHidden = false;
+      }
+      report.games++;
+      if (state.listingMessage?.startsWith('새 이적 제안')) report.reason = state.listingMessage;
+      else if (requests() > before.requests) report.reason = '이적을 요청한 선수가 생겼습니다.';
+      else if (until !== 'decision' && (state.monthReports?.length ?? 0) > before.month) report.reason = `${state.monthReport.month}월 결산이 나왔습니다.`;
+      else if (before.open && !transferWindowOpen() && state.round < schedule.length) report.reason = '이적 시장이 마감됐습니다.';
+      else if (state.round >= schedule.length) report.reason = '정규시즌이 끝났습니다.';
+      else if (until === 'week' && day(state.round + 1) - startDay >= 7 * 86400000) report.reason = '일주일이 지났습니다.';
+      if (report.reason) break;
+    }
+    state.quickReport = report;
+  });
+  return report;
 }
 
 // 이적 마감: 8월 경기부터는 매물을 받지 않는다. 시즌이 끝나면 새 시즌 첫 경기 전까지 다시 열린다.

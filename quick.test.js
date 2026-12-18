@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const map = new Map();
+let writes = 0;
+globalThis.localStorage = { getItem: k => map.get(k) ?? null, setItem: (k, v) => { writes++; map.set(k, v); }, removeItem: k => map.delete(k) };
+const { state, team } = await import('./store.js');
+const { quickPlay } = await import('./league.js');
+const { gameDate } = await import('./calendar.js');
+const { DEFAULT_TACTICS } = await import('./sim.js');
+const saved = () => JSON.parse(map.get('pennant-mvp-v1'));
+
+test('한꺼번에 진행: 내 경기도 결과만 내며 치르고, 끝날 때 한 번만 저장하고, 멈춘 이유를 남긴다', () => {
+  assert.equal(state.seasonLength, 140, '새 리그는 140경기');
+  state.teamId = 0;
+  state.lineup = team(0).hitters.slice(0, 9).map(p => p.id);
+  state.pitcherId = team(0).pitchers[0].id;
+  state.tactics = { ...DEFAULT_TACTICS };
+
+  writes = 0;
+  const week = quickPlay('week');
+  assert.ok(week.games >= 4 && week.games <= 7, `${week.games}경기`);
+  assert.equal(week.w + week.l + week.t, week.games);
+  assert.equal(state.currentGame, null);
+  assert.equal(state.results.length, week.games, '내 경기 결과가 남는다');
+  assert.equal(writes, 1, '진행이 끝날 때 한 번만 저장');
+  assert.equal(saved().round, week.games);
+  assert.deepEqual(saved().quickReport, week);
+  const first = gameDate(1, 1, 140), last = gameDate(1, week.games, 140);
+  assert.ok(Date.UTC(last.year, last.month - 1, last.day) - Date.UTC(first.year, first.month - 1, first.day) < 7 * 86400000);
+
+  const month = quickPlay('month');
+  assert.match(month.reason, /4월 결산|이적|정규시즌/);
+  if (/결산/.test(month.reason)) assert.equal(state.monthReport.month, 4);
+
+  // 결정할 일까지는 월간 결산을 지나친다: 시즌이 끝나거나 이적 제안·요청·마감에서 멈춘다.
+  let guard = 0;
+  while (state.round < 140 && guard++ < 200) {
+    const r = quickPlay('decision');
+    assert.doesNotMatch(r.reason, /결산/);
+  }
+  assert.equal(state.round, 140);
+  assert.equal(quickPlay('week'), null, '정규시즌이 끝나면 진행하지 않는다');
+});
