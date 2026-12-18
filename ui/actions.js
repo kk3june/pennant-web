@@ -6,10 +6,9 @@ import { myAlignment, playPostseason, playRound, reportGame, startNextSeason, sy
 import { acquire, buyPlayer, releasePlayer } from '../market.js';
 import { listPlayer, marketTick, respondOffer, unlistPlayer } from '../transfer.js';
 import { makePromise } from '../morale.js';
-import { freshLeague, saveLeague } from '../save.js';
 import { DEFAULT_TACTICS, bunt, changePitcher, changeTactic, intentionalWalk, normalizeTactic, orderHitAndRun, steal, substitute, tacticLevel } from '../sim.js';
 import { persist, setSeasonLength, setStorageNotice, state, team, teams } from '../store.js';
-import { closeDialog, confirmImport, dismissDialog, exportLeague, importLeague, openDialog } from './dialog.js';
+import { closeDialog, confirmImport, dismissDialog, exportLeague, importLeague, openDialog, resetLeague } from './dialog.js';
 import { ui } from './hooks.js';
 import { goBack, navigate } from './routes.js';
 import { closeSheet, openSheet, resetSheet, sheetOpen } from './sheet.js';
@@ -188,7 +187,7 @@ export const ACTIONS = {
   reset: () => { stop(); openDialog({ kind: 'reset', returnFocus: '[data-action="reset"]' }); },
   'dialog-cancel': () => closeDialog(),
   'import-confirm': () => confirmImport(),
-  'reset-confirm': () => { stop(); saveLeague(localStorage, freshLeague()); window.location.reload(); }
+  'reset-confirm': () => { stop(); resetLeague(); }
 };
 const REVEAL_FIRST = new Set(['steal', 'bunt', 'ibb', 'hit-and-run', 'live-tactic', 'continue']);
 

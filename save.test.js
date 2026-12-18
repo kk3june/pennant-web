@@ -113,7 +113,7 @@ test('기록 파일이 아니거나 구조가 다르거나 화면에 코드를 �
   check(kit, /허용되지 않는/);
   const key = good(); key.stats['<b>'] = {};
   check(key, /허용되지 않는/);
-  assert.match(parseImport('x'.repeat(6 * 1024 * 1024), 8).error, /너무 크거나/);
+  assert.match(parseImport('x'.repeat(21 * 1024 * 1024), 8).error, /너무 크거나/);
 });
 
 test('앱에서 기록을 불러오면 확인 후 지금 기록을 백업하고 바꾼다', async () => {
@@ -146,6 +146,7 @@ test('앱에서 기록을 불러오면 확인 후 지금 기록을 백업하고 
   assert.match(root.innerHTML, /이 기록을 불러올까요\?/);
   assert.match(root.innerHTML, /시즌 3/);
   click('import-confirm');
+  await new Promise(r => setTimeout(r));
   assert.equal(reloaded, 1);
   assert.equal(map.get(BACKUP_KEY), before);
   assert.equal(JSON.parse(map.get(SAVE_KEY)).teamId, 6);

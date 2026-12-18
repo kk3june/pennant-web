@@ -46,6 +46,7 @@ test('새 구단 시작은 게임 안 확인 창을 거치고 취소하면 기�
   assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).teamId, 3);
   click('reset');
   click('reset-confirm');
+  await new Promise(r => setTimeout(r));
   assert.equal(reloaded, 1);
   assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).teamId, null);
 });

@@ -117,4 +117,19 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   assert.deepEqual(next.monthReports, [], '새 시즌은 월별 기록을 비운다');
   assert.deepEqual(next.traitsKnown, season.traitsKnown, '알아낸 특성은 다음 시즌에도 남는다');
   assert.match(root.innerHTML, /다음 경기 4월 1일\(목\)/, '2027년 4월 1일은 목요일');
+  // 지난 시즌은 보관함(테스트에서는 localStorage 대체 경로)에 한 덩어리로 남고, 진행 중 세이브의 대기열은 비워진다.
+  await new Promise(r => setTimeout(r));
+  const record = JSON.parse(storage.get('pennant-season-1'));
+  assert.equal(record.season, 1);
+  assert.equal(record.games, 28);
+  assert.equal(record.teamId, 4);
+  assert.equal(record.results.length, 28);
+  assert.equal(record.monthReports.length, 6);
+  assert.deepEqual(record.standings, season.standings);
+  for (const [id, line] of Object.entries(season.stats)) assert.deepEqual(record.players[id]?.stats, line, id);
+  assert.equal(record.players[young.id].ratings.power, grown.power, '시즌 끝 능력치(나이 들기 전)');
+  assert.equal(record.players[young.id].age, grown.age);
+  assert.equal(record.gains[young.id].power, season.training.gains.filter(g => g.id === young.id && g.key === 'power').length);
+  assert.ok(record.postseason.champion !== undefined);
+  assert.equal(saved().archivePending, undefined);
 });

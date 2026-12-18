@@ -115,13 +115,14 @@ export function saveLeague(storage, state) {
 }
 
 export const EXPORT_FORMAT = 'pennant-save';
-export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+// 지난 시즌 보관함까지 담으므로 넉넉히 잡는다(시즌당 수십 KB).
+export const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
 
-// 내보낼 파일 내용과 파일 이름을 만든다.
-export function exportSave(state, now = new Date()) {
+// 내보낼 파일 내용과 파일 이름을 만든다. seasons: 지난 시즌 보관함(archive.js)의 기록.
+export function exportSave(state, now = new Date(), seasons = []) {
   const club = state.teamId === null ? 'no-club' : `club${state.teamId}`;
   const stamp = now.toISOString().slice(0, 10);
-  const text = JSON.stringify({ format: EXPORT_FORMAT, exportedAt: now.toISOString(), save: state });
+  const text = JSON.stringify({ format: EXPORT_FORMAT, exportedAt: now.toISOString(), save: state, seasons });
   return { text, filename: `pennant-season${state.season ?? 1}-${club}-${stamp}.json` };
 }
 
@@ -152,7 +153,9 @@ export function parseImport(text, teamCount) {
   const teamIdOk = data.teamId === null || (Number.isInteger(data.teamId) && data.teamId >= 0 && data.teamId < teamCount);
   const standingsOk = Array.isArray(data.standings) && data.standings.length === teamCount;
   if (!teamsOk || !teamIdOk || !standingsOk) return { error: '기록 파일의 구단 정보가 올바르지 않습니다.' };
-  if (unsafeValue(data)) return { error: '기록 파일에 허용되지 않는 내용이 있습니다.' };
+  const seasons = file?.format === EXPORT_FORMAT ? (file.seasons ?? []) : [];
+  if (!Array.isArray(seasons) || !seasons.every(r => r && typeof r === 'object' && Number.isInteger(r.season))) return { error: '기록 파일의 지난 시즌 기록이 올바르지 않습니다.' };
+  if (unsafeValue(data) || unsafeValue(seasons)) return { error: '기록 파일에 허용되지 않는 내용이 있습니다.' };
   const club = data.teamId === null ? null : data.teams[data.teamId];
-  return { data, summary: { season: data.season ?? 1, round: data.round ?? 0, clubName: club ? club.name : null } };
+  return { data, seasons, summary: { season: data.season ?? 1, round: data.round ?? 0, clubName: club ? club.name : null } };
 }

@@ -11,7 +11,8 @@ import { applyGameMorale } from './morale.js';
 import { closeListings, ensureOffers, marketTick } from './transfer.js';
 import { freshLeague } from './save.js';
 import { benchPlayers, createGame, fatigueLimit, finishGame, secondBaseStealChance, simulateGame, stepGame } from './sim.js';
-import { persist, schedule, setSeasonLength, state, team, teams } from './store.js';
+import { archiveSeason, flushArchive, persist, schedule, setSeasonLength, state, team, teams } from './store.js';
+import { buildSeasonArchive } from './archive.js';
 
 export const GOALS = {
   winrate: { text: '5할 승률 이상', check: rec => rec.w >= rec.l },
@@ -142,6 +143,8 @@ export function playPostseason() {
 
 export function startNextSeason() {
   if (state.currentGame || state.round !== schedule.length || state.postseason?.stage !== 'done') return;
+  // 시즌 기록은 나이·능력치가 바뀌고 기록을 비우기 전에 묶어 둔다.
+  archiveSeason(buildSeasonArchive(state, teams));
   const rows = rankRows();
   const ps = state.postseason;
   state.history.unshift({ season: state.season, rank: rows.findIndex(t => t.id === state.teamId) + 1,
@@ -180,6 +183,7 @@ export function startNextSeason() {
   state.standings = freshLeague().standings;
   state.pitcherId = team(state.teamId).pitchers[0].id;
   persist();
+  flushArchive();
 }
 
 export function seasonBlocker() {
