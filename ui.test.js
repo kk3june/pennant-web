@@ -43,9 +43,9 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
   assert.match(root.innerHTML, /오늘의 타순/);
   assert.match(root.innerHTML, /\d+세/);
   assert.match(root.innerHTML, /선수단 사기 · /);
-  assert.equal(root.innerHTML.match(/title="사기 /g).length >= 17, true);
+  assert.equal(root.innerHTML.match(/title="사기 /g).length >= 25, true);
   assert.match(root.innerHTML, /팀 능력치/);
-  assert.equal(root.innerHTML.match(/class="player-card /g).length, 17);
+  assert.equal(root.innerHTML.match(/class="player-card /g).length, 25);
   assert.match(root.innerHTML, /후보 선수/);
   listeners.change({ target: { dataset: { bench: 't0h11' }, value: '8' } });
   assert.equal(JSON.parse(storage.get('pennant-mvp-v1')).lineup[8], 't0h11');

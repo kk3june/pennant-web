@@ -9,11 +9,12 @@ import { simulateAtBat } from './sim.js';
 export const PAST_SEASONS = 3;
 const FIRST_PRO_AGE = 20;
 // 출전량과 상대 투수는 지금 경기 엔진이 만드는 시즌에 맞춘다: 주전은 모든 경기에 나가 경기당 약 4.4타석,
-// 후보는 시즌 약 60타석, 투수는 구단 투수가 팀의 타자 수(경기당 약 39명)를 나눠 상대한다(선발 로테이션이 대부분).
-// 실제 경기의 투수는 지치며 던지므로 평균 투수의 구위·제구를 FATIGUE만큼 낮춘다.
+// 후보는 시즌 약 60타석, 투수는 팀의 타자 수(경기당 약 39명)를 선발 5명이 대부분, 불펜이 나머지를 나눠 상대한다
+// (선발 한 경기 약 25명, 구원 한 경기 약 4.5명). 실제 경기의 투수는 조금 지친 채로도 던지므로 구위·제구를 FATIGUE만큼 낮춘다.
 const PLATE = { starter: 4.4, bench: 0.42 };
 const TEAM_FACED = 39;
-const FATIGUE = 6;
+const FATIGUE = 3;
+const PER_GAME = { rotation: 25, bullpen: 4.5 };
 
 // 그 나이에서 한 살 더 먹을 때 능력치 하나가 얼마나 바뀌었는지(성장은 잠재력만큼, 30대는 하락)
 function yearChange(p, age) {
@@ -81,7 +82,7 @@ function pitcherSeason(p, hitter, random, rotation, games, staff) {
   const outs = against.ab - against.h;
   const runs = baseRuns({ ...against, outs });
   return {
-    games: Math.min(games, Math.round(faced / (rotation ? 11 : 5))),
+    games: Math.min(games, Math.round(faced / (rotation ? PER_GAME.rotation : PER_GAME.bullpen))),
     faced, outs, h: against.h, bb: against.bb, hr: against.hr, k: against.so,
     r: Math.round(runs), er: Math.round(runs * 0.92)
   };

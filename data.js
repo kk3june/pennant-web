@@ -79,6 +79,21 @@ export function createTeams() {
     position: role.position, bench: role.label,
     ...Object.fromEntries(Object.entries(role.ratings).map(([key, [low, high]]) => [key, between(low, high)]))
   })));
+  // 투수진: 선발 4명에 선발 1명과 불펜 7명을 더해 12명(선발 5명·불펜 7명). 불펜은 체력이 낮고 구위·제구의 폭이 넓다.
+  const staff = rng(7331);
+  const pick = (low, high) => low + Math.floor(staff() * (high - low + 1));
+  const pitcherName = () => surnames[Math.floor(staff() * surnames.length)] + given[Math.floor(staff() * given.length)];
+  for (const club of clubs) {
+    const base = club.pitchers.length;
+    club.pitchers.push(...Array.from({ length: 8 }, (_, i) => {
+      const starter = i === 0;
+      return {
+        id: `t${club.id}p${base + i}`, name: pitcherName(), hand: staff() < .3 ? 'left' : 'right', left: pick(40, 80), right: pick(40, 80),
+        stuff: starter ? pick(48, 80) : pick(50, 84), control: starter ? pick(46, 82) : pick(42, 78),
+        breaking: pick(40, 82), composure: pick(40, 82), stamina: starter ? pick(55, 85) : pick(30, 52), age: pick(21, 35)
+      };
+    }));
+  }
   const money = rng(4421);
   for (const club of clubs) {
     for (const p of [...club.hitters, ...club.pitchers]) p.salary = salaryFor(p);

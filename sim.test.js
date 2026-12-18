@@ -154,7 +154,7 @@ test('시즌이 끝나면 젊은 선수는 성장하고 노장은 하락하거�
     for (const p of teams.flatMap(t => [...t.hitters, ...t.pitchers])) p.age = p.id.endsWith('0') || p.id.endsWith('1') ? 21 : 33;
     const changes = developPlayers(teams, {}, 2, seed);
     for (const c of changes.filter(c => c.kind === 'develop')) (c.age <= 22 ? young : old).push(c.delta);
-    assert.ok(teams.every(t => t.hitters.length === 13 && t.pitchers.length === 4));
+    assert.ok(teams.every(t => t.hitters.length === 13 && t.pitchers.length === 12));
   }
   const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
   assert.ok(mean(young) > 1.5);

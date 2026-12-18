@@ -20,7 +20,10 @@ function untilOffer(market, teams, mine, player) {
 
 test('매물 등록은 원치 않는 선수의 사기를 떨어뜨리고, 이적을 원하던 선수는 반긴다', () => {
   const { teams, mine, market } = setup();
-  const head = leaders(mine).find(p => p.position);
+  // 가장 좋은 타자를 나이와 연봉으로 라커룸 리더로 만든다(투수진이 커서 리더가 투수만 되는 경우를 피한다).
+  const head = best(mine);
+  Object.assign(head, { age: 32, salary: 14 });
+  assert.ok(leaders(mine).includes(head), '고참·고연봉 타자는 라커룸 리더');
   const others = [...mine.hitters, ...mine.pitchers].filter(p => p !== head);
   const before = others.map(p => p.mood ?? 55);
   assert.equal(listPlayer(market, mine, head).ok, true);
@@ -60,7 +63,10 @@ test('좋은 선수에게는 시세 근처의 제안이 들어오고, 약한 선
 
 test('수락하면 이적료를 받고 선수가 상대 구단으로 간다. 리더를 팔면 선수단 사기가 떨어진다', () => {
   const { teams, mine, market } = setup();
-  const head = leaders(mine).find(p => p.position);
+  // 가장 좋은 타자를 나이와 연봉으로 라커룸 리더로 만든다(투수진이 커서 리더가 투수만 되는 경우를 피한다).
+  const head = best(mine);
+  Object.assign(head, { age: 32, salary: 14 });
+  assert.ok(leaders(mine).includes(head), '고참·고연봉 타자는 라커룸 리더');
   listPlayer(market, mine, head);
   const [offer] = untilOffer(market, teams, mine, head);
   assert.ok(offer, '제안이 들어와야 한다');

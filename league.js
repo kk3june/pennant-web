@@ -75,9 +75,12 @@ export function recordPlayers(game) {
   }
 }
 
+// 투수 피로: 나온 투수는 상대한 타자 수에 몸 풀기 몫(APPEARANCE_LOAD)을 더해 쌓이고, 모두 경기마다 9씩 회복한다.
+// 선발(타자 25명 안팎)은 나흘쯤 쉬어야 풀리고, 구원 투수는 이틀 연투하면 지쳐(RELIEF_TIRED 이상) 하루 쉰다.
+export const APPEARANCE_LOAD = 10;
 export function applyLoad(game) {
   for (const [id, faced] of Object.entries(game.pitcherFaced)) {
-    state.load[id] = Math.min(24, Math.max(0, (state.load[id] ?? 0) + faced - 9));
+    state.load[id] = Math.min(24, Math.max(0, (state.load[id] ?? 0) + (faced ? faced + APPEARANCE_LOAD : 0) - 9));
   }
 }
 

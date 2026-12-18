@@ -1,11 +1,25 @@
-// 선수단 인원 규칙: 그룹(타자·투수)별 최소·최대 인원과 전체 최대 인원. 범위 안에서는 인원이 자유롭게 바뀐다.
-export const ROSTER = { hitters: { min: 10, max: 16 }, pitchers: { min: 4, max: 9 }, total: 24 };
+// 선수단 인원 규칙: 그룹(타자·투수)별 최소·최대 인원과 전체 최대 인원(1군 등록 28명). 범위 안에서는 인원이 자유롭게 바뀐다.
+// 구단은 보통 타자 13명, 투수 12명(선발 5명과 불펜 7명)이다.
+export const ROSTER = { hitters: { min: 10, max: 16 }, pitchers: { min: 9, max: 15 }, total: 28 };
 export const GROUP_NAMES = { hitters: '타자', pitchers: '투수' };
 
 // 선발 로테이션은 투수 명단 앞쪽 다섯 명이고, 나머지는 불펜이다.
 export const ROTATION_SIZE = 5;
 export const rotationOf = club => club.pitchers.slice(0, ROTATION_SIZE);
 export const inBullpen = (club, p) => club.pitchers.indexOf(p) >= ROTATION_SIZE;
+
+// 불펜 역할: 로테이션 밖 투수를 구위·제구·위기관리로 줄 세워 가장 좋은 투수가 마무리, 다음 두 명이 필승조, 나머지는 추격조.
+const reliefValue = p => p.stuff * 0.45 + p.control * 0.3 + p.composure * 0.25;
+export function bullpenRoles(club) {
+  const pen = club.pitchers.slice(ROTATION_SIZE).sort((a, b) => reliefValue(b) - reliefValue(a));
+  return { closer: pen[0] ?? null, setup: pen.slice(1, 3), others: pen.slice(3) };
+}
+
+export function reliefRole(club, p) {
+  if (!inBullpen(club, p)) return null;
+  const { closer, setup } = bullpenRoles(club);
+  return p === closer ? '마무리' : setup.includes(p) ? '필승조' : '추격조';
+}
 
 export const rosterSize = club => club.hitters.length + club.pitchers.length;
 

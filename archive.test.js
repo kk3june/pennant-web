@@ -57,5 +57,5 @@ test('144경기 시즌을 끝까지 치러도 진행 중 세이브와 시즌 보
   const saveKB = storage.map.get('pennant-mvp-v1').length / 1024;
   const archiveKB = JSON.stringify(buildSeasonArchive(state, state.teams)).length / 1024;
   assert.ok(saveKB < 200, `진행 중 세이브 ${saveKB.toFixed(0)}KB`);
-  assert.ok(archiveKB < 80, `시즌 보관 기록 ${archiveKB.toFixed(0)}KB`);
+  assert.ok(archiveKB < 100, `시즌 보관 기록 ${archiveKB.toFixed(0)}KB`);
 });

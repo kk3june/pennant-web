@@ -198,3 +198,16 @@ test('예전 8구단 세이브: 시작 전이면 바로 10구단 144경기로, �
   assert.equal(old.seasonLength, 14, '길이가 없던 옛 세이브는 14경기였다');
   assert.equal(old.nextSeasonLength, 144);
 });
+
+test('투수가 4명뿐이던 예전 구단은 불러올 때 선발 5명·불펜 7명이 되도록 새 투수를 더하고, 늘어난 연봉 때문에 시즌을 막지 않는다', () => {
+  const old = migrate(null);
+  for (const club of old.teams) club.pitchers = club.pitchers.slice(0, 4);
+  const state = migrate(old);
+  for (const club of state.teams) {
+    assert.equal(club.pitchers.length, 12, club.name);
+    const ids = club.pitchers.map(p => p.id);
+    assert.equal(new Set(ids).size, ids.length);
+    const pay = [...club.hitters, ...club.pitchers].reduce((sum, p) => sum + p.salary, 0);
+    assert.ok(pay <= club.finance.operating + 0.1, `${club.name} 연봉 ${pay.toFixed(1)} / 운영 ${club.finance.operating}`);
+  }
+});

@@ -15,7 +15,7 @@ test('요구 연봉은 능력 기준 연봉에 활약 보너스를 더하고 최
 test('협상 제안에 따라 사기가 오르내리고 나쁜 상태가 이어지면 이적을 요청한다', () => {
   const [club] = createTeams();
   startNegotiation(club, {});
-  assert.equal(pendingContracts(club).length, 17);
+  assert.equal(pendingContracts(club).length, 25);
   const [a, b, c] = club.hitters;
   for (const p of [a, b, c]) p.contract.demand = Math.round((p.contract.previous + 3) * 10) / 10;
   negotiate(a, 'accept', rng(1));
@@ -29,7 +29,7 @@ test('협상 제안에 따라 사기가 오르내리고 나쁜 상태가 이어�
   assert.equal(c.mood, 10);
   assert.equal(c.transferRequest, true);
   assert.equal(negotiate(c, 'accept', rng(1)), false);
-  assert.equal(pendingContracts(club).length, 14);
+  assert.equal(pendingContracts(club).length, 22);
   const offer = offersFor(club.hitters[4]);
   assert.ok(offer.compromise >= Math.min(offer.accept, offer.freeze) && offer.compromise <= Math.max(offer.accept, offer.freeze));
 });

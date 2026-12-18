@@ -129,7 +129,8 @@ export function releasePlayer(market, club, playerId) {
 // CPU 구단은 오프시즌에 그룹별로 먼저 가장 약한 선수보다 확실히 나은 FA와 맞바꾸고,
 // 그래도 목표 인원보다 적고 자리가 있으면 그룹 평균 이상인 FA를 한 명 더 영입한다. 모두 예산 안에서.
 // (약한 투수를 머릿수로만 채우면 그 투수가 불펜에서 던져 실점이 늘어나므로 평균 이상만 더한다.)
-const CPU_DEPTH = { hitters: 13, pitchers: 5 };
+// CPU 구단이 채우려는 인원: 타자 13명, 투수 12명(선발 5명·불펜 7명)
+const CPU_DEPTH = { hitters: 13, pitchers: 12 };
 export function cpuSignings(market, clubs, managedId) {
   const poolOf = group => market.freeAgents.filter(p => groupOf(p) === group).sort((a, b) => playerOverall(b) - playerOverall(a));
   for (const club of clubs.filter(c => c.id !== managedId)) {

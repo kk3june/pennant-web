@@ -58,6 +58,13 @@ export function migrate(saved) {
     Object.assign(club, { name, short, city, color, kit: { ...kit }, alt: { ...alt } });
     // 후보 선수가 없던 예전 기록(타자 9명)만 기본 후보로 채운다. 지금은 인원이 바뀔 수 있으므로 최소 인원보다 적을 때만.
     if (club.hitters.length < ROSTER.hitters.min) club.hitters.push(...defaultTeams[club.id].hitters.slice(club.hitters.length));
+    // 투수가 4명뿐이던 예전 구단은 기본 투수진(선발 5명·불펜 7명)이 되도록 새 투수를 더한다.
+    if (club.pitchers.length < ROSTER.pitchers.min) {
+      const have = new Set(club.pitchers.map(p => p.id));
+      club.pitchers.push(...defaultTeams[club.id].pitchers.filter(p => !have.has(p.id)).slice(0, defaultTeams[club.id].pitchers.length - club.pitchers.length));
+      // 늘어난 연봉 때문에 시즌을 못 시작하는 일이 없게, 넘치면 운영재정을 연봉 총액보다 조금 높게 올린다.
+      if (club.finance) fitPayroll(club, rng(4600 + club.id));
+    }
     for (const p of [...club.hitters, ...club.pitchers]) p.salary ??= salaryFor(p);
     if (!club.finance || club.finance.cash !== undefined) {
       club.finance = { ...defaultTeams[club.id].finance, ...(club.finance ? { revenue: club.finance.revenue, operating: club.finance.budget, transfer: club.finance.cash } : {}) };

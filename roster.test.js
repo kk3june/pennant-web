@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTeams, makeFreeAgents, playerOverall } from './data.js';
 import { PRICE, cpuSignings, buyPlayer, buyPrice, lockedThisWindow, releasePlayer, severance } from './market.js';
-import { ROSTER, ROTATION_SIZE, assignNumbers, canLose, hasRoom, rosterProblem, rotationOf } from './roster.js';
+import { ROSTER, ROTATION_SIZE, assignNumbers, bullpenRoles, canLose, hasRoom, inBullpen, reliefRole, rosterProblem, rotationOf } from './roster.js';
 import { migrate } from './save.js';
-import { createGame, nextPitcher } from './sim.js';
+import { changePitcher, createGame, nextPitcher } from './sim.js';
 
 const freshMarket = () => ({ season: 1, freeAgents: makeFreeAgents(1), log: [] });
 const rich = clubs => { for (const c of clubs) { c.finance.operating = 999; c.finance.transfer = 500; } };
@@ -18,7 +18,7 @@ test('자리가 있으면 아무도 내보내지 않고 FA와 다른 구단 선�
   const funds = mine.finance.transfer;
   const r = buyPlayer(market, teams, mine, agent.id);
   assert.equal(r.ok, true, r.message);
-  assert.equal(mine.pitchers.length, 5);
+  assert.equal(mine.pitchers.length, 13);
   assert.ok(!market.freeAgents.includes(agent));
   assert.equal(mine.finance.transfer, Math.round((funds - agent.salary * PRICE.signing) * 10) / 10);
 
@@ -46,8 +46,8 @@ test('최대·최소 인원을 넘지 않는다', () => {
   assert.equal(hasRoom(mine, 'pitchers'), false);
   assert.match(buyPlayer(market, teams, mine, 'fa-extra').message, /자리가 없습니다/);
   // 최소 인원인 구단은 팔지 않는다.
-  const short = teams.find(c => c !== mine && c.pitchers.length === ROSTER.pitchers.min);
-  assert.ok(short);
+  const short = teams[2];
+  short.pitchers.splice(ROSTER.pitchers.min);
   const buyer = teams.find(c => c !== mine && c !== short);
   assert.match(buyPlayer(market, teams, buyer, short.pitchers[0].id).message, /팔지 않습니다/);
   // 최소 인원 아래로는 방출할 수 없다.
@@ -88,7 +88,7 @@ test('앞 다섯 명이 선발 로테이션이고, 경기 중 교체는 불펜 �
   game.pitcherFaced[game.pitcherIds[home.id]] = 200;
   game.inning = 7;
   const reliever = nextPitcher(game, home);
-  assert.equal(home.pitchers.indexOf(reliever), ROTATION_SIZE);
+  assert.ok(inBullpen(home, reliever), '불펜 투수가 올라온다');
 });
 
 test('CPU 구단은 약한 투수를 더 나은 FA와 맞바꾸고, 투수가 모자라면 그룹 평균 이상인 FA를 한 명 더한다', () => {
@@ -99,11 +99,12 @@ test('CPU 구단은 약한 투수를 더 나은 FA와 맞바꾸고, 투수가 �
   const ace = n => ({ ...base, id: `fa-ace${n}`, stuff: 90, control: 90, breaking: 90, composure: 90 });
   const scrub = { ...base, id: 'fa-scrub', stuff: 30, control: 30, breaking: 30, composure: 30 };
   market.freeAgents.push(ace(1), ace(2), scrub);
+  for (const club of teams) club.pitchers.splice(11);
   cpuSignings(market, teams, 0);
   const signed = teams.find(c => c.pitchers.some(p => p.id === 'fa-ace1'));
   assert.ok(signed, '좋은 FA 투수는 데려간다');
   assert.ok(signed.pitchers.some(p => p.id === 'fa-ace2'), '맞바꾼 뒤에도 투수가 모자라면 한 명 더 영입한다');
-  assert.equal(signed.pitchers.length, 5);
+  assert.equal(signed.pitchers.length, 12);
   assert.ok(teams.every(c => !c.pitchers.some(p => p.id === 'fa-scrub')), '약한 투수로 머릿수를 채우지 않는다');
 });
 
@@ -154,4 +155,35 @@ test('등번호가 없던 세이브는 지금 보이던 번호(명단 순서)를
   const club = migrate(old).teams[0];
   assert.deepEqual(club.hitters.map(p => p.number), club.hitters.map((_, i) => i + 1));
   assert.deepEqual(club.pitchers.map(p => p.number), club.pitchers.map((_, i) => 21 + i));
+});
+
+test('불펜: 가장 좋은 구원이 마무리, 다음 둘이 필승조. 9회 1~3점 리드는 마무리, 7~8회 접전은 필승조, 연투로 지친 투수는 쉬게 한다', () => {
+  const [home, away] = createTeams();
+  const { closer, setup, others } = bullpenRoles(home);
+  assert.equal(1 + setup.length + others.length, home.pitchers.length - ROTATION_SIZE);
+  assert.equal(reliefRole(home, closer), '마무리');
+  assert.equal(reliefRole(home, home.pitchers[0]), null);
+  const tiredStarter = (inning, homeScore, awayScore, load = {}) => {
+    const game = createGame(home, away, { seed: 5, managedTeamId: away.id, load });
+    game.inning = inning; game.half = 'top';
+    game.score[home.id] = homeScore; game.score[away.id] = awayScore;
+    game.pitcherFaced[game.pitcherIds[home.id]] = 200;
+    return nextPitcher(game, home);
+  };
+  assert.equal(tiredStarter(9, 4, 2), closer, '9회 2점 리드');
+  assert.ok(setup.includes(tiredStarter(8, 3, 3)), '8회 동점');
+  assert.ok(others.includes(tiredStarter(4, 1, 7)), '초반 큰 점수 차');
+  assert.notEqual(tiredStarter(9, 4, 2, { [closer.id]: 12 }), closer, '연투로 지친 마무리는 쉰다');
+});
+
+test('사용자 구단도 직접 교체하지 않은 경기에서는 자동으로 투수를 바꾸고, 직접 바꾸면 그 경기는 맡긴다', () => {
+  const [home, away] = createTeams();
+  const game = createGame(home, away, { seed: 7, managedTeamId: home.id });
+  game.inning = 6;
+  game.pitcherFaced[game.pitcherIds[home.id]] = 200;
+  assert.ok(inBullpen(home, nextPitcher(game, home)), '지친 선발을 자동으로 내린다');
+  const pick = home.pitchers[ROTATION_SIZE + 3];
+  changePitcher(game, home, pick.id, true);
+  game.pitcherFaced[pick.id] = 200;
+  assert.equal(nextPitcher(game, home), pick, '직접 바꾼 경기는 사용자에게 맡긴다');
 });

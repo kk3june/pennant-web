@@ -1,4 +1,4 @@
-import { inBullpen } from './roster.js';
+import { bullpenRoles, inBullpen } from './roster.js';
 import { alignDefense, fieldValue } from './fielding.js';
 import { traitShift } from './traits.js';
 // 눈금 전술(batting·pitching·approach·running)은 -3~+3 정수다. 0이 기본이고 양 끝으로 갈수록 효과와 부작용이 함께 커진다.
@@ -30,7 +30,7 @@ export function normalizeTactic(group, value) {
 }
 
 export function fatigueLimit(pitcher, load = {}) {
-  return Math.round(18 + (pitcher.stamina - 60) / 4) - (load[pitcher.id] ?? 0);
+  return Math.round(22 + (pitcher.stamina - 60) / 4) - (load[pitcher.id] ?? 0);
 }
 
 export function resolvePlan(game, teamId, player, group, rival) {
@@ -311,13 +311,17 @@ function closeHalf(game) {
   }
 }
 
-export function changePitcher(game, team, pitcherId) {
+// manual: 사용자가 직접 바꾼 교체. 그 경기의 남은 투수 교체는 사용자에게 맡긴다(자동 교체를 멈춘다).
+export function changePitcher(game, team, pitcherId, manual = false) {
   if (game.finished || ![game.homeId, game.awayId].includes(team.id)) return false;
   if (!team.pitchers.some(p => p.id === pitcherId) || game.removedPitchers[team.id].includes(pitcherId)) return false;
   const previous = game.pitcherIds[team.id];
   if (previous === pitcherId) return false;
   game.removedPitchers[team.id].push(previous);
   game.pitcherIds[team.id] = pitcherId;
+  game.entered ??= {};
+  game.entered[pitcherId] = halfKey(game);
+  if (manual) { game.manualPitching ??= {}; game.manualPitching[team.id] = true; }
   game.decisions.push({ afterEvent: game.events.length, teamId: team.id, kind: 'pitcher', value: pitcherId });
   return true;
 }
@@ -394,13 +398,41 @@ export function stealSecond(game, offense) {
   return steal(game, offense, 1);
 }
 
+const halfKey = game => `${game.inning}-${game.half}`;
+// 반 이닝의 첫 타석인지(앞선 기록이 없거나 다른 반 이닝의 것)
+const halfStart = game => { const last = game.events.at(-1); return !last || last.inning !== game.inning || last.half !== game.half; };
+
+// 투수 교체(CPU 구단, 그리고 사용자가 직접 교체하지 않은 경기의 사용자 구단).
+// 선발은 지칠 때까지(6회 전에는 조금 더) 던지고, 구원 투수는 한 이닝을 맡거나 지치면 내려간다.
 export function nextPitcher(game, team) {
   const current = team.pitchers.find(p => p.id === game.pitcherIds[team.id]);
+  if (team.id === game.managedTeamId && game.manualPitching?.[team.id]) return current;
   const over = game.pitcherFaced[current.id] - fatigueLimit(current, game.load);
-  if (team.id === game.managedTeamId || over <= 0 || (game.inning < 6 && over <= CPU.earlyHookOver)) return current;
-  // 불펜 투수(로테이션 밖)부터 올린다. 불펜이 없으면 남은 투수 중 명단 순서대로.
-  const pool = team.pitchers.filter(p => p !== current && !game.removedPitchers[team.id].includes(p.id));
-  return pool.find(p => inBullpen(team, p)) ?? pool[0] ?? current;
+  const starting = !game.removedPitchers[team.id].length;
+  const pull = starting
+    ? over > 0 && !(game.inning < 6 && over <= CPU.earlyHookOver)
+    : over > 0 || (halfStart(game) && game.entered?.[current.id] !== halfKey(game));
+  if (!pull) return current;
+  return chooseReliever(game, team, current) ?? current;
+}
+
+// 구원 투수 고르기: 9회 1~3점 앞서면 마무리, 7~8회 1점 뒤지거나 3점 앞선 접전이면 필승조, 그 밖에는 추격조.
+// 전날까지 많이 던져 지친 투수(RELIEF_TIRED 이상)는 되도록 쉬게 한다. 불펜이 없으면 남은 투수 중 덜 지친 투수.
+export const RELIEF_TIRED = 6;
+function chooseReliever(game, team, current) {
+  const removed = game.removedPitchers[team.id];
+  const available = team.pitchers.filter(p => p !== current && !removed.includes(p.id));
+  if (!available.length) return null;
+  const load = p => game.load?.[p.id] ?? 0;
+  const pen = available.filter(p => inBullpen(team, p));
+  if (!pen.length) return [...available].sort((a, b) => load(a) - load(b))[0];
+  const other = game.homeId === team.id ? game.awayId : game.homeId;
+  const lead = game.score[team.id] - game.score[other];
+  const { closer, setup } = bullpenRoles(team);
+  const want = game.inning >= 9 && lead >= 1 && lead <= 3 ? [closer] : game.inning >= 7 && lead >= -1 && lead <= 3 ? setup : [];
+  const rested = p => load(p) < RELIEF_TIRED;
+  const middle = pen.filter(p => p !== closer && !setup.includes(p)).sort((a, b) => load(a) - load(b));
+  return [...want.filter(p => pen.includes(p) && rested(p)), ...middle.filter(rested), ...pen.filter(rested), ...[...pen].sort((a, b) => load(a) - load(b))][0];
 }
 
 function beginAtBat(game, home, away) {

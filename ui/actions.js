@@ -249,5 +249,5 @@ export function onChange(e) {
     save();
   }
   if (target.name === 'starter') { state.pitcherId = target.value; save(); }
-  if (target.id === 'live-pitcher') { stop(); changePitcher(state.currentGame, team(state.teamId), target.value); save(); }
+  if (target.id === 'live-pitcher') { stop(); changePitcher(state.currentGame, team(state.teamId), target.value, true); save(); }
 }

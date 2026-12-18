@@ -1,4 +1,4 @@
-import { ROTATION_SIZE, inBullpen } from '../roster.js';
+import { ROTATION_SIZE, inBullpen, reliefRole } from '../roster.js';
 import { playerOverall } from '../data.js';
 import { FIELD_POSITIONS, LINEUP_POSITIONS, POSITION_NAMES, alignDefense, fieldValue, positionOf } from '../fielding.js';
 import { money } from '../format.js';
@@ -45,7 +45,7 @@ export function playerCard(p, index, mine, bench = false) {
   const starter = p.id === state.pitcherId;
   const align = p.position && !bench ? lineupAlignment(mine) : null;
   const pos = align ? positionOf(align, p.id) : null;
-  const staffRole = !p.position && (inBullpen(mine, p) ? '불펜' : `로테이션 ${index + 1}`);
+  const staffRole = !p.position && (inBullpen(mine, p) ? `불펜 · ${reliefRole(mine, p)}` : `로테이션 ${index + 1}`);
   const role = bench ? `후보 · ${p.bench ?? p.position}` : p.position ? `${index + 1}번 · ${pos ?? p.position}` : starter ? `오늘 선발 · ${staffRole}` : staffRole;
   return `<article class="player-card ${starter ? 'starter' : ''}" style="--club:${mine.color}">
     <header>
