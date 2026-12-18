@@ -114,7 +114,6 @@ table { border-collapse: collapse; width: 100%; }
 @keyframes cam-out { from { transform: translate(-45%, -79.2%) scale(1.9); } }
 .ball-shadow { fill: #06120c; opacity: 0; offset-rotate: 0deg; animation: shadow-run .48s .24s linear both; }
 @keyframes shadow-run { 0% { opacity: 0; offset-distance: 0%; } 10%, 90% { opacity: .5; } 100% { opacity: 0; offset-distance: 100%; } }
-.wall-ad { font-size: 5px; font-weight: 800; fill: #fff; letter-spacing: .08em; opacity: .9; }
 .board-inning { font-size: 4.6px; font-weight: 800; fill: #f0c552; }
 .board-team { font-size: 6px; font-weight: 800; fill: #e7e8d9; }
 .board-score { font-size: 7px; font-weight: 900; fill: #fff; }
@@ -141,9 +140,19 @@ table { border-collapse: collapse; width: 100%; }
 .sprite-route { offset-rotate: 0deg; offset-distance: 100%; animation: run-bases .63s .21s linear both; }
 .sprite-route:has(.runner-exit) { animation: run-bases .63s .21s linear both, runner-exit .91s linear both; }
 /* 도루 실패 주자는 태그되고 OUT 도장이 찍힌 뒤에 사라진다. */
-.sprite-route:has(.caught-exit) { animation: run-bases .63s .21s linear both, caught-exit .4s 1.5s linear both; }
+.sprite-route:has(.caught-exit) { animation-name: run-bases, caught-exit; animation-timing-function: linear; animation-fill-mode: both; }
 @keyframes caught-exit { to { opacity: 0; } }
-.field-ball { fill: #fff4cc; stroke: #e7ae64; stroke-width: 1; offset-rotate: 0deg; }
+.field-ball { offset-rotate: 0deg; }
+.ball-size, .ball-spin { transform-box: fill-box; transform-origin: center; }
+.ball-body { fill: #fbfaf4; stroke: #8b8f8a; stroke-width: .35; }
+.ball-seam { fill: none; stroke: #d2352b; stroke-width: .55; stroke-linecap: round; }
+.ball-spin { animation: ball-spin .18s linear infinite; }
+@keyframes ball-spin { to { rotate: 360deg; } }
+/* 투구: 카메라(포수 뒤) 쪽으로 다가오며 커지고, 미트에 들어가면 사라진다. */
+.ball-pitch { animation-name: pitch-flight !important; }
+@keyframes pitch-flight { 0% { opacity: 0; offset-distance: 0%; } 8%, 92% { opacity: 1; } 100% { opacity: 0; offset-distance: 100%; } }
+.ball-pitch .ball-size { animation: pitch-grow linear both; animation-duration: inherit; animation-delay: inherit; }
+@keyframes pitch-grow { from { scale: .7; } to { scale: 1.5; } }
 .ball-pitch { animation: ball-flight .24s linear both; }
 .sprite-route:is([data-role="fielder"], [data-role="pitcher"]) { animation-duration: .47s; animation-delay: .24s; }
 .ball-throw { animation: ball-flight .24s .58s linear both; }
@@ -164,6 +173,7 @@ table { border-collapse: collapse; width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   .field *, .field .cam, .field-result-pop, .pitch-tag-pop { animation: none !important; }
   .call-pop { opacity: 1 !important; }
+  .ball-spin { animation: none; }
   .field-ball, .ball-trail, .sprite-route:has(.runner-exit), .sprite-route:has(.caught-exit) { display: none; }
 }
 .field-caption { position: absolute; bottom: 13px; left: 16px; padding: 5px 9px; background: #13241fc9; border-radius: 4px; color: #e7e8d9; font-size: 11px; font-weight: 700; }

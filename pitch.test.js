@@ -88,3 +88,26 @@ test('아슬아슬한 판정: 병살은 2루와 1루에서 아웃 도장, 도루
   assert.ok(from < call.at && call.at < to);
   assert.ok(slowExtraMs(steal) > 500 && resultDelay(steal) >= 2400 + slowExtraMs(steal));
 });
+
+test('송구 아웃: 단타에 1루 주자가 3루에서, 2루 주자가 홈에서 태그 아웃되고, 외야 뜬공은 그쪽 외야수가 잡는다', async () => {
+  const { closeCalls, defensivePlay, playTimeline, relayThrows, thrownOut, PLAY_TIME } = await import('./views/field.js');
+  const ev = (outcome, extra = {}) => ({ outcome, beforeBases: ['a', null, null], bases: ['b', null, null], runs: 0, pitchTypes: [['FF', 145]], pitches: 'X', hitX: 150, ...extra });
+  const third = ev('1B', { note: 'a 3루에서 아웃', outs: 1 });
+  assert.deepEqual(thrownOut(third), { from: 1, to: 3 });
+  const t = playTimeline(third);
+  const { relay, targets } = defensivePlay(third);
+  assert.match(relay, /L91 171$/, '3루로 던진다');
+  assert.ok(targets['3B']);
+  const [call] = closeCalls(third, relayThrows(third, relay, t.landed, t.throwTime), t);
+  assert.ok(!call.safe && call.tag && call.close);
+  assert.ok(call.at >= t.runStart + 2 * PLAY_TIME.base - 0.05, '주자가 3루에 닿을 때 태그');
+  assert.ok(t.end >= call.at, '장면은 태그가 끝날 때까지 이어진다');
+  assert.deepEqual(thrownOut(ev('1B', { beforeBases: [null, 'a', null], note: 'a 홈에서 아웃' })), { from: 2, to: 4 });
+  // 외야 뜬공: 공이 떨어지는 자리로 그쪽 외야수가 간다.
+  for (const [x, fielder] of [[80, 'LF'], [200, 'CF'], [320, 'RF']]) {
+    const play = defensivePlay(ev('FO', { hitX: x, hitY: 60 }));
+    const end = play.flight.match(/(-?[\d.]+) (-?[\d.]+)$/).slice(1).map(Number);
+    assert.equal(end[0], x);
+    assert.ok(Math.abs(play.targets[fielder][0] - x) < 1, `${x} → ${fielder}`);
+  }
+});
