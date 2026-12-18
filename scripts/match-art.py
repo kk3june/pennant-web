@@ -5,7 +5,7 @@
 
 art-src/match/의 원본(scripts/generate-match-art.sh)을 읽어 assets/match/에 저장한다.
 - field.png → field.webp (선수 없는 야구장 배경)
-- pitch·swing·catcher.png (자홍 배경, 파란 상의·모자의 동작 그림) → sprites.webp 한 장(칸 CELL_W×CELL_H를 가로로 이어 붙임)
+- pitch·swing·catcher·runner·fielder·throw.png (자홍 배경, 파란 상의·모자의 동작 그림) → sprites.webp 한 장(칸 CELL_W×CELL_H를 가로로 이어 붙임)
   파란 상의와 모자는 회색 명암으로 바꾸고, 그 자리를 sprites-jersey.webp·sprites-cap.webp(흰색=칠할 곳)로 따로 남긴다.
   화면에서 그 자리에 구단 색을 곱해 칠한다(views/sprite.js).
 칸 순서와 동작 이름은 views/sprite.js의 FRAMES와 맞춘다.
@@ -13,14 +13,14 @@ art-src/match/의 원본(scripts/generate-match-art.sh)을 읽어 assets/match/�
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC, OUT = ROOT / 'art-src' / 'match', ROOT / 'assets' / 'match'
-CELL_W, CELL_H, GROUND, STAND = 200, 184, 176, 150  # 칸 크기, 발이 닿는 줄, 선 키(픽셀)
+CELL_W, CELL_H, GROUND, STAND = 200, 208, 200, 150  # 칸 크기, 발이 닿는 줄, 선 키(픽셀)
 # 원본 파일: (프레임 수, 선 키를 재는 프레임)
-SHEETS = [('pitch', 6, 0), ('swing', 6, 5), ('catcher', 3, 2)]
-CAP_BOX = {4: (114, 46, 142, 67)}  # 칸 번호: 모자 자리
+SHEETS = [('pitch', 6, 0), ('swing', 6, 5), ('catcher', 3, 2), ('runner', 7, 0), ('fielder', 7, 0), ('throw', 4, 0)]
+CAP_BOX = {4: (114, 70, 142, 91), 16: (84, 72, 116, 101)}  # 칸 번호: 모자 자리
 
 
 def cut(name, count):
@@ -33,25 +33,27 @@ def cut(name, count):
     # 가장자리에 남은 자홍 번짐을 뺀다.
     spill = np.clip(np.minimum(r, b) - g, 0, 1) * (alpha < 1)
     rgb = np.dstack([r - spill, g, b - spill]).clip(0, 1)
-    solid = (alpha > .5).sum(0) > 2
-    runs, start = [], None
-    for x, on in enumerate(list(solid) + [False]):
-        if on and start is None: start = x
-        if not on and start is not None: runs.append([start, x]); start = None
-    while len(runs) > count:  # 떨어진 조각(방망이 끝 등)은 가까운 프레임에 붙인다
-        i = min(range(len(runs)), key=lambda k: runs[k][1] - runs[k][0])
-        left = runs[i][0] - runs[i - 1][1] if i else 1e9
-        right = runs[i + 1][0] - runs[i][1] if i < len(runs) - 1 else 1e9
-        j = i - 1 if left < right else i + 1
-        lo, hi = min(i, j), max(i, j)
-        runs[lo] = [runs[lo][0], runs[hi][1]]; del runs[hi]
-    assert len(runs) == count, f'{name}: 프레임 {len(runs)}개'
+    # 이어진 덩어리로 프레임을 나눈다(달리는 프레임은 발끝이 옆 프레임과 세로로 겹친다). 작은 조각은 가까운 프레임에 붙인다.
+    K = 4
+    small = np.asarray(Image.fromarray((alpha * 255).astype('uint8')).resize((alpha.shape[1] // K, alpha.shape[0] // K), Image.BOX)) > 127
+    lab, n = labels(small)
+    sizes = sorted(range(1, n + 1), key=lambda i: -(lab == i).sum())
+    assert len(sizes) >= count, f'{name}: 덩어리 {len(sizes)}개'
+    main = sorted(sizes[:count], key=lambda i: np.where(lab == i)[1].mean())
+    middle = [np.where(lab == i)[1].mean() for i in main]
+    for i in sizes[count:]:
+        lab[lab == i] = main[int(np.argmin([abs(np.where(lab == i)[1].mean() - m) for m in middle]))]
+    big = np.kron(lab, np.ones((K, K), int))
+    big = np.pad(big, ((0, alpha.shape[0] - big.shape[0]), (0, alpha.shape[1] - big.shape[1])))
+    # 가장자리의 반투명 픽셀도 그 프레임에 들어가게 덩어리를 조금 넓힌다.
     frames = []
-    for x0, x1 in runs:
-        a = alpha[:, x0:x1]
-        rows = np.where((a > .5).any(1))[0]
-        y0, y1 = rows[0], rows[-1] + 1
-        frames.append(np.dstack([rgb[y0:y1, x0:x1], a[y0:y1]]))
+    for i in main:
+        own = np.asarray(Image.fromarray((big == i).astype('uint8') * 255).filter(ImageFilter.MaxFilter(2 * K + 1))) > 0
+        other = (big != i) & (big > 0)
+        a = alpha * (own & ~other)
+        rows, cols = np.where((a > .5).any(1))[0], np.where((a > .5).any(0))[0]
+        y0, y1, x0, x1 = rows[0], rows[-1] + 1, max(0, cols[0] - 3), cols[-1] + 4
+        frames.append(np.dstack([rgb[y0:y1, x0:x1], a[y0:y1, x0:x1]]))
     return frames
 
 

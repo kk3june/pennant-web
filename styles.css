@@ -105,21 +105,25 @@ table { border-collapse: collapse; width: 100%; }
 .field { position: relative; background: #0d1820; overflow: hidden; }
 .field svg { display: block; width: 100%; }
 /* 카메라: 투구 때는 홈플레이트 쪽으로 다가가고, 타구가 나오면 전체로 빠진다. */
-.cam { transform-origin: 50% 88%; }
-.cam.zoom { transform: scale(1.9); }
+.cam { transform-origin: 0 0; transform: translate(var(--tx, 0), var(--ty, 0)) scale(var(--s, 1)); }
+.cam.zoom { --tx: -45%; --ty: -79.2%; --s: 1.9; }
 .cam.cam-in { animation: cam-in .5s ease-out both; }
-.cam.cam-out { animation: cam-out .7s ease-in-out both; }
-@keyframes cam-in { from { transform: scale(1); } }
-@keyframes cam-out { to { transform: scale(1); } }
+.cam.cam-out { animation: cam-out .8s ease-in-out both; }
+@keyframes cam-in { from { transform: none; } }
+@keyframes cam-out { from { transform: translate(-45%, -79.2%) scale(1.9); } }
+.spr-name { font-size: 5px; font-weight: 800; fill: #fff; paint-order: stroke; stroke: #0b1216; stroke-width: 1.4px; stroke-linejoin: round; }
+@keyframes spr-enter { from { opacity: 0; } to { opacity: 1; } }
 /* 선수 그림의 동작 칸: 쉬는 칸은 동작이 시작되면 숨고(spr-off), 동작 칸은 제 차례에만 보인다(spr-on). */
 .spr-hidden { visibility: hidden; }
 @keyframes spr-off { to { visibility: hidden; } }
 @keyframes spr-on { from, to { visibility: visible; } }
 @keyframes spr-gone { to { opacity: 0; } }
+@keyframes spr-quarter { 0% { visibility: visible; } 25%, 100% { visibility: hidden; } }
+.spr-flip { transform-origin: 100px 0; }
+@keyframes spr-flip { to { transform: scaleX(-1); } }
 .ball-foul { animation: ball-flight .5s ease-out both; }
 .foul-trail { animation-duration: .5s; }
 .sprite-route { offset-rotate: 0deg; offset-distance: 100%; animation: run-bases .63s .21s linear both; }
-.sprite-route .spr-bob { animation: running-steps .16s .21s steps(2, end) 4; }
 .sprite-route:has(.runner-exit) { animation: run-bases .63s .21s linear both, runner-exit .91s linear both; }
 .field-ball { fill: #fff4cc; stroke: #e7ae64; stroke-width: 1; offset-rotate: 0deg; }
 .ball-pitch { animation: ball-flight .24s linear both; }
@@ -135,13 +139,12 @@ table { border-collapse: collapse; width: 100%; }
 .field-result[data-outcome="HR"], .field-result[data-outcome="SB"] { background: #f1c685; color: #253126; }
 .field-result-pop { animation: field-result-pop .28s .43s ease-out both; }
 @keyframes run-bases { from { offset-distance: 0%; } to { offset-distance: 100%; } }
-@keyframes running-steps { 50% { transform: translateY(-3px); } }
 @keyframes runner-exit { 0%, 83% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes ball-flight { 0% { opacity: 0; offset-distance: 0%; } 13%, 83% { opacity: 1; } 100% { opacity: 0; offset-distance: 100%; } }
 @keyframes trail { 0%, 100% { opacity: 0; } 45% { opacity: .85; } }
 @keyframes field-result-pop { from { opacity: 0; transform: translateY(5px) scale(.9); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .field *, .field-result-pop, .pitch-tag-pop { animation: none !important; }
+  .field *, .field .cam, .field-result-pop, .pitch-tag-pop { animation: none !important; }
   .field-ball, .ball-trail, .sprite-route:has(.runner-exit) { display: none; }
 }
 .field-caption { position: absolute; bottom: 13px; left: 16px; padding: 5px 9px; background: #13241fc9; border-radius: 4px; color: #e7e8d9; font-size: 11px; font-weight: 700; }
