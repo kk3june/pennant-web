@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- 공유 미리보기 이미지(assets/og.png, 1200×630)의 원본. scripts/render-og.mjs가 이 화면을 찍는다. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@700;800&family=Noto+Sans+KR:wght@500;700;800&display=swap">
+<style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #101a20; }
+  body { position: relative; font-family: 'DM Sans', 'Noto Sans KR', sans-serif; color: #f3f0e5; }
+  .field { position: absolute; inset: 0; background: url(../assets/match/field.webp) center 12% / 1200px auto no-repeat; }
+  .shade { position: absolute; inset: 0; background:
+    linear-gradient(90deg, rgba(16,26,32,.96) 0%, rgba(16,26,32,.88) 38%, rgba(16,26,32,.35) 66%, rgba(16,26,32,.1) 100%),
+    linear-gradient(0deg, rgba(16,26,32,.7) 0%, rgba(16,26,32,0) 40%); }
+  .copy { position: absolute; left: 72px; top: 70px; width: 640px; }
+  .brand { display: flex; align-items: center; gap: 18px; font-size: 30px; font-weight: 800; letter-spacing: .2em; }
+  .mark { width: 54px; height: 54px; display: grid; place-items: center; border: 3px solid #e0ad6b; border-radius: 11px; color: #e0ad6b; font-size: 32px; font-style: italic; letter-spacing: 0; }
+  h1 { margin: 58px 0 26px; font-size: 68px; line-height: 1.22; letter-spacing: -.05em; font-weight: 800; }
+  em { color: #e1ad6c; font-style: normal; }
+  p { margin: 0; font-size: 25px; line-height: 1.5; color: #c9cfc8; font-weight: 500; letter-spacing: -.02em; }
+  .chips { position: absolute; left: 72px; bottom: 64px; display: flex; gap: 12px; }
+  .chips span { padding: 9px 18px; border: 1.5px solid rgba(224,173,107,.55); border-radius: 999px; background: rgba(16,26,32,.6); color: #f0d9b5; font-size: 21px; font-weight: 700; letter-spacing: -.02em; }
+</style>
+</head>
+<body>
+  <div class="field"></div>
+  <div class="shade"></div>
+  <div class="copy">
+    <div class="brand"><span class="mark">P</span><span>PENNANT</span></div>
+    <h1>야구의 다음 장면을<br><em>직접 결정하세요.</em></h1>
+    <p>가상 구단의 감독이 되어 선수단을 꾸리고<br>정규시즌과 포스트시즌 우승에 도전하세요.</p>
+  </div>
+  <div class="chips"><span>브라우저에서 바로</span><span>실시간 경기 중계</span><span>선수 육성·이적</span></div>
+</body>
+</html>

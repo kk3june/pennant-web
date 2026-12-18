@@ -110,3 +110,7 @@ uv run scripts/player-art.py
 ## 구단 마스코트 그림
 
 마스코트도 선수 그림처럼 Codex CLI의 이미지 생성으로 만든다. `scripts/generate-mascots.sh [구단 번호...]`가 공통 화풍(굵은 외곽선, 평면 색, 크림·짙은 남색·구단 색 세 가지)에 구단별 마스코트 설명을 붙여 `art-src/mascot-<번호>.png`를 만들고(이미 있으면 건너뜀, 다시 만들려면 원본을 지운다), `uv run scripts/mascot-art.py`가 배경을 걷어 내고 밝은 바깥 테두리를 둘러 `assets/mascots/<번호>.webp`로 저장한다. 배경은 초록 단색이고, 구단 색이 초록인 드래곤즈만 자홍 단색이다. 실제 구단 로고를 닮지 않게 한다(예: 호크스는 독수리가 아닌 매, 재규어스는 줄무늬 없는 반점).
+
+## 공유 미리보기와 아이콘
+
+`index.html`에 설명·파비콘(`icon.svg`)·애플 홈 화면 아이콘(`assets/icon-180.png`)·Open Graph·트위터 카드 태그가 있다. 미리보기 이미지 `assets/og.jpg`(1200×630)의 원본은 `scripts/og-card.html`(경기장 그림 위에 로고와 문구)이고, 개발 서버와 원격 디버깅 Chrome(포트 9333)을 띄운 뒤 `node scripts/render-og.mjs`로 미리보기 이미지와 애플 아이콘을 다시 찍는다. 카카오톡·페이스북은 `og:image`에 절대 주소가 있어야 그림을 보여 주므로, 배포 주소가 정해지면 `og:image`와 `og:url`을 절대 주소로 바꾼다.
