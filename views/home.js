@@ -10,6 +10,7 @@ import { VIEWS, calendarMeta, dateOf, handLabel, hitterLine, pitchNames, pitcher
 import { gainText, seasonGains } from './training.js';
 import { clubPrimary } from './logo.js';
 import { INSIGHTS } from '../insights.js';
+import { feudOf } from '../relations.js';
 
 export function postseasonPanel(rank) {
   const ps = state.postseason;
@@ -87,6 +88,8 @@ export function inboxItems() {
   else if (m.unhappy) items.push(['squad', `사기가 나쁜 선수 ${m.unhappy}명`, '사기가 낮으면 경기력이 떨어집니다.']);
   const benched = players.filter(p => concerns(mine, p).includes('출전 시간 부족')).length;
   if (benched) items.push(['squad', `출전 시간에 불만인 선수 ${benched}명`, '기대 역할만큼 내보내지 않으면 사기가 계속 떨어집니다.']);
+  const feuding = players.filter(p => p.feud && feudOf(mine, p) && p.id < p.feud.with);
+  if (feuding.length) items.push(['squad', `불화 ${feuding.length}건`, feuding.map(p => `${p.name} ↔ ${feudOf(mine, p).name} (${p.feud.reason ?? '갈등'}, ${p.feud.games}경기 남음)`).join(' · ')]);
   const hurt = players.filter(p => p.injury);
   if (hurt.length) items.push(['squad', `부상자 ${hurt.length}명`, hurt.map(p => `${p.name} ${p.injury.kind} ${p.injury.days}일`).join(' · ') + (state.lineupNote ? ` · ${state.lineupNote}` : '')]);
   const promised = players.filter(p => p.promise);

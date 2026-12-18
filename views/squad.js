@@ -7,16 +7,39 @@ import { transferWindowOpen } from '../league.js';
 import { state, team } from '../store.js';
 import { TACTIC_SIDES, bodyBadge, handLabel, insightChips, moraleBadge, pitchNames, playerPlan, readiness, seasonLine, tacticGroup, tacticOptions, traitBadge } from './common.js';
 import { miniCard, numberOf } from './card.js';
+import { MENTOR, canHaveMentor, feudOf, menteeOf, mentorCandidates, mentorOf, mentorQuality } from '../relations.js';
 
 export function moralePanel() {
   const mine = team(state.teamId);
   const troubled = [...mine.hitters, ...mine.pitchers].filter(p => isUnhappy(p) || p.transferRequest || concerns(mine, p).length);
-  if (!troubled.length || state.currentGame) return '';
+  if ((!troubled.length && !state.moraleMessage) || state.currentGame) return '';
   return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">SQUAD MORALE</p><h2>선수 면담</h2></div></div>
     ${state.moraleMessage ? `<p class="pause-hint">${state.moraleMessage}</p>` : ''}
     ${troubled.map(p => `<div class="market-row"><div><strong>${p.name} ${moraleBadge(p)}</strong><small>${expectedRole(mine, p)} 기대 · 최근 출전 ${playShare(p) === null ? '—' : Math.round(playShare(p) * 100) + '%'} · ${concerns(mine, p).join(' · ') || '우려 없음'}</small></div>
       <span class="offer-buttons">${isUnhappy(p) || p.transferRequest ? `<button data-action="talk" data-id="${p.id}" ${p.talked ? 'disabled' : ''}>${p.talked ? '면담 완료' : '달래기'}</button>` : ''}<button data-action="promise" data-id="${p.id}" ${p.promise ? 'disabled' : ''}>${p.promise ? '약속 진행 중' : '출전 보장 약속'}</button>${p.listed ? `<button data-action="unlist" data-id="${p.id}">매물 내리기</button>` : `<button data-action="list" data-id="${p.id}" ${transferWindowOpen() ? '' : 'disabled title="이적 마감"'}>매물 등록</button>`}</span></div>`).join('')}
     <p class="card-note">달래기는 시즌마다 한 번 할 수 있습니다. 출전 보장을 약속하면 사기가 바로 오르지만, 다음 5경기 중 4경기 이상 내보내지 못하면 크게 실망하고 이적을 요청합니다. 매물로 내놓으면 이적시장에서 다른 구단의 제안을 받습니다(이적을 원하는 선수는 반기고, 원치 않는 선수는 서운해합니다).</p></section>`;
+}
+
+// 관계 줄: 멘토·멘티·불화. 불화에는 화해 면담 버튼이 붙는다.
+const MENTOR_TONE = q => (q > 0.5 ? '성장 도움' : q > 0 ? '성장 조금 도움' : '사기가 낮아 오히려 방해');
+export function relationLine(club, p) {
+  const parts = [];
+  const mentor = mentorOf(club, p), mentee = menteeOf(club, p), rival = feudOf(club, p);
+  if (mentor) parts.push(`<i class="rel-mentor">멘토 ${mentor.name} · ${MENTOR_TONE(mentorQuality(mentor))}</i>`);
+  if (mentee) parts.push(`<i class="rel-mentor">멘티 ${mentee.name}</i>`);
+  if (rival) parts.push(`<i class="rel-feud">불화 ${rival.name} · ${p.feud.reason ?? '갈등'}</i>${p.feud.talked ? '' : `<button data-action="reconcile" data-id="${p.id}">화해 면담</button>`}`);
+  return parts.length ? `<span class="relations">${parts.join('')}</span>` : '';
+}
+
+// 유망주(24세 이하)에게 멘토를 붙이는 선택 상자
+export function mentorControl(club, p) {
+  if (!canHaveMentor(p)) return '';
+  const current = mentorOf(club, p);
+  const options = mentorCandidates(club, p);
+  return `<label class="mentor-select">멘토<select aria-label="${p.name} 멘토" data-mentor="${p.id}">
+    <option value="">없음</option>
+    ${options.map(m => `<option value="${m.id}" ${current === m ? 'selected' : ''}>${m.name} · ${m.age}세 · 사기 ${m.mood ?? 55}</option>`).join('')}
+  </select></label><small class="card-note">${MENTOR.minAge}세 이상 같은 쪽 선수가 멘토를 맡습니다. 멘토 사기가 좋으면 성장이 빨라지고, 나쁘면 느려집니다.</small>`;
 }
 
 export function lineupAlignment(mine = team(state.teamId)) {
@@ -64,10 +87,12 @@ export function playerCard(p, index, mine, bench = false) {
     ${traitBadge(p)}
     <small class="role-line">${expectedRole(mine, p)} 기대${leaders(mine).includes(p) ? ' · 리더' : ''}${concerns(mine, p).length ? ` · ${concerns(mine, p).join(' · ')}` : ''}</small>
     ${insightChips(p)}
+    ${relationLine(mine, p)}
     <details class="card-more" data-key="more-${p.id}"><summary>${p.position ? '능력치 · 수비 · 개인 지시' : '능력치 · 컨디션 · 개인 지시'}</summary>
     ${p.position ? `<small class="field-line">${pos ? `수비 ${POSITION_NAMES[pos]}${pos === 'DH' ? '' : ` ${fieldValue(p, pos)}`} · ` : ''}잘하는 자리 ${bestPositions(p)}</small>` : ''}
     ${pos ? positionControl(p, pos) : ''}
     ${p.position ? '' : `<div class="condition">${readiness(p, state.load)}</div><small class="repertoire">구종 · ${pitchNames(p)}</small>`}
+    ${mentorControl(mine, p)}
     ${playerPlan(p, state.tactics)}
     </details>
   </article>`;

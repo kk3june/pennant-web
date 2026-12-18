@@ -1,12 +1,13 @@
 // 클릭·선택 입력 처리: data-action 이름(또는 data-* 속성) → 처리 함수.
 import { toggleSound } from './sound.js';
+import { feudOf, setMentor } from '../relations.js';
 import { negotiate, pendingContracts, talk } from '../contract.js';
 import { rng } from '../data.js';
 import { positionOf } from '../fielding.js';
 import { myAlignment, playPostseason, playRound, quickPlay, reportGame, startNextSeason, syncMyRoster, transferWindowOpen } from '../league.js';
 import { acquire, buyPlayer, releasePlayer } from '../market.js';
 import { listPlayer, marketTick, respondOffer, unlistPlayer } from '../transfer.js';
-import { makePromise } from '../morale.js';
+import { makePromise, reconcile } from '../morale.js';
 import { DEFAULT_TACTICS, bunt, changePitcher, changeTactic, intentionalWalk, normalizeTactic, orderHitAndRun, steal, substitute, tacticLevel } from '../sim.js';
 import { persist, setSeasonLength, setStorageNotice, state, team, teams } from '../store.js';
 import { closeDialog, confirmImport, dismissDialog, exportLeague, importLeague, openDialog, resetLeague } from './dialog.js';
@@ -103,6 +104,14 @@ export const ACTIONS = {
     const p = myPlayer(b.dataset.id);
     const result = talk(p, rng(6500 + state.season * 31 + state.round * 7 + p.name.length));
     state.moraleMessage = result === null ? '' : result ? `${p.name}이(가) 마음을 돌렸습니다.` : `${p.name}이(가) 설득되지 않았습니다.`;
+    save();
+  },
+  reconcile: b => {
+    const mine = team(state.teamId);
+    const p = myPlayer(b.dataset.id);
+    const other = feudOf(mine, p);
+    const result = reconcile(mine, p, rng(6700 + state.season * 31 + state.round * 7 + p.name.length));
+    state.moraleMessage = result === null ? '' : result ? `${p.name}와(과) ${other.name}이(가) 화해했습니다.` : `${p.name}와(과) ${other.name}의 화해 면담이 소득 없이 끝났습니다.`;
     save();
   },
   promise: b => {
@@ -210,6 +219,7 @@ export function onChange(e) {
   const data = target.dataset ?? {};
   if (data.import !== undefined) { importLeague(target); return; }
   if (data.positionPlayer) { setPosition(data.positionPlayer, target.value); save(); return; }
+  if (data.mentor) { setMentor(team(state.teamId), myPlayer(data.mentor), target.value); save(); return; }
   if (data.trainFocus) {
     if (target.value) state.training.focus[data.trainFocus] = target.value; else delete state.training.focus[data.trainFocus];
     save();

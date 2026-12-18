@@ -785,3 +785,12 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .win-area.up { fill: #6fcf8f40; } .win-area.down { fill: #ef6a5a40; }
 .win-line { fill: none; stroke: #e7e8d9; stroke-width: 1.8; vector-effect: non-scaling-stroke; }
 .win-axis { display: flex; justify-content: space-between; margin-top: 3px; color: #7f918b; font-size: 10px; }
+
+/* 선수 관계: 멘토·불화 */
+.relations { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 4px; }
+.relations i { padding: 2px 7px; border-radius: 9px; font-size: 10px; font-style: normal; font-weight: 700; }
+.rel-mentor { background: #24403a; color: #a9e2c9; }
+.rel-feud { background: #4a2a28; color: #f3b1a4; }
+.relations button { padding: 2px 8px; font-size: 10px; }
+.mentor-select { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: #c9d4cf; }
+.mentor-select select { flex: 1; height: 32px; border: 1px solid #51615e; border-radius: 6px; background: #203036; color: #e8ede6; }

@@ -7,7 +7,8 @@ import { pendingContracts, startNegotiation } from './contract.js';
 import { DEFAULT_SEASON_LENGTH, SEASON_LENGTHS, developPlayers, makeFreeAgents, rng, teamRatings } from './data.js';
 import { money } from './format.js';
 import { cpuSignings, payroll, renewSalaries, settleFinances } from './market.js';
-import { applyGameMorale } from './morale.js';
+import { applyGameMorale, feudRound } from './morale.js';
+import { autoMentors, cleanRelations } from './relations.js';
 import { closeListings, ensureOffers, marketTick } from './transfer.js';
 import { expandLeague, freshLeague } from './save.js';
 import { benchPlayers, createGame, fatigueLimit, finishGame, secondBaseStealChance, simulateGame, stepGame } from './sim.js';
@@ -241,6 +242,7 @@ export function startNextSeason() {
   const alive = new Set(teams.flatMap(c => [...c.hitters, ...c.pitchers]).map(p => p.id));
   for (const id of Object.keys(state.training.progress)) if (!alive.has(id)) delete state.training.progress[id];
   for (const id of Object.keys(state.training.focus)) if (!alive.has(id)) delete state.training.focus[id];
+  state.relationLog = [];
   state.monthly = {};
   state.monthReports = [];
   state.monthReport = null;
@@ -302,7 +304,8 @@ export function quickPlay(until) {
   batch(() => {
     while (state.round < schedule.length) {
       const injuries = () => (state.injuryLog ?? []).filter(e => e.kind === 'injury').length;
-      const before = { requests: requests(), month: state.monthReports?.length ?? 0, open: transferWindowOpen(), injuries: injuries() };
+      const feuds = () => (state.relationLog ?? []).filter(e => e.kind === 'feud').length;
+      const before = { requests: requests(), month: state.monthReports?.length ?? 0, open: transferWindowOpen(), injuries: injuries(), feuds: feuds() };
       playRound();
       if (state.currentGame) {
         progressGame('finish');
@@ -314,6 +317,7 @@ export function quickPlay(until) {
       report.games++;
       if (state.listingMessage?.startsWith('새 이적 제안')) report.reason = state.listingMessage;
       else if (requests() > before.requests) report.reason = '이적을 요청한 선수가 생겼습니다.';
+      else if (feuds() > before.feuds) { const f = state.relationLog.find(e => e.kind === 'feud'); report.reason = `${f.a}와(과) ${f.b} 사이가 틀어졌습니다.`; }
       else if (injuries() > before.injuries) report.reason = `${state.injuryLog.find(e => e.kind === 'injury').name}이(가) 다쳤습니다.`;
       else if (until !== 'decision' && (state.monthReports?.length ?? 0) > before.month) report.reason = `${state.monthReport.month}월 결산이 나왔습니다.`;
       else if (before.open && !transferWindowOpen() && state.round < schedule.length) report.reason = '이적 시장이 마감됐습니다.';
@@ -359,6 +363,8 @@ export function runTraining() {
   state.training ??= structuredClone(DEFAULT_TRAINING);
   const plan = state.training;
   const alignments = Object.fromEntries(teams.map(club => [club.id, club.id === state.teamId ? myAlignment() : alignDefense(club.hitters.slice(0, 9))]));
+  // CPU 구단은 유망주에게 멘토를 알아서 붙인다. 떠난 선수와의 관계는 정리한다.
+  for (const club of teams) { cleanRelations(club); if (club.id !== state.teamId) autoMentors(club); }
   const gains = trainRound(teams, { teamId: state.teamId, plan, seasonGames: schedule.length, progress: plan.progress, random: rng(6100 + state.season * 1000 + state.round), positionOf: (p, club) => positionOf(alignments[club.id], p.id) });
   const month = gameDate(state.season, state.round, schedule.length).month;
   for (const g of gains) if (g.teamId === state.teamId) plan.gains.push({ id: g.id, key: g.key, month });
@@ -479,6 +485,9 @@ export function reportGame() {
     for (const r of state.results) { if (outcome(r) !== outcome(state.results[0])) break; streak += outcome(r); }
   }
   game.moraleChanges = applyGameMorale(team(state.teamId), game, streak);
+  // 불화가 생기거나 풀리면 소식으로 남긴다(relations.js, morale.js feudRound).
+  const news = feudRound(team(state.teamId), rng(9300 + state.season * 1000 + state.round));
+  if (news.length) state.relationLog = [...news.map(n => ({ ...n, round: state.round })), ...(state.relationLog ?? [])].slice(0, 10);
   const staff = rotationOf(team(state.teamId));
   const rotation = staff.map((_, i) => staff[(state.round + i) % staff.length]);
   state.pitcherId = (rotation.find(p => !state.load[p.id]) ?? rotation[0]).id;

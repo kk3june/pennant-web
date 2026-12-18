@@ -1,6 +1,7 @@
 import { playerOverall } from './data.js';
 import { rotationOf } from './roster.js';
 import { mentalOf } from './insights.js';
+import { FEUD, MENTOR, endFeud, feudOf, menteeOf, mentorOf, startFeud } from './relations.js';
 
 // 사기는 0~100 점수로 관리하고 7단계로 보여 준다.
 export const MOOD_LEVELS = [[15, '최악'], [28, '매우 나쁨'], [40, '나쁨'], [60, '보통'], [72, '좋음'], [85, '매우 좋음'], [101, '최고']];
@@ -125,6 +126,14 @@ export function applyGameMorale(club, game, streak) {
         delta -= 25; reasons.push('약속 위반'); p.transferRequest = true; p.brokenPromise = true; delete p.promise;
       }
     }
+    // 불화: 사이가 틀어진 동료가 같은 라커룸에 있으면 경기마다 처진다.
+    if (feudOf(club, p)) { delta -= FEUD.mood; reasons.push('불화'); }
+    // 멘토: 유망주의 기분이 멘토 쪽으로 끌려간다(멘토가 처져 있으면 같이 처진다).
+    const mentor = mentorOf(club, p);
+    if (mentor) {
+      const pull = (moodOf(mentor) - before) * MENTOR.pull;
+      if (Math.abs(pull) >= 0.5) { delta += pull; reasons.push(pull > 0 ? '멘토 격려' : '멘토 영향'); }
+    }
     // 원치 않는데 매물로 나와 있으면 경기마다 조금씩 처진다.
     if (p.listed && !p.transferRequest) { delta -= 1; reasons.push('이적 매물'); }
     // 멘탈(insights.js mentalOf): 사기가 깎일 때 강하면 덜, 여리면 더 깎인다.
@@ -143,6 +152,58 @@ export function applyGameMorale(club, game, streak) {
   for (const p of players) if (moodOf(p) < 20 && !p.transferRequest) p.transferRequest = true;
   return changes.map(({ p, before, reasons }) => ({ id: p.id, name: p.name, delta: moodOf(p) - before, reasons })).filter(c => c.delta !== 0);
 }
+
+// 불화가 생기고 풀린다(한 경기가 끝날 때마다, 내 구단). 알릴 소식 목록을 돌려준다.
+// 생기는 경우: ① 같은 포지션에서 밀려 출전이 모자라 불만인 선수와 그 자리 주전 ② 사기가 바닥(28 미만)인 선수와 리더.
+// 멘탈이 여린 선수일수록 잘 틀어지고, 한 선수에게 불화는 하나, 구단 전체로 FEUD.max개까지. FEUD.games경기가 지나면 저절로 풀린다.
+export function feudRound(club, random) {
+  const players = [...club.hitters, ...club.pitchers];
+  const news = [];
+  for (const p of players) {
+    const other = feudOf(club, p);
+    if (!other) { delete p.feud; continue; }
+    if (p.id < other.id && --p.feud.games <= 0) { endFeud(p, other); news.push({ kind: 'feud-end', a: p.name, b: other.name }); }
+    else if (p.id >= other.id) p.feud.games = other.feud.games;
+  }
+  const active = players.filter(p => feudOf(club, p)).length / 2;
+  if (active >= FEUD.max) return news;
+  const free = p => !feudOf(club, p);
+  const gap = p => (p.apps?.length ?? 0) >= 3 ? expectedShare(club, p) - (playShare(p) ?? 0) : 0;
+  const pairs = [];
+  for (const p of club.hitters.filter(h => free(h) && gap(h) >= 0.15 && moodOf(h) < 45)) {
+    const rival = club.hitters.find(q => q !== p && free(q) && q.position === p.position && (playShare(q) ?? 0) >= 0.6);
+    if (rival) pairs.push([p, rival, '주전 경쟁']);
+  }
+  const heads = leaders(club);
+  for (const p of players.filter(q => free(q) && moodOf(q) < 28 && !heads.includes(q))) {
+    const head = heads.find(free);
+    if (head) pairs.push([p, head, '리더와 충돌']);
+  }
+  for (const [p, q, reason] of pairs) {
+    if (!free(p) || !free(q)) continue;
+    if (random() < FEUD.chance * mentalOf(p).rate) {
+      startFeud(p, q, reason);
+      news.push({ kind: 'feud', a: p.name, b: q.name, reason });
+      if (players.filter(x => feudOf(club, x)).length / 2 >= FEUD.max) break;
+    }
+  }
+  return news;
+}
+
+// 화해 면담: 불화마다 한 번. 기분 좋은(60 이상) 리더가 불화 밖에 있으면 중재해 잘 풀린다. 풀리면 두 선수 모두 기분이 조금 오른다.
+export function reconcile(club, p, random) {
+  const other = feudOf(club, p);
+  if (!other || p.feud.talked) return null;
+  p.feud.talked = other.feud.talked = true;
+  const mediator = leaders(club).some(h => h !== p && h !== other && moodOf(h) >= 60);
+  if (random() >= FEUD.reconcile + (mediator ? FEUD.leaderHelp : 0)) return false;
+  endFeud(p, other);
+  changeMood(p, 4);
+  changeMood(other, 4);
+  return true;
+}
+
+export { menteeOf, mentorOf };
 
 export function squadMood(club) {
   const players = [...club.hitters, ...club.pitchers];

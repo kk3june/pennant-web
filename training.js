@@ -4,6 +4,7 @@
 // 잠재력과 적성은 선수 ID로 정해지므로 저장하지 않는다.
 import { RATING_KEYS } from './data.js';
 import { curveAge } from './aging.js';
+import { growthBoost } from './relations.js';
 import { FIELD_POSITIONS, POSITION_NAMES } from './fielding.js';
 
 export const RATING_NAMES = {
@@ -137,8 +138,10 @@ export function trainRound(clubs, { teamId, plan, seasonGames, progress, random,
     const clubPlan = club.id === teamId ? plan : DEFAULT_TRAINING;
     for (const p of [...club.hitters, ...club.pitchers]) {
       const store = progress[p.id] ??= {};
+      // 멘토(relations.js): 사기가 좋은 멘토는 능력치 성장을 빠르게 한다.
+      const boost = growthBoost(club, p);
       for (const key of RATING_KEYS[groupOf(p)]) {
-        store[key] = (store[key] ?? 0) + seasonXp(p, key, clubPlan) / seasonGames;
+        store[key] = (store[key] ?? 0) + seasonXp(p, key, clubPlan) * boost / seasonGames;
         while (store[key] >= 1) {
           store[key] -= 1;
           if (p[key] >= 99) { store[key] = 0; break; }
