@@ -1,7 +1,7 @@
 // 앱 시작점: 화면을 그리고 클릭·입력·주소 변경·단축키를 화면 동작 모듈(ui/)에 연결한다.
 import { patch } from './dom.js';
 import { shortcutFor } from './keys.js';
-import { state } from './store.js';
+import { ensurePastSeasons, loadArchive, state } from './store.js';
 import { renderDashboard } from './views/dashboard.js';
 import { previewRange } from './views/common.js';
 import { renderGame } from './views/game.js';
@@ -39,6 +39,8 @@ root.addEventListener('input', e => {
 window.addEventListener?.('popstate', onPopState);
 
 render();
+// 지난 시즌 기록: 보관함을 읽고, 새 리그면 지난 3시즌을 만든다(첫 화면을 먼저 그린 뒤).
+loadArchive().then(() => { ensurePastSeasons(); render(); });
 
 document.addEventListener?.('keydown', (e) => {
   if (e.key === 'Escape' && sheetOpen()) { e.preventDefault(); closeSheet(); render(); return; }

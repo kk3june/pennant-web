@@ -710,3 +710,15 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .quick-play button { flex: 1 1 auto; min-height: 36px; padding: 0 10px; border: 1px solid #40545a; border-radius: 8px; background: #142126; color: #e8e9dd; font-size: 12px; font-weight: 700; }
 .quick-play button:disabled { opacity: .45; }
 .quick-report { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid #e0ad6b; background: #1d2b2a; border-radius: 4px; color: #e8e9dd; font-size: 12px; }
+
+/* 선수 카드 아래 시즌 기록표(views/records.js). 카드 창은 화면보다 길어지면 안에서 스크롤한다. */
+.pcard-modal { max-height: calc(100dvh - 40px); overflow-y: auto; padding: 64px 0 16px; }
+.pcard-records { width: min(360px, calc(100vw - 32px)); margin-top: 26px; padding: 12px 8px 8px; border: 1px solid #33454b; border-radius: 12px; background: #121c21; cursor: default; }
+.pcard-records h3 { margin: 0 0 8px; font-size: 13px; color: #c7a879; }
+.records { width: 100%; border-collapse: collapse; font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.records th, .records td { padding: 5px 3px; text-align: right; }
+.records th:nth-child(-n+3), .records td:nth-child(-n+3) { text-align: left; }
+.records th { color: #7f9197; font-weight: 600; border-bottom: 1px solid #2c3b40; }
+.records tbody tr + tr td { border-top: 1px solid #1f2c31; }
+.records tr.current td { color: #f3d6ab; }
+.records tfoot td { border-top: 1px solid #3a4c52; font-weight: 700; color: #e8ece9; }

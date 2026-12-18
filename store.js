@@ -2,6 +2,7 @@ import { SEASON_LENGTHS, scheduleFor } from './data.js';
 import { loadLeague, saveLeague } from './save.js';
 import { assignNumbers } from './roster.js';
 import { archiveStore } from './archive.js';
+import { makePastSeasons } from './history.js';
 
 export const loaded = loadLeague(localStorage);
 
@@ -46,8 +47,29 @@ export function team(id) { return teams[id]; }
 // 보관함에 쓴다. 쓰기가 끝나기 전에 창을 닫아도 대기열이 남아 있어 다음에 열 때 다시 쓴다.
 export const archive = archiveStore(localStorage);
 
+// 화면이 바로 읽는 보관함 사본. 앱을 열 때 한 번 읽고(loadArchive), 새로 보관하는 시즌은 바로 더한다.
+export let archived = [];
+const remember = record => { archived = [...archived.filter(r => r.season !== record.season), record].sort((a, b) => a.season - b.season); };
+
 export function archiveSeason(record) {
   state.archivePending = [...(state.archivePending ?? []).filter(r => r.season !== record.season), record];
+  remember(record);
+}
+
+export async function loadArchive() {
+  try { (await archive.all()).forEach(remember); } catch { /* 못 읽으면 보관함 없이 보인다 */ }
+  (state.archivePending ?? []).forEach(remember);
+  return archived;
+}
+
+// 새 리그(시즌 1 시작 전)의 선수에게 지난 3시즌 기록을 만들어 보관한다(history.js). 리그마다 한 번.
+export function ensurePastSeasons() {
+  if (state.pastSeasons || state.season !== 1 || state.round !== 0) return false;
+  makePastSeasons(teams).forEach(archiveSeason);
+  state.pastSeasons = true;
+  persist();
+  flushArchive();
+  return true;
 }
 
 let flushing = null;

@@ -51,9 +51,11 @@ export function starterFor(club) {
 }
 
 export function recordPlayers(game) {
+  // 타자: 경기(타석에 서거나 도루한 경기), 타수·안타·2루타·3루타·홈런·타점·볼넷·삼진·도루
   for (const [id, line] of Object.entries(game.batting)) {
     const total = state.stats[id] ??= { ab: 0, h: 0, hr: 0, rbi: 0 };
-    for (const key of ['ab', 'h', 'hr', 'rbi']) total[key] += line[key];
+    if (line.ab || line.bb || line.sb) total.g = (total.g ?? 0) + 1;
+    for (const key of ['ab', 'h', 'd', 't', 'hr', 'rbi', 'bb', 'so', 'sb']) total[key] = (total[key] ?? 0) + (line[key] ?? 0);
   }
   for (const [id, faced] of Object.entries(game.pitcherFaced)) {
     const total = state.stats[id] ??= { games: 0, faced: 0, k: 0 };

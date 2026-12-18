@@ -3,8 +3,10 @@
 export const SEASON_MONTHS = [4, 5, 6, 7, 8, 9];
 const DAY = 86400000;
 
+export const seasonYear = season => 2025 + season;
+
 function seasonRange(season) {
-  const year = 2025 + season;
+  const year = seasonYear(season);
   return { year, start: Date.UTC(year, 3, 1), end: Date.UTC(year, 8, 28) };
 }
 

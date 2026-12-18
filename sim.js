@@ -273,7 +273,7 @@ export function createGame(home, away, options = {}) {
     pitcherFaced: Object.fromEntries([...home.pitchers, ...away.pitchers].map(p => [p.id, 0])),
     score: { [home.id]: 0, [away.id]: 0 }, hits: { [home.id]: 0, [away.id]: 0 },
     innings: { [home.id]: [], [away.id]: [] },
-    batting: Object.fromEntries([...home.hitters, ...away.hitters].map(p => [p.id, { ab: 0, h: 0, rbi: 0, bb: 0, hr: 0 }])),
+    batting: Object.fromEntries([...home.hitters, ...away.hitters].map(p => [p.id, { ab: 0, h: 0, rbi: 0, bb: 0, hr: 0, d: 0, t: 0, so: 0, sb: 0 }])),
     tactics: structuredClone(options.tactics ?? {}), decisions: [], events: [], finished: false, winnerId: null
   };
 }
@@ -376,7 +376,7 @@ export function steal(game, offense, base = 1) {
   const beforeOuts = game.outs;
   const success = nextRandom(game) < chance;
   game.bases[base - 1] = null;
-  if (success) game.bases[base] = runnerId;
+  if (success) { game.bases[base] = runnerId; if (game.batting[runnerId]) game.batting[runnerId].sb = (game.batting[runnerId].sb ?? 0) + 1; }
   else { game.outs++; pitchingLine(game, game.pitcherIds[offense.id === game.homeId ? game.awayId : game.homeId]).outs++; }
   const event = {
     inning: game.inning, half: game.half, offenseId: offense.id, base,
@@ -461,6 +461,9 @@ function finishAtBat(game, at, outcome, result, extra) {
   if (result.ab) line.ab++;
   if (result.hit) { line.h++; game.hits[offense.id]++; }
   if (outcome === 'HR') line.hr++;
+  if (outcome === '2B') line.d++;
+  if (outcome === '3B') line.t++;
+  if (outcome === 'K') line.so++;
   if (outcome === 'BB' || outcome === 'IBB') line.bb++;
   line.rbi += result.rbi ?? runs;
   if (outcome === 'E') { game.errors ??= {}; game.errors[defense.id] = (game.errors[defense.id] ?? 0) + 1; }
