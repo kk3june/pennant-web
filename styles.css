@@ -986,3 +986,5 @@ body { word-break: keep-all; overflow-wrap: break-word; }
   /* 예상 선발: 반쪽 칸 둘에 접어 넣지 않고 한 줄씩 넓게 */
   .probables { grid-template-columns: 1fr !important; }
 }
+/* 선수 카드 머리: 가운데 정보 칸이 줄어들어 오른쪽 버튼이 화면 밖으로 밀리지 않게 */
+.player-card header > div:not(.lineup-controls):not(.bench-select) { flex: 1; min-width: 0; }
