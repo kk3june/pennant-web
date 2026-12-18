@@ -66,8 +66,8 @@ export function playerArt(p, kit, small = false) {
   return `<span class="art${flip ? ' flip' : ''}${wide ? ' wide' : ''}" style="--kit:${kit.jersey};--mask:url(assets/players/${file}-mask.webp);aspect-ratio:${art.w}/${art.h}"><img src="assets/players/${file}.webp" alt=""><i></i></span>`;
 }
 
-// 자유계약 선수는 소속이 없으므로 회색 연습복을 입히고 등번호를 비운다.
-export const FREE_AGENT = { id: null, short: 'FA', color: '#6f7f86', kit: { jersey: '#8d9aa1', cap: '#3a464c', trim: '#f4f4ef', pants: '#e8e8e2' }, hitters: [], pitchers: [] };
+// 자유계약 선수는 소속이 없으므로 어느 구단과도 겹치지 않는 모래색 연습복을 입히고 등번호를 비운다.
+export const FREE_AGENT = { id: null, short: 'FA', color: '#a88a5c', kit: { jersey: '#a88a5c', cap: '#4a3c28', trim: '#f4f4ef', pants: '#e8e2d4' }, hitters: [], pitchers: [] };
 const kitOf = club => (club.id === null ? club.kit : uniform(club.id));
 
 // 등번호는 선수에 저장된 값(roster.js assignNumbers). 자유계약 선수는 비운다.

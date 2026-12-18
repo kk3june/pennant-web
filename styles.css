@@ -938,6 +938,10 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
   .game-shell .market-row:has(.offer-buttons) { grid-template-columns: 1fr auto; }
   .game-shell .market-row:has(.offer-buttons) .offer-buttons { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
   .game-shell .offer-buttons button { min-height: 34px; padding: 0 14px; }
+  /* 버튼이 하나(FA 영입)면 줄을 나누지 않고 오른쪽 끝에 둔다. */
+  .game-shell .market-row:has(.offer-buttons > button:only-child) { grid-template-columns: 1fr auto auto; }
+  .game-shell .market-row:has(.offer-buttons > button:only-child) .offer-buttons { grid-column: auto; }
+  .game-shell .market-row:has(.offer-buttons > button:only-child) .offer-buttons button { padding: 0 10px; }
   .tactic-cards { grid-template-columns: 1fr; }
 }
 /* 경기·구단 선택 화면의 머리말도 상태 바 모양으로 */

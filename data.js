@@ -6,7 +6,7 @@ export const TEAM_INFO = [
   { name: '서울 유니콘즈', short: '유니콘즈', city: '서울', color: '#9b6dff',
     kit: { jersey: '#4b2a7a', cap: '#1c1c1f', trim: '#d9c8ff', pants: '#f2f2ee' }, alt: { jersey: '#f2f2ee', cap: '#4b2a7a', trim: '#1c1c1f', pants: '#f2f2ee' } },
   { name: '부산 타이탄스', short: '타이탄스', city: '부산', color: '#7fd3ff',
-    kit: { jersey: '#f2f3ef', cap: '#0d3b66', trim: '#7fd3ff', pants: '#f2f3ef' }, alt: { jersey: '#0d3b66', cap: '#0d3b66', trim: '#7fd3ff', pants: '#b8bec4' } },
+    kit: { jersey: '#7fbfe6', cap: '#0d3b66', trim: '#f2f3ef', pants: '#f2f3ef' }, alt: { jersey: '#0d3b66', cap: '#0d3b66', trim: '#7fd3ff', pants: '#b8bec4' } },
   { name: '인천 드래곤즈', short: '드래곤즈', city: '인천', color: '#2fbf71',
     kit: { jersey: '#0f6b44', cap: '#151a17', trim: '#f2c14e', pants: '#f2f2ee' }, alt: { jersey: '#f2f2ee', cap: '#0f6b44', trim: '#f2c14e', pants: '#f2f2ee' } },
   { name: '대전 호크스', short: '호크스', city: '대전', color: '#f37321',
@@ -16,7 +16,7 @@ export const TEAM_INFO = [
   { name: '대구 버팔로스', short: '버팔로스', city: '대구', color: '#4466e0',
     kit: { jersey: '#1d3fae', cap: '#1d3fae', trim: '#f2f2ee', pants: '#f2f2ee' }, alt: { jersey: '#f2f2ee', cap: '#1d3fae', trim: '#1d3fae', pants: '#f2f2ee' } },
   { name: '수원 가디언스', short: '가디언스', city: '수원', color: '#c5ccd3',
-    kit: { jersey: '#8b9096', cap: '#151515', trim: '#e2142d', pants: '#151515' }, alt: { jersey: '#151515', cap: '#e2142d', trim: '#e2142d', pants: '#8b9096' } },
+    kit: { jersey: '#c8102e', cap: '#151515', trim: '#f2f2ee', pants: '#151515' }, alt: { jersey: '#8b9096', cap: '#151515', trim: '#c8102e', pants: '#151515' } },
   { name: '창원 랩터스', short: '랩터스', city: '창원', color: '#d9b25a',
     kit: { jersey: '#1f3366', cap: '#c9a24a', trim: '#c9a24a', pants: '#f2f2ee' }, alt: { jersey: '#f2f2ee', cap: '#1f3366', trim: '#c9a24a', pants: '#f2f2ee' } },
   // 10구단 확장(서울 두 번째 구단과 울산). 예전 8구단 리그는 다음 시즌부터 합류한다(save.js·league.js).
