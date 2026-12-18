@@ -241,5 +241,5 @@ export const pitcherLine = l => `평균자책 ${era(l)} · ${innings(l.outs)}이
 // 구단 메뉴: [화면 이름, 메뉴 글자]
 export const VIEWS = [
   ['home', '홈'], ['squad', '라커룸'], ['tactics', '전술'], ['contracts', '연봉 협상'],
-  ['training', '훈련'], ['market', '이적시장'], ['league', '리그'], ['club', '구단']
+  ['training', '훈련'], ['market', '이적시장'], ['league', '리그'], ['club', '구단'], ['finance', '재정']
 ];

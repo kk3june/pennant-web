@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CITY_FINANCE, PAYROLL_SHARE, createTeams, makeFreeAgents, playerOverall, rng, salaryFor } from './data.js';
 import { acquire, cpuSignings, payroll, renewSalaries, settleFinances } from './market.js';
+import { taxPreview } from './finance.js';
 
 test('구단 재정은 연고지 기준 범위 안에서 무작위로 정해진다', () => {
   for (const club of createTeams()) {
@@ -78,8 +79,9 @@ test('CPU 구단은 더 나은 FA를 예산 안에서 영입하고 시즌 결산
   const funds = club.finance.transfer;
   const revenue = club.finance.revenue;
   const operating = club.finance.operating;
-  settleFinances(teams, id => id + 1, id => (id === 3 ? '우승' : '진출 실패'), rng(1));
-  assert.equal(club.finance.transfer, Math.round((funds + revenue * 0.02 + 5 + 20) * 10) / 10);
+  const { tax } = taxPreview(club, 1);
+  settleFinances(teams, id => id + 1, id => (id === 3 ? '우승' : '진출 실패'), rng(1), 1, 144);
+  assert.equal(club.finance.transfer, Math.round(Math.max(0, funds + revenue * 0.02 + 5 + 20 - tax) * 10) / 10);
   assert.equal(club.finance.operating, Math.round(operating * club.finance.revenue / revenue));
 });
 

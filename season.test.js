@@ -105,6 +105,13 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   assert.equal(saved().monthReport, null);
   assert.doesNotMatch(root.innerHTML, /9월 결산/);
   assert.ok(season.standings.every(row => row.w + row.l + row.t === 72));
+  // 재정: 홈 36경기의 관중 수입이 쌓이고 재정 화면에 수입 내역과 경쟁균형세가 보인다.
+  assert.equal(season.teams[4].finance.ledger.homeGames, 36);
+  click('view', { view: 'finance' });
+  assert.match(root.innerHTML, /이번 시즌 수입/);
+  assert.match(root.innerHTML, /경쟁균형세/);
+  assert.match(root.innerHTML, /평균 관중/);
+  click('view', { view: 'home' });
 
   click('next-season');
   for (let i = 0; i < 4 && !root.innerHTML.includes('data-action="next-season"'); i++) {
@@ -116,6 +123,7 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   assert.equal(next.season, 2);
   assert.equal(next.seasonLength, 144);
   assert.equal(next.nextSeasonLength, undefined);
+  assert.equal(next.teams[4].finance.history[0].season, 1, '지난 시즌 수입이 기록으로 남는다');
   assert.deepEqual(next.monthReports, [], '새 시즌은 월별 기록을 비운다');
   assert.deepEqual(next.traitsKnown, season.traitsKnown, '알아낸 특성은 다음 시즌에도 남는다');
   click('view', { view: 'league' });

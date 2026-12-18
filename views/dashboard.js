@@ -3,6 +3,7 @@ import { money, ordinal } from '../format.js';
 import { GOALS, rankRows } from '../league.js';
 import { schedule, state, team } from '../store.js';
 import { goalPanel, offseasonPanel } from './club.js';
+import { financeView } from './finance.js';
 import { VIEWS, dateOf, financePanel, importControl, moraleSummary, nextOpponent, ratingsPanel, seasonLengthPanel, squadMorale } from './common.js';
 import { calendarPanel, inboxItems, inboxPanel, miniStandings, monthReportPanel, preseasonPanel, roundPanel } from './home.js';
 import { closedMarket, contractsOverview, listingPanel, marketPanel, negotiationPanel } from './office.js';
@@ -26,10 +27,10 @@ export const TABS = [
   { id: 'home', label: '홈', views: ['home'] },
   { id: 'squad', label: '선수단', views: ['squad', 'training'] },
   { id: 'tactics', label: '전술', views: ['tactics'] },
-  { id: 'club', label: '구단', views: ['club', 'contracts', 'market'] },
+  { id: 'club', label: '구단', views: ['club', 'finance', 'contracts', 'market'] },
   { id: 'league', label: '리그', views: ['league'] }
 ];
-const SUB_LABELS = { squad: '라인업·선수', training: '훈련', club: '구단주·재정', contracts: '연봉 협상', market: '이적시장' };
+const SUB_LABELS = { squad: '라인업·선수', training: '훈련', club: '구단주', finance: '재정', contracts: '연봉 협상', market: '이적시장' };
 export const tabOf = view => TABS.find(tab => tab.views.includes(view)) ?? TABS[0];
 const icon = id => `<svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">${ICON[id]}</svg>`;
 
@@ -44,7 +45,8 @@ export function renderView(view, next, rank) {
   if (view === 'training') return `<div class="training-view">${trainingPanel()}</div>`;
   if (view === 'market') return `${confirmBar('roster', 'confirm-roster', '선수단 확정', `${step('roster')?.note ?? ''} · 영입·방출을 마친 뒤 확정하세요.`)}<div class="content-grid"><div>${marketPanel() || closedMarket()}${listingPanel()}</div><div class="league-side">${financePanel()}</div></div>`;
   if (view === 'league') return `<div class="content-grid"><div>${standingsPanel()}${monthlyPanel()}${recentPanel()}</div><div class="league-side">${calendarPanel()}${seasonPanel()}</div></div>`;
-  if (view === 'club') return `${ownerMeeting(step('owner'))}<div class="content-grid"><div>${goalPanel()}${offseasonPanel()}${seasonLengthPanel()}</div><div class="league-side">${financePanel()}${ratingsPanel()}</div></div>`;
+  if (view === 'club') return `${ownerMeeting(step('owner'))}<div class="content-grid"><div>${goalPanel()}${offseasonPanel()}${seasonLengthPanel()}</div><div class="league-side">${ratingsPanel()}</div></div>`;
+  if (view === 'finance') return financeView();
   if (steps) return `<div class="content-grid"><div>${preseasonPanel()}${offseasonPanel()}</div><div class="league-side">${inboxPanel()}${miniStandings()}</div></div>`;
   return `<div class="content-grid"><div>${monthReportPanel()}${roundPanel(next, rank)}${inboxPanel()}</div><div class="league-side">${miniStandings()}${recentPanel()}</div></div>`;
 }

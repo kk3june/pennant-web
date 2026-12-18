@@ -91,6 +91,7 @@ Node.js 20 이상에서 `npm start`를 실행한 뒤 `http://localhost:4173`을 
 - `keys.js` — 경기 화면 키보드 단축키(→ 다음 공, N 다음 타석, Space 자동 관전, D 승부처로)
 - `dom.js` — 바뀐 부분만 고치는 화면 갱신(펼침·포커스·스크롤 유지, `data-replay` 영역은 통째로 교체해 애니메이션 재생)
 - `sim.js`, `data.js`, `market.js`, `contract.js`, `morale.js` — 경기 엔진과 선수·재정·계약·사기 규칙
+- `finance.js`, `views/finance.js` — 수입 내역(스폰서·관중·중계권·굿즈, 홈경기마다 쌓임)과 경쟁균형세, 재정 화면
 - `server.js` — 개발용 정적 파일 서버
 
 `npm test`로 전체 테스트를 실행합니다.

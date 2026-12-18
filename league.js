@@ -7,6 +7,7 @@ import { pendingContracts, startNegotiation } from './contract.js';
 import { DEFAULT_SEASON_LENGTH, SEASON_LENGTHS, developPlayers, makeFreeAgents, rng, teamRatings } from './data.js';
 import { money } from './format.js';
 import { cpuSignings, payroll, renewSalaries, settleFinances } from './market.js';
+import { recordGameIncome } from './finance.js';
 import { applyGameMorale, feudRound } from './morale.js';
 import { autoMentors, cleanRelations } from './relations.js';
 import { closeListings, ensureOffers, marketTick } from './transfer.js';
@@ -34,8 +35,11 @@ export function nextGoal(last) {
 
 state.goal ??= nextGoal(state.history[0]);
 
-export function updateStandings(game) {
+// number: 경기 번호(1부터). 홈 구단의 관중·굿즈 수입도 여기서 쌓는다(finance.js).
+export function updateStandings(game, number) {
   recordPlayers(game);
+  recordGameIncome(team(game.homeId), team(game.awayId), game,
+    { season: state.season, gamesPerTeam: schedule.length, weekday: gameDate(state.season, number, schedule.length).weekday, standings: state.standings });
   const home = state.standings[game.homeId];
   const away = state.standings[game.awayId];
   home.runs += game.score[game.homeId];
@@ -208,7 +212,7 @@ export function startNextSeason() {
   const ps = state.postseason;
   state.history.unshift({ season: state.season, rank: rows.findIndex(t => t.id === state.teamId) + 1,
     champion: ps.champion, finish: postseasonFinish(state.teamId), goal: ps.goal.id, achieved: ps.goal.achieved, ...state.standings[state.teamId] });
-  settleFinances(teams, id => rows.findIndex(t => t.id === id) + 1, postseasonFinish, rng(8800 + state.season));
+  settleFinances(teams, id => rows.findIndex(t => t.id === id) + 1, postseasonFinish, rng(8800 + state.season), state.season, schedule.length);
   state.season++;
   const changes = developPlayers(teams, state.stats, state.season, 7000 + state.season * 131, { boostTeamId: ps.goal.achieved ? state.teamId : null, seasonGames: schedule.length, trained: true });
   // 예전 8구단 리그는 새 시즌에 새 구단이 합류한다.
@@ -334,7 +338,7 @@ export function playRound() {
       month: gameDate(state.season, state.round + 1, schedule.length).month
     };
     if (isMine) { state.currentGame = createGame(team(homeId), team(awayId), options); state.gameHidden = false; }
-    else { const game = simulateGame(team(homeId), team(awayId), options); updateStandings(game); passBodyDay(game); }
+    else { const game = simulateGame(team(homeId), team(awayId), options); updateStandings(game, state.round + 1); passBodyDay(game); }
   }
   state.round++;
   runTraining();
@@ -526,7 +530,7 @@ export function reportGame() {
     recordPostseason(game);
     advancePostseason();
   } else {
-    updateStandings(game);
+    updateStandings(game, state.round);
     state.results.unshift({ round: state.round, homeId: game.homeId, awayId: game.awayId, homeScore: game.score[game.homeId], awayScore: game.score[game.awayId], winnerId: game.winnerId });
     recordMonth(game);
   }
