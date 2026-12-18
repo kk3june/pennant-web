@@ -3,6 +3,7 @@
 // 전성기·노화(aging.js), 몸(condition.js 부상 체질), 연봉(탐욕, contract 요구액), 멘탈(사기가 깎이는 폭).
 import { agingOf } from './aging.js';
 import { durabilityOf } from './condition.js';
+import { AFFINITY_NAMES, affinities, clubName } from './affinity.js';
 
 function hash(text) {
   let h = 2166136261;
@@ -37,6 +38,18 @@ export const INSIGHTS = {
     name: '연봉',
     note: p => ({ modest: '연봉 욕심 적음', normal: '연봉 보통', greedy: '연봉 욕심 큼' })[greedOf(p).id],
     report: p => ({ modest: '돈보다 팀을 먼저 생각하는 편입니다. 협상이 수월할 겁니다.', normal: '연봉 협상은 성적만큼 요구할 겁니다.', greedy: '연봉 욕심이 큽니다. 성적보다 높게 부를 겁니다.' })[greedOf(p).id]
+  },
+  affinity: {
+    name: '애정',
+    note: p => { const a = affinities(p)[0]; return a ? `${AFFINITY_NAMES[a.kind]} ${clubName(a.clubId).split(' ')[1] ?? ''}` : '특별한 구단 없음'; },
+    report: p => {
+      const a = affinities(p)[0];
+      if (!a) return '특별히 마음 둔 구단은 없어 보입니다.';
+      const name = clubName(a.clubId);
+      return a.kind === 'hometown' ? `${name}가 고향 팀입니다. 그 팀과는 연봉도 덜 부르고, 그 팀으로 가면 신이 날 겁니다.`
+        : a.kind === 'fan' ? `어릴 적 ${name}를 응원하며 자랐습니다. 그 팀 유니폼에 각별한 마음이 있습니다.`
+          : `${name}가 친정팀입니다. 그 팀 이야기만 나오면 눈빛이 달라집니다.`;
+    }
   },
   mental: {
     name: '멘탈',

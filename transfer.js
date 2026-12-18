@@ -1,7 +1,8 @@
 // 이적 매물: 내 선수를 시장에 내놓으면 CPU 구단의 문의(제안)가 들어오고, 수락·역제안·거절로 협의한다.
 // 팔리지 않으면 방출하거나 매물에서 내려 계속 데리고 간다. 매물 등록과 결과는 선수 사기에 영향을 준다.
 import { payroll, playerOverall } from './data.js';
-import { groupOf, lockedThisWindow, salePrice } from './market.js';
+import { freshStart, groupOf, lockedThisWindow, salePrice } from './market.js';
+import { AFFINITY, affinityFor } from './affinity.js';
 import { changeMood, leaders } from './morale.js';
 import { GROUP_NAMES, arrangeStaff, canLose, hasRoom } from './roster.js';
 
@@ -60,7 +61,7 @@ export function listPlayer(market, club, player) {
   if (!canLose(club, groupOf(player))) return { ok: false, message: `${GROUP_NAMES[groupOf(player)]}가 최소 인원이라 내놓을 수 없습니다.` };
   player.listed = true;
   if (player.transferRequest) changeMood(player, LISTING_MOOD.wanted);
-  else changeMood(player, LISTING_MOOD.listed);
+  else changeMood(player, LISTING_MOOD.listed + (affinityFor(player, club.id) ? AFFINITY.listed : 0));
   if (leaders(club).includes(player)) for (const p of playersOf(club)) if (p !== player) changeMood(p, LISTING_MOOD.leaderListed);
   return { ok: true, message: player.transferRequest ? `${player.name}을(를) 매물로 내놓았습니다. 이적을 원하던 선수라 반깁니다.` : `${player.name}을(를) 매물로 내놓았습니다. 선수가 서운해합니다.` };
 }
@@ -117,8 +118,8 @@ function completeSale(market, clubs, seller, offer) {
   buyer.finance.transfer = round1(buyer.finance.transfer - offer.amount);
   seller.finance.transfer = round1(seller.finance.transfer + offer.amount);
   market.offers = market.offers.filter(o => o.playerId !== player.id);
-  for (const key of ['listed', 'transferRequest', 'promise', 'brokenPromise', 'apps', 'talked', 'contract']) delete player[key];
-  player.mood = 55;
+  freshStart(player, seller.id, buyer.id, market.season);
+  player.joinedSeason = market.season;
   if (wasLeader) for (const p of playersOf(seller)) changeMood(p, LISTING_MOOD.leaderSold);
   market.log.unshift({ kind: 'buy', buyerId: buyer.id, sellerId: seller.id, inName: player.name, outName: null, cost: offer.amount });
   return { ok: true, message: `${player.name} → ${buyer.short} 이적 · 이적료 ${offer.amount}억${wasLeader ? ' · 리더가 떠나 선수단이 동요합니다' : ''}`, outId: player.id };

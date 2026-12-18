@@ -9,8 +9,8 @@ import { projectedGrades } from './projection.js';
 
 const players = createTeams().flatMap(c => [...c.hitters, ...c.pitchers]);
 
-test('코치 판단 항목: 전성기·노화·몸·연봉·멘탈, 모두 카드용 짧은 말과 코치 보고 문장이 있다', () => {
-  assert.deepEqual(INSIGHT_KEYS, ['peak', 'pace', 'durability', 'greed', 'mental']);
+test('코치 판단 항목: 전성기·노화·몸·연봉·애정·멘탈, 모두 카드용 짧은 말과 코치 보고 문장이 있다', () => {
+  assert.deepEqual(INSIGHT_KEYS, ['peak', 'pace', 'durability', 'greed', 'affinity', 'mental']);
   for (const p of players.slice(0, 30)) for (const key of INSIGHT_KEYS) {
     assert.ok(INSIGHTS[key].note(p) && !/undefined/.test(INSIGHTS[key].note(p)), `${key} note`);
     assert.ok(INSIGHTS[key].report(p) && !/undefined/.test(INSIGHTS[key].report(p)), `${key} report`);

@@ -1,3 +1,4 @@
+import { AFFINITY, affinityFor } from './affinity.js';
 import { salaryFor } from './data.js';
 import { changeMood, isUnhappy, moodOf } from './morale.js';
 import { greedOf } from './insights.js';
@@ -24,7 +25,8 @@ export function startNegotiation(club, stats, seasonGames = 14) {
     p.talked = false;
     if (p.salary === undefined) { p.salary = salaryFor(p); delete p.contract; continue; }
     // 연봉 욕심(insights.js greedOf)만큼 요구액을 올리거나 내린다.
-    p.contract = { demand: Math.round(demandFor(p, stats[p.id], seasonGames) * greedOf(p).rate * 10) / 10, previous: p.salary, status: 'pending' };
+    // 좋아하는 구단(affinity.js)과는 덜 부른다.
+    p.contract = { demand: Math.round(demandFor(p, stats[p.id], seasonGames) * greedOf(p).rate * (affinityFor(p, club.id) ? AFFINITY.salary : 1) * 10) / 10, previous: p.salary, status: 'pending' };
   }
 }
 

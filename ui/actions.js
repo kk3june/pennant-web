@@ -1,10 +1,11 @@
 // 클릭·선택 입력 처리: data-action 이름(또는 data-* 속성) → 처리 함수.
 import { toggleSound } from './sound.js';
+import { affinityFor } from '../affinity.js';
 import { feudOf, setMentor } from '../relations.js';
 import { negotiate, pendingContracts, talk } from '../contract.js';
 import { rng } from '../data.js';
 import { positionOf } from '../fielding.js';
-import { myAlignment, playPostseason, playRound, quickPlay, reportGame, startNextSeason, syncMyRoster, transferWindowOpen } from '../league.js';
+import { learnInsight, myAlignment, playPostseason, playRound, quickPlay, reportGame, startNextSeason, syncMyRoster, transferWindowOpen } from '../league.js';
 import { acquire, buyPlayer, releasePlayer } from '../market.js';
 import { listPlayer, marketTick, respondOffer, unlistPlayer } from '../transfer.js';
 import { makePromise, reconcile } from '../morale.js';
@@ -41,6 +42,8 @@ function setPosition(id, pos) {
 // 이적 결과를 메시지로 보여 주고, 성공했으면 타순·선발 등에서 떠난 선수를 정리한다.
 function afterMarket(result, key = 'marketMessage') {
   state[key] = result.message;
+  // 좋아하는 구단에 온 선수는 그 마음을 숨기지 않는다(코치 판단의 애정 항목을 바로 알게 된다).
+  if (result.ok && result.inId && affinityFor(myPlayer(result.inId), state.teamId)) { learnInsight(result.inId, 'affinity'); state[key] += ' 이 구단을 좋아하던 선수라 기뻐합니다.'; }
   if (result.ok) syncMyRoster(result.outId && result.inId ? { [result.outId]: result.inId } : {});
   save();
 }

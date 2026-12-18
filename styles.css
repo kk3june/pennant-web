@@ -794,3 +794,5 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .relations button { padding: 2px 8px; font-size: 10px; }
 .mentor-select { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: #c9d4cf; }
 .mentor-select select { flex: 1; height: 32px; border: 1px solid #51615e; border-radius: 6px; background: #203036; color: #e8ede6; }
+.rumor { display: inline-block; margin-top: 3px; padding: 1px 7px; border-radius: 9px; background: #3a3424; color: #e9d29a; font-size: 10px; font-style: normal; font-weight: 700; }
+.rumor.good { background: #24403a; color: #a9e2c9; }

@@ -1,5 +1,6 @@
 import { payroll, playerOverall, salaryFor } from './data.js';
 import { GROUP_NAMES, arrangeStaff, canLose, hasRoom } from './roster.js';
+import { AFFINITY, affinityFor, arrivalMood, markDeparture } from './affinity.js';
 
 export { payroll };
 
@@ -15,8 +16,10 @@ export const PRICE = { signing: 0.5, trade: 2, buy: 3, core: 1.5, sell: 2, sever
 const CORE_RANK = { hitters: 3, pitchers: 2 };
 
 // FA는 연봉의 절반을 계약금으로, 다른 구단 선수는 연봉의 두 배를 이적료로 낸다(선수를 주고받는 트레이드).
-export function acquisitionCost(player, fromClub) {
-  return round1(player.salary * (fromClub ? PRICE.trade : PRICE.signing));
+// FA가 좋아하는 구단(affinity.js)이면 계약금을 덜 받는다.
+export function acquisitionCost(player, fromClub, buyerId = null) {
+  if (!fromClub) return round1(player.salary * PRICE.signing * (affinityFor(player, buyerId) ? AFFINITY.signing : 1));
+  return round1(player.salary * PRICE.trade);
 }
 
 export function isCore(club, player) {
@@ -25,8 +28,8 @@ export function isCore(club, player) {
 }
 
 // 선수를 내주지 않고 사 올 때의 값: FA는 계약금, 다른 구단 선수는 연봉의 세 배(핵심 선수는 1.5배 더)
-export function buyPrice(player, fromClub) {
-  if (!fromClub) return acquisitionCost(player, null);
+export function buyPrice(player, fromClub, buyerId = null) {
+  if (!fromClub) return acquisitionCost(player, null, buyerId);
   return round1(player.salary * PRICE.buy * (isCore(fromClub, player) ? PRICE.core : 1));
 }
 
@@ -46,10 +49,12 @@ export function findPlayer(market, clubs, playerId) {
   return null;
 }
 
-// 구단을 옮긴 선수는 사기 관련 기록을 새로 시작한다.
-function freshStart(p) {
-  for (const key of ['listed', 'transferRequest', 'promise', 'brokenPromise', 'apps', 'talked', 'contract']) delete p[key];
-  p.mood = 55;
+// 구단을 옮긴 선수는 사기 관련 기록을 새로 시작한다. 기분은 떠난 구단과 온 구단에 대한 애정(affinity.js)에 따라 다르다.
+// 떠나는 구단이 처음 뛴 구단이면 친정팀으로 남는다.
+export function freshStart(p, fromId = null, toId = null, season = null) {
+  for (const key of ['listed', 'transferRequest', 'promise', 'brokenPromise', 'apps', 'talked', 'contract', 'mentorId', 'feud']) delete p[key];
+  if (fromId !== null && season !== null) markDeparture(p, fromId, season);
+  p.mood = arrivalMood(p, fromId, toId);
 }
 
 function remove(list, player) { list.splice(list.indexOf(player), 1); }
@@ -63,7 +68,7 @@ export function acquire(market, clubs, buyer, playerId, releaseId) {
   const group = groupOf(player);
   const release = buyer[group].find(p => p.id === releaseId);
   if (!release) return { ok: false, message: `${GROUP_NAMES[group]}끼리만 맞바꿀 수 있습니다. 내보낼 선수를 고르세요.` };
-  const cost = acquisitionCost(player, seller);
+  const cost = acquisitionCost(player, seller, buyer.id);
   const nextPayroll = round1(payroll(buyer) - release.salary + player.salary);
   if (nextPayroll > buyer.finance.operating) return { ok: false, message: `운영재정 초과 · 영입 후 연봉 ${nextPayroll}억 / 예산 ${buyer.finance.operating}억` };
   if (cost > buyer.finance.transfer) return { ok: false, message: `이적재정 부족 · 필요 ${cost}억 / 보유 ${buyer.finance.transfer}억` };
@@ -78,8 +83,8 @@ export function acquire(market, clubs, buyer, playerId, releaseId) {
   }
   buyer[group][slot] = player;
   buyer.finance.transfer = round1(buyer.finance.transfer - cost);
-  freshStart(release);
-  if (seller) freshStart(player);
+  freshStart(release, buyer.id, seller?.id ?? null, market.season);
+  freshStart(player, seller?.id ?? null, buyer.id, market.season);
   player.joinedSeason = market.season;
   market.log.unshift({ kind: 'trade', buyerId: buyer.id, sellerId: seller?.id ?? null, inName: player.name, outName: release.name, cost });
   return { ok: true, message: `${player.name} 영입 · ${release.name} ${seller ? `${seller.short}로 이적` : '방출'} · ${cost}억 지출`, inId: player.id, outId: release.id };
@@ -93,15 +98,15 @@ export function buyPlayer(market, clubs, buyer, playerId) {
   const group = groupOf(player);
   if (!hasRoom(buyer, group)) return { ok: false, message: `선수단에 자리가 없습니다. ${GROUP_NAMES[group]}를 내보내거나 맞바꾸기로 영입하세요.` };
   if (seller && !canLose(seller, group)) return { ok: false, message: `${seller.short}는 ${GROUP_NAMES[group]}가 부족해 팔지 않습니다.` };
-  const cost = buyPrice(player, seller);
+  const cost = buyPrice(player, seller, buyer.id);
   const nextPayroll = round1(payroll(buyer) + player.salary);
   if (nextPayroll > buyer.finance.operating) return { ok: false, message: `운영재정 초과 · 영입 후 연봉 ${nextPayroll}억 / 예산 ${buyer.finance.operating}억` };
   if (cost > buyer.finance.transfer) return { ok: false, message: `이적재정 부족 · 필요 ${cost}억 / 보유 ${buyer.finance.transfer}억` };
   if (seller) {
     remove(seller[group], player);
     seller.finance.transfer = round1(seller.finance.transfer + cost);
-    freshStart(player);
   } else remove(market.freeAgents, player);
+  freshStart(player, seller?.id ?? null, buyer.id, market.season);
   buyer[group].push(player);
   buyer.finance.transfer = round1(buyer.finance.transfer - cost);
   player.joinedSeason = market.season;
@@ -119,7 +124,7 @@ export function releasePlayer(market, club, playerId) {
   if (cost > club.finance.transfer) return { ok: false, message: `이적재정 부족 · 위약금 ${cost}억 / 보유 ${club.finance.transfer}억` };
   remove(club[group], player);
   club.finance.transfer = round1(club.finance.transfer - cost);
-  freshStart(player);
+  freshStart(player, club.id, null, market.season);
   market.freeAgents.push(player);
   if (market.offers) market.offers = market.offers.filter(o => o.playerId !== player.id);
   market.log.unshift({ kind: 'release', buyerId: club.id, sellerId: null, inName: null, outName: player.name, cost });
