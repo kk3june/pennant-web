@@ -44,10 +44,13 @@ test('한꺼번에 진행: 내 경기도 결과만 내며 치르고, 끝날 때 
   assert.ok(requests <= 3, `이적 요청으로 ${requests}번 멈춤`);
   assert.equal(state.round, 144);
   assert.equal(quickPlay('week'), null, '정규시즌이 끝나면 진행하지 않는다');
-  // 투수 사용량이 현실적이다: 선발은 한 시즌 120~220이닝, 어떤 투수도 90경기를 넘게 나오지 않는다.
+  // 투수 사용량이 현실적이다: 선발(26경기 이상 등판, 부상 결장 제외)은 평균 140~200이닝이고 누구도 220이닝을 넘지 않으며,
+  // 어떤 투수도 90경기를 넘게 나오지 않는다.
   const { rotationOf } = await import('./roster.js');
-  for (const club of state.teams) {
-    for (const p of rotationOf(club)) { const ip = (state.stats[p.id]?.outs ?? 0) / 3; assert.ok(ip >= 120 && ip <= 220, `${club.short} ${p.name} 선발 ${ip.toFixed(0)}이닝`); }
-    for (const p of club.pitchers) assert.ok((state.stats[p.id]?.games ?? 0) <= 90, `${club.short} ${p.name} ${state.stats[p.id]?.games}경기`);
-  }
+  const starters = state.teams.flatMap(club => rotationOf(club)).map(p => state.stats[p.id]).filter(s => (s?.games ?? 0) >= 26);
+  const innings = starters.map(s => s.outs / 3);
+  const average = innings.reduce((a, b) => a + b, 0) / innings.length;
+  assert.ok(average >= 140 && average <= 200, `선발 평균 ${average.toFixed(0)}이닝`);
+  assert.ok(Math.max(...innings) <= 220, `가장 많이 던진 선발 ${Math.max(...innings).toFixed(0)}이닝`);
+  for (const club of state.teams) for (const p of club.pitchers) assert.ok((state.stats[p.id]?.games ?? 0) <= 90, `${club.short} ${p.name} ${state.stats[p.id]?.games}경기`);
 });

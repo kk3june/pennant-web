@@ -1,5 +1,5 @@
 import { ensureFielding } from './fielding.js';
-import { PLAYER_NUMBERS } from './roster.js';
+import { PLAYER_NUMBERS, arrangeStaff } from './roster.js';
 import { curveAge, declinePerSeason, retireChance } from './aging.js';
 // 연고지 구단의 컨셉 색을 참고한 가상 구단. kit는 기본 유니폼, alt는 상의 색이 비슷한 팀을 만났을 때 원정에서 입는 보조 유니폼.
 export const TEAM_INFO = [
@@ -94,6 +94,8 @@ export function createTeams() {
         breaking: pick(40, 82), composure: pick(40, 82), stamina: starter ? pick(55, 85) : pick(30, 52), age: pick(21, 35)
       };
     }));
+    // 선발감(체력과 기량)이 좋은 다섯 명이 로테이션, 나머지는 불펜
+    arrangeStaff(club);
   }
   const money = rng(4421);
   for (const club of clubs) {

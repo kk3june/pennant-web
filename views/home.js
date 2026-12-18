@@ -86,6 +86,8 @@ export function inboxItems() {
   else if (m.unhappy) items.push(['squad', `사기가 나쁜 선수 ${m.unhappy}명`, '사기가 낮으면 경기력이 떨어집니다.']);
   const benched = players.filter(p => concerns(mine, p).includes('출전 시간 부족')).length;
   if (benched) items.push(['squad', `출전 시간에 불만인 선수 ${benched}명`, '기대 역할만큼 내보내지 않으면 사기가 계속 떨어집니다.']);
+  const hurt = players.filter(p => p.injury);
+  if (hurt.length) items.push(['squad', `부상자 ${hurt.length}명`, hurt.map(p => `${p.name} ${p.injury.kind} ${p.injury.days}일`).join(' · ') + (state.lineupNote ? ` · ${state.lineupNote}` : '')]);
   const promised = players.filter(p => p.promise);
   if (promised.length) items.push(['squad', `출전 약속 진행 중 ${promised.length}명`, promised.map(p => `${p.name} ${p.promise.played}/${p.promise.needed}경기`).join(' · ')]);
   const offers = state.market.offers ?? [];

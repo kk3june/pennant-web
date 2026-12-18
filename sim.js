@@ -1,6 +1,7 @@
 import { bullpenRoles, inBullpen } from './roster.js';
 import { alignDefense, fieldValue } from './fielding.js';
 import { traitShift } from './traits.js';
+import { available, conditionShift } from './condition.js';
 // 눈금 전술(batting·pitching·approach·running)은 -3~+3 정수다. 0이 기본이고 양 끝으로 갈수록 효과와 부작용이 함께 커진다.
 // batting: -정교 ↔ +장타, pitching: -유인구 ↔ +정면 승부, approach: -기다리기 ↔ +적극 공략, running: -안전 ↔ +적극
 export const DEFAULT_TACTICS = { batting: 0, pitching: 0, late: 'balanced', approach: 0, running: 0, infield: 'normal', shift: 'none' };
@@ -29,8 +30,10 @@ export function normalizeTactic(group, value) {
   return Number.isInteger(n) && Math.abs(n) <= LEVEL_MAX ? n : null;
 }
 
+// 지치기 전까지 상대할 수 있는 타자 수: 체력 기준값에서 누적 피로를 뺀다. 아무리 지쳐도 6명은 버틴다
+// (0 아래로 떨어지면 구원 투수가 타자 한 명 만에 내려가고 불펜 전체가 연쇄로 지치는 일이 생긴다).
 export function fatigueLimit(pitcher, load = {}) {
-  return Math.round(22 + (pitcher.stamina - 60) / 4) - (load[pitcher.id] ?? 0);
+  return Math.max(6, Math.round(22 + (pitcher.stamina - 60) / 4) - (load[pitcher.id] ?? 0));
 }
 
 export function resolvePlan(game, teamId, player, group, rival) {
@@ -250,8 +253,10 @@ export function advanceRunners(bases, batterId, outcome) {
 }
 
 export function createGame(home, away, options = {}) {
-  const homePitcher = home.pitchers.find(p => p.id === options.pitchers?.[home.id]) ?? home.pitchers[0];
-  const awayPitcher = away.pitchers.find(p => p.id === options.pitchers?.[away.id]) ?? away.pitchers[0];
+  const homePitcher = home.pitchers.find(p => p.id === options.pitchers?.[home.id]) ?? home.pitchers.find(available) ?? home.pitchers[0];
+  const awayPitcher = away.pitchers.find(p => p.id === options.pitchers?.[away.id]) ?? away.pitchers.find(available) ?? away.pitchers[0];
+  // 라인업을 따로 주지 않은 구단은 다치지 않은 타자 중 명단 앞 9명
+  const healthyNine = club => club.hitters.filter(available).slice(0, 9).map(p => p.id);
   return {
     homeId: home.id, awayId: away.id, managedTeamId: options.managedTeamId ?? null,
     month: options.month ?? null,
@@ -260,15 +265,16 @@ export function createGame(home, away, options = {}) {
     inning: 1, half: 'top', outs: 0, bases: [null, null, null], inningRuns: 0,
     cursor: { [home.id]: 0, [away.id]: 0 },
     lineups: {
-      [home.id]: [...(options.lineups?.[home.id] ?? home.hitters.slice(0, 9).map(p => p.id))],
-      [away.id]: [...(options.lineups?.[away.id] ?? away.hitters.slice(0, 9).map(p => p.id))]
+      [home.id]: [...(options.lineups?.[home.id] ?? healthyNine(home))],
+      [away.id]: [...(options.lineups?.[away.id] ?? healthyNine(away))]
     },
     removedHitters: { [home.id]: [], [away.id]: [] },
     defense: Object.fromEntries([home, away].map(club => {
-      const ids = options.lineups?.[club.id] ?? club.hitters.slice(0, 9).map(p => p.id);
+      const ids = options.lineups?.[club.id] ?? healthyNine(club);
       return [club.id, alignDefense(ids.map(id => club.hitters.find(p => p.id === id)).filter(Boolean), options.positions?.[club.id] ?? {})];
     })),
     pitcherIds: { [home.id]: homePitcher.id, [away.id]: awayPitcher.id },
+    startingPitchers: { [home.id]: homePitcher.id, [away.id]: awayPitcher.id },
     removedPitchers: { [home.id]: [], [away.id]: [] },
     pitcherFaced: Object.fromEntries([...home.pitchers, ...away.pitchers].map(p => [p.id, 0])),
     score: { [home.id]: 0, [away.id]: 0 }, hits: { [home.id]: 0, [away.id]: 0 },
@@ -337,7 +343,7 @@ export function changeTactic(game, teamId, group, value) {
 
 export function benchPlayers(game, team) {
   const removed = game.removedHitters?.[team.id] ?? [];
-  return team.hitters.filter(p => !game.lineups[team.id].includes(p.id) && !removed.includes(p.id));
+  return team.hitters.filter(p => available(p) && !game.lineups[team.id].includes(p.id) && !removed.includes(p.id));
 }
 
 // 대타·대주자: 타순의 선수를 후보와 바꾼다. 물러난 선수는 다시 나올 수 없다.
@@ -411,7 +417,7 @@ export function nextPitcher(game, team) {
   const starting = !game.removedPitchers[team.id].length;
   const pull = starting
     ? over > 0 && !(game.inning < 6 && over <= CPU.earlyHookOver)
-    : over > 0 || (halfStart(game) && game.entered?.[current.id] !== halfKey(game));
+    : (over > 0 && game.pitcherFaced[current.id] >= 3) || (halfStart(game) && game.entered?.[current.id] !== halfKey(game));
   if (!pull) return current;
   return chooseReliever(game, team, current) ?? current;
 }
@@ -421,11 +427,11 @@ export function nextPitcher(game, team) {
 export const RELIEF_TIRED = 6;
 function chooseReliever(game, team, current) {
   const removed = game.removedPitchers[team.id];
-  const available = team.pitchers.filter(p => p !== current && !removed.includes(p.id));
-  if (!available.length) return null;
+  const ready = team.pitchers.filter(p => p !== current && !removed.includes(p.id) && available(p));
+  if (!ready.length) return null;
   const load = p => game.load?.[p.id] ?? 0;
-  const pen = available.filter(p => inBullpen(team, p));
-  if (!pen.length) return [...available].sort((a, b) => load(a) - load(b))[0];
+  const pen = ready.filter(p => inBullpen(team, p));
+  if (!pen.length) return [...ready].sort((a, b) => load(a) - load(b))[0];
   const other = game.homeId === team.id ? game.awayId : game.homeId;
   const lead = game.score[team.id] - game.score[other];
   const { closer, setup } = bullpenRoles(team);
@@ -612,9 +618,9 @@ export function stepGame(game, home, away) {
   const hitAndRun = game.hitAndRun === offense.id && Boolean(game.bases[0]) && !game.bases[1];
   game.hitAndRun = null;
   const fatigue = Math.max(0, game.pitcherFaced[pitcher.id] - fatigueLimit(pitcher, game.load));
-  const arm = moraleShift(pitcher) + traitShift(pitcher, game.month);
+  const arm = moraleShift(pitcher) + traitShift(pitcher, game.month) + conditionShift(pitcher);
   const effectivePitcher = { ...pitcher, stuff: pitcher.stuff - fatigue * 1.3 + arm, control: pitcher.control - fatigue * 0.8 + arm };
-  const bat = moraleShift(batter) + traitShift(batter, game.month);
+  const bat = moraleShift(batter) + traitShift(batter, game.month) + conditionShift(batter);
   const effectiveBatter = bat ? { ...batter, contact: batter.contact + bat, power: batter.power + bat, eye: batter.eye + bat } : batter;
   const battingPlan = resolvePlan(game, offense.id, batter, 'batting', pitcher);
   const { value: pitchingTactic, source: pitchingSource } = resolvePlan(game, defense.id, pitcher, 'pitching', batter);

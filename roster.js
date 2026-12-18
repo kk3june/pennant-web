@@ -8,6 +8,14 @@ export const ROTATION_SIZE = 5;
 export const rotationOf = club => club.pitchers.slice(0, ROTATION_SIZE);
 export const inBullpen = (club, p) => club.pitchers.indexOf(p) >= ROTATION_SIZE;
 
+// CPU 구단의 투수진 정리: 선발감(체력과 기량)이 좋은 다섯 명을 로테이션(앞자리)에 두고 나머지는 불펜에 둔다.
+// 영입으로 약한 투수 자리에 구원형 투수가 들어와 로테이션이 흐트러지는 것을 바로잡는다.
+const starterValue = p => p.stamina * 0.45 + p.stuff * 0.25 + p.control * 0.2 + p.breaking * 0.1;
+export function arrangeStaff(club) {
+  const rotation = [...club.pitchers].sort((a, b) => starterValue(b) - starterValue(a)).slice(0, ROTATION_SIZE);
+  club.pitchers.splice(0, club.pitchers.length, ...rotation, ...club.pitchers.filter(p => !rotation.includes(p)));
+}
+
 // 불펜 역할: 로테이션 밖 투수를 구위·제구·위기관리로 줄 세워 가장 좋은 투수가 마무리, 다음 두 명이 필승조, 나머지는 추격조.
 const reliefValue = p => p.stuff * 0.45 + p.control * 0.3 + p.composure * 0.25;
 export function bullpenRoles(club) {

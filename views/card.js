@@ -102,7 +102,7 @@ export function fullCard(p, club) {
     <span class="pcard-art">${playerArt(p, kitOf(club))}</span><span class="pcard-scrim"></span>
     <span class="pcard-ovr" title="종합 능력">${playerOverall(p)}</span><span class="pcard-rank" title="카드 등급"><i></i>${grade}</span>${projectionTag(p, club)}
     <span class="pcard-pos">${p.position ?? 'P'} · ${hand}</span>
-    ${tone === 'ok' ? '' : `<span class="pcard-state ${tone}"><i></i>사기 ${moodLabel(p)}</span>`}
+    ${p.injury ? `<span class="pcard-state unhappy"><i></i>부상 · ${p.injury.kind} ${p.injury.days}일</span>` : tone === 'ok' ? '' : `<span class="pcard-state ${tone}"><i></i>사기 ${moodLabel(p)}</span>`}
     <div class="pcard-info"><h2 id="dialog-title" class="pcard-name">${p.name}</h2>
       <p id="dialog-desc" class="pcard-meta"><em>${styleOf(p)}</em><u></u>${club.short} · ${p.age}세 · ${hand}${numberOf(club, p) ? ` · #${numberOf(club, p)}` : ''}${p.rookie ? ' · 신인' : ''}</p>
       <div class="pcard-stats">${stats.map(stat => `<div><b class="${stat === best ? 'hi' : ''}">${p[stat[0]]}</b><span>${stat[1]}</span></div>`).join('')}</div></div>

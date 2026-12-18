@@ -723,3 +723,12 @@ button.brand { padding: 0; border: 0; background: none; cursor: pointer; }
 .records tbody tr + tr td { border-top: 1px solid #1f2c31; }
 .records tr.current td { color: #f3d6ab; }
 .records tfoot td { border-top: 1px solid #3a4c52; font-weight: 700; color: #e8ece9; }
+
+/* 컨디션 화살표와 부상(views/common.js bodyBadge) */
+.cond, .injury { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 8px; font-size: 10px; font-weight: 700; vertical-align: middle; }
+.cond-top { background: #1f3d2c; color: #8de0a8; }
+.cond-good { background: #23362c; color: #b5e3c3; }
+.cond-ok { background: #2a3538; color: #b9c6c6; }
+.cond-low { background: #3a3324; color: #eac98a; }
+.cond-bottom { background: #3d2626; color: #f0a39a; }
+.injury { background: #5a2323; color: #ffd0c9; }

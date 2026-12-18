@@ -7,6 +7,7 @@ import { isUnhappy, leaders, moodLabel, moodOf, moodTone, squadMood } from '../m
 import { DEFAULT_TACTICS, LEVEL_MAX, PITCH_TYPES, fatigueLimit, repertoire, tacticLevel } from '../sim.js';
 import { schedule, state, team, teams } from '../store.js';
 import { TRAITS, traitOf, traitShift } from '../traits.js';
+import { conditionLevel, conditionOf } from '../condition.js';
 
 export function financePanel() {
   const mine = team(state.teamId);
@@ -23,6 +24,13 @@ export const MORALE_ICON = { happy: '▲', ok: '●', unhappy: '▼' };
 export function moraleBadge(p) {
   const tone = moodTone(p);
   return `<span class="morale morale-${tone}" title="사기 ${moodLabel(p)} (${moodOf(p)})">${MORALE_ICON[tone]} ${moodLabel(p)}</span>${p.transferRequest ? '<span class="morale morale-unhappy">이적 요청</span>' : ''}`;
+}
+
+// 컨디션 화살표와 부상(condition.js)
+export function bodyBadge(p) {
+  const { label, arrow } = conditionLevel(p);
+  const level = { 최상: 'top', 좋음: 'good', 보통: 'ok', 나쁨: 'low', 최악: 'bottom' }[label];
+  return `<span class="cond cond-${level}" title="컨디션 ${label} (${Math.round(conditionOf(p))})">${arrow} ${label}</span>${p.injury ? `<span class="injury" title="${p.injury.kind}">부상 ${p.injury.days}일</span>` : ''}`;
 }
 
 export function squadMorale(club) {

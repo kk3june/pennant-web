@@ -1,5 +1,5 @@
 import { payroll, playerOverall, salaryFor } from './data.js';
-import { GROUP_NAMES, canLose, hasRoom } from './roster.js';
+import { GROUP_NAMES, arrangeStaff, canLose, hasRoom } from './roster.js';
 
 export { payroll };
 
@@ -145,6 +145,7 @@ export function cpuSignings(market, clubs, managedId) {
       const add = poolOf(group).find(p => playerOverall(p) >= average && payroll(club) + p.salary <= club.finance.operating && buyPrice(p, null) <= club.finance.transfer);
       if (add) buyPlayer(market, clubs, club, add.id);
     }
+    arrangeStaff(club);
   }
 }
 

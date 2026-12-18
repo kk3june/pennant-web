@@ -3,7 +3,7 @@
 import { payroll, playerOverall } from './data.js';
 import { groupOf, lockedThisWindow, salePrice } from './market.js';
 import { changeMood, leaders } from './morale.js';
-import { GROUP_NAMES, canLose, hasRoom } from './roster.js';
+import { GROUP_NAMES, arrangeStaff, canLose, hasRoom } from './roster.js';
 
 const round1 = value => Math.round(value * 10) / 10;
 
@@ -113,6 +113,7 @@ function completeSale(market, clubs, seller, offer) {
   const wasLeader = leaders(seller).includes(player);
   seller[group].splice(seller[group].indexOf(player), 1);
   buyer[group].push(player);
+  if (group === 'pitchers') arrangeStaff(buyer);
   buyer.finance.transfer = round1(buyer.finance.transfer - offer.amount);
   seller.finance.transfer = round1(seller.finance.transfer + offer.amount);
   market.offers = market.offers.filter(o => o.playerId !== player.id);

@@ -13,6 +13,7 @@ import { expandLeague, freshLeague } from './save.js';
 import { benchPlayers, createGame, fatigueLimit, finishGame, secondBaseStealChance, simulateGame, stepGame } from './sim.js';
 import { archiveSeason, batch, flushArchive, persist, schedule, setSeasonLength, state, team, teams } from './store.js';
 import { buildSeasonArchive } from './archive.js';
+import { available, passDay, rolesInGame } from './condition.js';
 
 export const GOALS = {
   winrate: { text: '5할 승률 이상', check: rec => rec.w >= rec.l },
@@ -45,9 +46,60 @@ export function updateStandings(game) {
 
 export function starterFor(club) {
   if (club.id === state.teamId) return club.pitchers.find(p => p.id === state.pitcherId);
-  const staff = rotationOf(club);
-  const rotation = staff.map((_, i) => staff[(state.round + i) % staff.length]);
-  return rotation.find(p => !state.load[p.id]) ?? rotation[0];
+  const staff = rotationOf(club).filter(available);
+  const pool = staff.length ? staff : club.pitchers.filter(available);
+  const rotation = pool.map((_, i) => pool[(state.round + i) % pool.length]);
+  return rotation.find(p => !state.load[p.id]) ?? rotation[0] ?? club.pitchers[0];
+}
+
+// 경기일 하루의 몸 상태: 두 구단 선수의 컨디션·부상·결장 일수(condition.js). 내 구단 소식은 injuryLog에 남긴다.
+function trainingBody() {
+  const plan = state.training ?? {};
+  return (plan.intensity === 'hard' ? -1 : plan.intensity === 'light' ? 1 : 0) + (plan.team === 'rest' ? 2 : 0);
+}
+export function passBodyDay(game) {
+  for (const club of [team(game.homeId), team(game.awayId)]) {
+    const mine = club.id === state.teamId;
+    const { injured, healed } = passDay(club, rolesInGame(game, club), rng(9100 + state.season * 1000 + state.round * 13 + club.id), mine ? trainingBody() : 0);
+    if (!mine) continue;
+    state.injuryLog ??= [];
+    for (const i of injured) state.injuryLog.unshift({ kind: 'injury', round: state.round, ...i });
+    for (const h of healed) state.injuryLog.unshift({ kind: 'healed', round: state.round, ...h });
+    state.injuryLog = state.injuryLog.slice(0, 20);
+  }
+}
+
+// 경기 전: 내 라인업의 다친 타자는 같은 포지션(없으면 가장 나은) 후보로, 다친 선발은 다음 로테이션 투수로 바꾼다.
+// 바꿔 넣은 기록(injuryCover: 다친 선수 → 대신 나간 선수)을 남겨, 다 나으면 원래 자리로 되돌린다
+// (그 사이 사용자가 라인업을 바꿔 대신 나간 선수가 빠졌으면 되돌리지 않는다).
+export function coverInjuries() {
+  const mine = team(state.teamId);
+  const notes = [];
+  state.lineupNote = '';
+  state.injuryCover ??= {};
+  for (const [hurtId, subId] of Object.entries(state.injuryCover)) {
+    const p = mine.hitters.find(h => h.id === hurtId);
+    if (p && !available(p)) continue;
+    const slot = state.lineup.indexOf(subId);
+    if (p && slot >= 0 && !state.lineup.includes(hurtId)) { state.lineup[slot] = hurtId; notes.push(`${p.name} 복귀`); }
+    delete state.injuryCover[hurtId];
+  }
+  state.lineup = state.lineup.map(id => {
+    const p = mine.hitters.find(h => h.id === id);
+    if (!p || available(p)) return id;
+    const bench = mine.hitters.filter(h => available(h) && !state.lineup.includes(h.id));
+    const sub = bench.find(h => h.position === p.position) ?? [...bench].sort((a, b) => b.contact + b.power - a.contact - a.power)[0];
+    if (!sub) return id;
+    notes.push(`${p.name} 대신 ${sub.name}`);
+    state.injuryCover[p.id] = sub.id;
+    return sub.id;
+  });
+  const starter = mine.pitchers.find(p => p.id === state.pitcherId);
+  if (!starter || !available(starter)) {
+    const next = rotationOf(mine).find(p => available(p) && p.id !== state.pitcherId) ?? mine.pitchers.find(available);
+    if (next) { notes.push(`선발 ${starter?.name ?? ''} 대신 ${next.name}`); state.pitcherId = next.id; }
+  }
+  if (notes.length) state.lineupNote = `부상 때문에 라인업을 바꿈: ${notes.join(', ')}`;
 }
 
 export function recordPlayers(game) {
@@ -140,7 +192,7 @@ export function playPostseason() {
       state.currentGame = createGame(team(homeId), team(awayId), options);
       state.currentGame.postseason = ps.stage;
       state.gameHidden = false;
-    } else recordPostseason(simulateGame(team(homeId), team(awayId), options));
+    } else { const game = simulateGame(team(homeId), team(awayId), options); recordPostseason(game); passBodyDay(game); }
   }
   if (!state.currentGame) advancePostseason();
   persist();
@@ -209,6 +261,7 @@ export function seasonBlocker() {
 
 export function playRound() {
   if (state.round >= schedule.length || state.currentGame || seasonBlocker()) return;
+  coverInjuries();
   const roundPairs = schedule[state.round];
   for (const [homeId, awayId] of roundPairs) {
     const isMine = homeId === state.teamId || awayId === state.teamId;
@@ -223,7 +276,7 @@ export function playRound() {
       month: gameDate(state.season, state.round + 1, schedule.length).month
     };
     if (isMine) { state.currentGame = createGame(team(homeId), team(awayId), options); state.gameHidden = false; }
-    else updateStandings(simulateGame(team(homeId), team(awayId), options));
+    else { const game = simulateGame(team(homeId), team(awayId), options); updateStandings(game); passBodyDay(game); }
   }
   state.round++;
   runTraining();
@@ -245,7 +298,8 @@ export function quickPlay(until) {
   const report = { until, games: 0, w: 0, l: 0, t: 0, reason: '' };
   batch(() => {
     while (state.round < schedule.length) {
-      const before = { requests: requests(), month: state.monthReports?.length ?? 0, open: transferWindowOpen() };
+      const injuries = () => (state.injuryLog ?? []).filter(e => e.kind === 'injury').length;
+      const before = { requests: requests(), month: state.monthReports?.length ?? 0, open: transferWindowOpen(), injuries: injuries() };
       playRound();
       if (state.currentGame) {
         progressGame('finish');
@@ -257,6 +311,7 @@ export function quickPlay(until) {
       report.games++;
       if (state.listingMessage?.startsWith('새 이적 제안')) report.reason = state.listingMessage;
       else if (requests() > before.requests) report.reason = '이적을 요청한 선수가 생겼습니다.';
+      else if (injuries() > before.injuries) report.reason = `${state.injuryLog.find(e => e.kind === 'injury').name}이(가) 다쳤습니다.`;
       else if (until !== 'decision' && (state.monthReports?.length ?? 0) > before.month) report.reason = `${state.monthReport.month}월 결산이 나왔습니다.`;
       else if (before.open && !transferWindowOpen() && state.round < schedule.length) report.reason = '이적 시장이 마감됐습니다.';
       else if (state.round >= schedule.length) report.reason = '정규시즌이 끝났습니다.';
@@ -385,6 +440,7 @@ export function reportGame() {
     state.results.unshift({ round: state.round, homeId: game.homeId, awayId: game.awayId, homeScore: game.score[game.homeId], awayScore: game.score[game.awayId], winnerId: game.winnerId });
     recordMonth(game);
   }
+  passBodyDay(game);
   const outcome = r => (r.winnerId === null ? 0 : r.winnerId === state.teamId ? 1 : -1);
   let streak = game.winnerId === null ? 0 : game.winnerId === state.teamId ? 1 : -1;
   if (!game.postseason && streak) {
