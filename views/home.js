@@ -80,6 +80,7 @@ export function preseasonPanel() {
   const steps = preseasonSteps();
   if (!steps) return '';
   const left = steps.filter(step => step.required && !step.done).length;
+  const nextStep = steps.find(step => step.required && !step.done);
   const ps = state.preseason;
   const ICONS = {
     owner: '<path d="M3 9l9-5 9 5M5 10v9h14v-9M9 19v-5h6v5"/>',
@@ -92,9 +93,10 @@ export function preseasonPanel() {
   const games = (ps.exhibitions ?? []).map(g => `<div class="recent-row"><strong>${g.home ? '홈' : '원정'} vs ${team(g.opponentId).short} · ${g.mine}:${g.theirs} ${g.mine > g.theirs ? '승' : g.mine < g.theirs ? '패' : '무'}</strong>${g.star}</div>`).join('');
   return `<section class="panel preseason">
     <div class="preseason-head"><div><p class="eyebrow">PRESEASON · 시즌 ${state.season}</p><h2>개막 준비</h2></div><span class="countdown">${left ? `남은 단계 <b>${left}</b>` : '<b>준비 완료</b>'}</span></div>
+    <p class="prep-guide">${nextStep ? `다음은 <strong>${nextStep.label}</strong>입니다. 아래 항목을 눌러 진행하세요.` : (seasonBlocker() || '필수 준비를 마쳤습니다. 개막전 시작을 눌러 첫 경기를 치르세요.')}</p>
     <ol class="prep-steps">${steps.map((step, i) => { const [cls, text] = status(step); return `<li class="prep-step ${cls}">
       <button data-action="${step.id === 'exhibition' ? 'exhibition' : 'view'}" data-view="${step.view}" ${step.id === 'exhibition' && (ps.exhibitions?.length ?? 0) >= EXHIBITIONS ? 'disabled' : ''}>
-        <span class="prep-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[step.id]}</svg></span><span class="prep-text"><strong>${i + 1}. ${step.label}</strong><small>${step.note}</small></span><em class="prep-status ${cls}">${step.id === 'exhibition' && (ps.exhibitions?.length ?? 0) < EXHIBITIONS ? '경기하기' : text}</em><span class="chev" aria-hidden="true">›</span>
+        <span class="prep-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[step.id]}</svg></span><span class="prep-text"><strong>${i + 1}. ${step.label}</strong><small>${step.note}</small></span><em class="prep-status ${cls}">${step.id === 'exhibition' && (ps.exhibitions?.length ?? 0) < EXHIBITIONS ? '경기하기' : step === nextStep ? '다음 단계' : text}</em><span class="chev" aria-hidden="true">›</span>
       </button></li>`; }).join('')}</ol>
     ${games ? `<div class="exhibitions"><h3>시범경기 결과</h3>${games}</div>` : ''}
     <button class="primary continue" data-action="play" ${left || seasonBlocker() ? 'disabled' : ''}>개막전 시작 <span aria-hidden="true">»</span></button>
