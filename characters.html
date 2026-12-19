@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PENNANT · 선수 시안</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#091217;color:#f3f1e9;font:15px system-ui,sans-serif}main{width:min(960px,94vw);margin:24px auto}header,nav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}header{margin-bottom:16px}b{letter-spacing:4px;color:#efbe79}button{cursor:pointer;font:inherit;font-weight:650;border:1px solid #384a4e;color:#d7e3e6;background:#19272e;padding:9px 14px;border-radius:7px}button[aria-pressed=true]{background:#f2be75;color:#131e25}section{border:1px solid #344448;border-radius:14px;overflow:hidden;background:radial-gradient(ellipse at 45% 40%,#355365,#102029 74%)}img,svg{width:100%;display:block}#sheet img{max-height:72vh;object-fit:contain;padding:12px}footer{display:flex;justify-content:space-around;background:#14232b;padding:12px;font-weight:650}p{color:#aec3c8;line-height:1.6} [hidden]{display:none}
+</style>
+<main>
+<header><b>PENNANT</b><a style="color:#efbe79" href="batters.html">타자 3종 비교</a><nav aria-label="선수 비교">
+<button aria-pressed="true">캐릭터 원화</button><button aria-pressed="false">신규 시안</button><button aria-pressed="false">기존 원화</button>
+</nav></header>
+<section id="sheet"><img src="assets/match/character-study.png" alt="투수 레그킥, 타자 준비 자세, 내야수 수비 자세"><footer><span>투수</span><span>타자</span><span>내야수</span></footer></section>
+<section id="park" hidden>
+<svg viewBox="0 0 400 300" role="img" aria-label="같은 구장에서 본 선수의 크기와 자세">
+<defs>
+<image id="new" href="assets/match/character-study.png" width="1536" height="1024"/>
+<image id="old" href="assets/match/sprites.webp" width="7400" height="208"/>
+<g id="inf"><svg width="528" height="1024" viewBox="1008 0 528 1024" overflow="hidden"><use href="#new"/></svg></g>
+<g id="oldInf"><svg width="200" height="208" viewBox="4400 0 200 208" overflow="hidden"><use href="#old"/></svg></g>
+</defs>
+<image href="assets/match/night.svg" width="400" height="300"/>
+<g fill="#091718" opacity=".4"><ellipse cx="200" cy="177" rx="6" ry="1.6"/><ellipse cx="178" cy="263" rx="12" ry="3"/><ellipse cx="144" cy="143" rx="6" ry="1.5"/><ellipse cx="256" cy="143" rx="6" ry="1.5"/></g>
+<g id="study">
+<use href="#inf" transform="translate(138.4 121.2) scale(.022)"/><use href="#inf" transform="translate(250.4 121.2) scale(.022)"/>
+<svg x="194.7" y="150.8" width="9.8" height="27.1" viewBox="0 0 370 1024" overflow="hidden"><use href="#new"/></svg>
+<svg x="165.8" y="224.4" width="24.8" height="39.8" viewBox="371 0 636 1024" overflow="hidden"><use href="#new"/></svg>
+</g>
+<g id="legacy" style="display:none">
+<use href="#oldInf" transform="translate(130 115) scale(.14)"/><use href="#oldInf" transform="translate(242 115) scale(.14)"/>
+<svg x="182.67" y="142.33" width="34.67" height="36.05" viewBox="200 0 200 208" overflow="hidden"><use href="#old"/></svg>
+<svg x="152.67" y="212.33" width="50.67" height="52.69" viewBox="1200 0 200 208" overflow="hidden"><use href="#old"/></svg>
+</g>
+</svg>
+</section>
+<p>투구 전 한 장면으로 체형과 장비, 유니폼의 가독성을 비교합니다. 기존 원화는 색상 보정 전의 원본입니다.</p>
+</main>
+<script>
+const buttons=[...document.querySelectorAll('button')];
+function select(i){
+  document.querySelector('#sheet').hidden=i!==0;
+  document.querySelector('#park').hidden=i===0;
+  document.querySelector('#study').style.display=i===1?'':'none';
+  document.querySelector('#legacy').style.display=i===2?'':'none';
+  buttons.forEach((b,n)=>b.setAttribute('aria-pressed',i===n));
+}
+buttons.forEach((b,i)=>b.onclick=()=>select(i));
+select(location.hash==='#new'?1:location.hash==='#old'?2:0);
+</script>
+</html>

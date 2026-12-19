@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2000" height="1500" viewBox="0 0 400 300">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#0a1133"/><stop offset=".6" stop-color="#515797"/><stop offset="1" stop-color="#ef967d"/></linearGradient>
+ <radialGradient id="light"><stop stop-color="#fff"/><stop offset=".18" stop-color="#d6f8ff" stop-opacity=".82"/><stop offset="1" stop-color="#8cd8ff" stop-opacity="0"/></radialGradient>
+ <radialGradient id="grass" cx=".5" cy=".45" r=".68"><stop stop-color="#66aa56"/><stop offset=".68" stop-color="#37834c"/><stop offset="1" stop-color="#144636"/></radialGradient>
+ <linearGradient id="clay" x2=".1" y2="1"><stop stop-color="#a0593f"/><stop offset=".65" stop-color="#ce8355"/><stop offset="1" stop-color="#a7583d"/></linearGradient>
+ <pattern id="windows" width="5" height="4" patternUnits="userSpaceOnUse"><path fill="#ffcd8a" d="M0 1h1v1H0zM2 3h1v1H2z"/><path fill="#79bde7" d="M3 1h1v1H3z"/></pattern>
+ <pattern id="crowd" width="17" height="7" patternUnits="userSpaceOnUse">
+  <rect width="17" height="7" fill="#142139"/>
+  <path stroke="#607e96" stroke-width="1.3" stroke-dasharray="1 .6 1 2 .8 1" d="M0 1h17M1 4h16M0 6h17"/>
+  <path stroke="#e0d3ba" stroke-width=".95" stroke-dasharray="1 2 1 4 .8 2" d="M1 2h15M0 5h17"/>
+  <path stroke="#d46647" stroke-dasharray="1 3 1 5" d="M0 3h17M3 6h14"/>
+ </pattern>
+ <pattern id="bulbs" width="2.5" height="2.5" patternUnits="userSpaceOnUse"><circle cx="1.25" cy="1.25" r="1.04" fill="white"/></pattern>
+ <g id="tower">
+  <path d="M-2 42V2H2V42M-2 32L2 25L-2 18L2 11" fill="none" stroke="#293651" stroke-width="1.3"/>
+  <rect x="-15" y="-5" width="30" height="10" fill="url(#bulbs)"/>
+  <ellipse rx="39" ry="30" fill="url(#light)"/><ellipse rx="48" ry="1.3" fill="url(#light)"/>
+ </g>
+ <path id="city" d="M0 42V17H12V24H30V13H40V33H56V21H70V27H82V17H86V11H91V17H96V29H107V22H119V30H137V19H149V26H164V35H180V24H201V30H216V12H225V29H246V23H257V18H267V29H280V24H302V32H319V20H335V29H360V15H373V25H390V16H400V48H0Z"/>
+ <path id="park" d="M-2 111 Q200 44 402 111 V301H-2Z"/>
+ <clipPath id="turf"><use xlink:href="#park"/></clipPath>
+ <pattern id="cut" width="40" height="40" patternTransform="skewX(40)" patternUnits="userSpaceOnUse"><rect width="20" height="40" fill="#efffa3" opacity=".085"/></pattern>
+ <pattern id="cross" width="40" height="40" patternTransform="skewX(-40)" patternUnits="userSpaceOnUse"><rect width="20" height="40" fill="#062e26" opacity=".11"/></pattern>
+ <pattern id="grain" width="5.7" height="4.3" patternUnits="userSpaceOnUse"><path stroke="white" opacity=".125" stroke-width=".32" d="M0 1h.7M1.2 3h.5M4 3.5h.35M3 .4h.8"/><path stroke="#150913" opacity=".17" stroke-width=".4" d="M3 2h.7M.4 3.5h.5M5 .7h.4"/></pattern>
+ <g id="bag"><path d="M-5 0L0 -3L5 0V1L0 4L-5 1Z" fill="#603924"/><path d="M-5 0L0 -3L5 0L0 3Z" fill="#fff8e4"/></g>
+</defs>
+<rect width="400" height="50" fill="url(#sky)"/>
+<use xlink:href="#city" fill="#171d39"/><use xlink:href="#city" fill="url(#windows)" opacity=".55"/>
+<path d="M0 34Q200 23 400 34V130H0Z" fill="url(#crowd)"/>
+<path d="M0 35Q200 22 400 35M0 57Q200 31 400 57" fill="none" stroke="#111d30" stroke-width="6"/>
+<path d="M0 37Q200 24 400 37M0 57Q200 31 400 57" fill="none" stroke="#74ddef" stroke-width=".8"/>
+<path d="M0 54Q200 28 400 54" fill="none" stroke="#fff" stroke-dasharray="9 2 1 5" opacity=".6"/>
+<path d="M5 40L27 102M69 34L90 87M135 31L144 76M395 40L373 102M331 34L310 87M265 31L256 76" stroke="#101c34" stroke-width="4"/>
+<use xlink:href="#tower" x="45" y="17"/><use xlink:href="#tower" x="355" y="17"/>
+<use xlink:href="#tower" transform="translate(143 21) scale(.68)"/><use xlink:href="#tower" transform="translate(257 21) scale(.68)"/>
+<path d="M0 88Q200 29 400 88V140H0Z" fill="#103342" stroke="#ffc04a" stroke-width="1.5"/>
+<path d="M0 91Q200 32 400 91" fill="none" stroke="#2c5263" stroke-width="2"/>
+<path d="M0 99Q200 36 400 99" fill="none" stroke="#082335" stroke-width="16" stroke-dasharray=".65 11"/>
+<g fill="#def7ee" font-family="sans-serif" font-weight="900" text-anchor="middle" font-style="italic" font-size="6" letter-spacing="1">
+ <text transform="translate(42 89) rotate(-14)">NIGHT LEAGUE</text><text transform="translate(358 89) rotate(14)">NIGHT LEAGUE</text>
+ <text transform="translate(125 76) rotate(-7)">PENNANT</text><text transform="translate(275 76) rotate(7)">PENNANT</text>
+ <text x="200" y="72" fill="#ffcf67">122</text>
+</g>
+<g clip-path="url(#turf)">
+ <rect width="400" height="300" fill="url(#grass)"/>
+ <rect width="400" height="300" fill="url(#cut)"/><rect width="400" height="300" fill="url(#cross)"/>
+ <path d="M-2 111 Q200 44 402 111" stroke="#985337" stroke-width="12" fill="none"/>
+ <path d="M200 257L42 172Q200 46 358 172Z M200 241L96 175L200 136L304 175Z" fill-rule="evenodd" fill="url(#clay)"/>
+ <path d="M96 175L200 136L304 175L200 241Z" fill="none" stroke="#214a26" opacity=".55" stroke-width="1.3"/>
+ <path d="M-2 127L200 257L402 127" fill="none" stroke="#ba6a47" stroke-width="11"/>
+ <ellipse cx="200" cy="257" rx="51" ry="33" fill="url(#clay)"/>
+ <ellipse cx="200" cy="176" rx="21" ry="9" fill="url(#clay)" stroke="#8e5536"/>
+ <ellipse cx="200" cy="174" rx="14" ry="5" fill="#dd9c67" opacity=".65"/>
+ <path stroke="#fff9df" fill="none" stroke-width="1.2" d="M-2 127L200 257L402 127M210 247L231 247L234 268H210ZM190 247L169 247L166 268H190ZM190 272H210L211 290H189Z"/>
+ <rect x="195" y="175" width="10" height="1.7" fill="ivory"/>
+ <path fill="ivory" d="M195 254H205V258L200 262L195 258Z"/>
+ <rect width="400" height="300" fill="url(#grain)"/>
+ <use xlink:href="#bag" x="71" y="174"/><use xlink:href="#bag" x="329" y="174"/><use xlink:href="#bag" x="200" y="125"/>
+</g>
+</svg>

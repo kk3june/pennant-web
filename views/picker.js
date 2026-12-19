@@ -5,6 +5,7 @@ import { schedule, state, teams } from '../store.js';
 import { miniCard } from './card.js';
 import { brandButton, handLabel, importControl, seasonLengthPanel } from './common.js';
 import { clubPrimary } from './logo.js';
+import { parkPanel } from './park.js';
 
 export function clubPreview(club) {
   const ratings = teams.map(t => ({ id: t.id, ...teamRatings(t) }));
@@ -32,6 +33,7 @@ export function clubPreview(club) {
         <details class="orders-toggle"><summary>전체 선수 보기</summary>${[...club.hitters, ...club.pitchers].map(playerRow).join('')}</details></section>
     </div>
     <div class="league-side">
+      ${parkPanel(club.id)}
       <section class="panel"><div class="panel-heading"><div><p class="eyebrow">FINANCE</p><h2>구단 재정</h2></div></div>
         <div class="rating-row finance-row"><span>운영</span><div class="rating-bar"><i style="width:${Math.min(100, pay / f.operating * 100)}%"></i></div><strong>${money(f.operating)}</strong><small>연봉 총액 ${money(pay)} · 여유 ${money(Math.round((f.operating - pay) * 10) / 10)}</small></div>
         <div class="rating-row finance-row"><span>이적</span><div></div><strong>${money(f.transfer)}</strong><small>계약금·이적료 전용</small></div>

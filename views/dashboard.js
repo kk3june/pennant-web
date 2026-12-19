@@ -13,6 +13,7 @@ import { trainingPanel } from './training.js';
 import { clubMark, clubPrimary } from './logo.js';
 import { dateLabel } from '../calendar.js';
 import { preseasonSteps } from '../league.js';
+import { parkPanel } from './park.js';
 
 
 // 화면 묶음: 아래 탭 바의 다섯 칸과 그 안의 하위 화면. 하위 화면이 여럿이면 위에 하위 탭이 붙는다.
@@ -45,7 +46,7 @@ export function renderView(view, next, rank) {
   if (view === 'training') return `<div class="training-view">${trainingPanel()}</div>`;
   if (view === 'market') return `${confirmBar('roster', 'confirm-roster', '선수단 확정', `${step('roster')?.note ?? ''} · 영입·방출을 마친 뒤 확정하세요.`)}<div class="content-grid"><div>${marketPanel() || closedMarket()}${listingPanel()}</div><div class="league-side">${financePanel()}</div></div>`;
   if (view === 'league') return `<div class="content-grid"><div>${standingsPanel()}${monthlyPanel()}${recentPanel()}</div><div class="league-side">${calendarPanel()}${seasonPanel()}</div></div>`;
-  if (view === 'club') return `${ownerMeeting(step('owner'))}<div class="content-grid"><div>${goalPanel()}${offseasonPanel()}${seasonLengthPanel()}</div><div class="league-side">${ratingsPanel()}</div></div>`;
+  if (view === 'club') return `${ownerMeeting(step('owner'))}<div class="content-grid"><div>${goalPanel()}${offseasonPanel()}${seasonLengthPanel()}</div><div class="league-side">${parkPanel(state.teamId)}${ratingsPanel()}</div></div>`;
   if (view === 'finance') return financeView();
   if (steps) return `<div class="content-grid"><div>${preseasonPanel()}${offseasonPanel()}</div><div class="league-side">${inboxPanel()}${miniStandings()}</div></div>`;
   return `<div class="content-grid"><div>${monthReportPanel()}${roundPanel(next, rank)}${inboxPanel()}</div><div class="league-side">${miniStandings()}${recentPanel()}</div></div>`;

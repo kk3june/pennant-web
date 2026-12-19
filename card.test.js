@@ -78,8 +78,8 @@ test('야구장 선수는 동작 그림 칸에 구단 유니폼 색을 칠해 �
   const { playerSprite } = await import('./views/field.js');
   const club = clubs[0];
   const still = playerSprite(200, 161, club.kit, 'pitcher');
-  assert.ok(still.includes('assets/match/sprites.webp'));
-  assert.ok(still.includes(`fill="${club.kit.jersey}"`) && still.includes(`fill="${club.kit.cap}"`));
+  assert.ok(still.includes('href="#athlete-0"'));
+  assert.ok(still.includes(`color="${club.kit.jersey}"`) && still.includes(`fill="${club.kit.cap}"`));
   assert.equal(still.match(/class="spr-frame/g).length, 1, '가만히 있으면 한 칸');
   const moving = playerSprite(200, 161, club.kit, 'pitcher', '', null, null, { pitch: 0.45 });
   assert.equal(moving.match(/class="spr-frame/g).length, 6, '투구는 쉬는 칸과 동작 다섯 칸');

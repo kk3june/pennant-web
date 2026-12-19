@@ -12,6 +12,7 @@ import { clubMark, clubPrimary } from './logo.js';
 import { miniCard } from './card.js';
 import { INSIGHTS } from '../insights.js';
 import { feudOf } from '../relations.js';
+import { parkSummary } from './park.js';
 
 export function postseasonPanel(rank) {
   const ps = state.postseason;
@@ -64,6 +65,7 @@ export function roundPanel(next, rank) {
   return `<section class="panel match-card" style="--home:${home.color};--away:${away.color}">
     <div class="match-band"><span>NEXT MATCH</span><b>${state.round + 1}라운드 · ${dateLabel(dateOf(state.round + 1))} · ${next.home ? '홈' : '원정'}</b></div>
     <div class="match-crests">${[away, home].map(club => `<div class="crest">${clubPrimary(club)}<strong>${club.short}</strong><small>${record(club)} · 종합 ${ratingsOf(club).overall}</small></div>`).join('<span class="versus">VS</span>')}</div>
+    <p class="match-park">${parkSummary(home.id)}</p>
     <p class="probable-title">예상 선발</p>
     <div class="probables">${starter(away)}${starter(home)}</div>
     ${blocker ? `<p class="pause-hint">${blocker}</p>` : ''}

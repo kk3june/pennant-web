@@ -66,9 +66,9 @@ test('화면 이동이 브라우저 기록에 남고 뒤로가기로 이전 화�
   assert.match(root.innerHTML, /경기로 돌아가기/);
   history.back();
   assert.equal(location.hash, '#game');
-  assert.match(root.innerHTML, /LIVE MATCH CENTER/);
+  assert.match(root.innerHTML, /<h1>경기 관전<\/h1>/);
   click('skip');
   click('continue');
   assert.equal(location.hash, '#home');
-  assert.doesNotMatch(root.innerHTML, /LIVE MATCH CENTER/);
+  assert.doesNotMatch(root.innerHTML, /<h1>경기 관전<\/h1>/);
 });

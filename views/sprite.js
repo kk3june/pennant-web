@@ -1,6 +1,5 @@
-// 경기 화면의 선수 그림: 동작 프레임을 이어 붙인 한 장(assets/match/sprites.webp, scripts/match-art.py)에서 칸을 골라 보여 준다.
-// 상의와 모자 자리에는 구단 유니폼 색을 곱해 칠한다. 야구장은 홈 뒤에서 비스듬히 내려다본 그림이라,
-// 평면 좌표(views/field.js의 수비 위치·경로)를 project로 그림 위 자리로 옮기고 멀수록 작게 그린다.
+import { athleteDefs } from './athlete.js';
+
 export const CELL = { w: 200, h: 208, ground: 200, stand: 150, count: 37 };
 // 칸 번호. 투수 0~5(세트·다리 들기·팔 젖히기·릴리스·팔로스루·수비 자세), 타자 6~11(준비·다리 들기·스트라이드·임팩트·팔로스루·방망이 내림),
 // 포수 12~14(미트 대기·포구·일어서 송구), 주자 15~21(서기·리드·달리기 넷·슬라이딩), 수비수 22~28(서기·달리기 넷·땅볼 잡기·뜬공 잡기), 송구 29~32(서기·젖히기·놓기·마무리),
@@ -16,8 +15,8 @@ export const FRAMES = {
 // 평면도는 외야가 실제보다 얕게 그려져 있어 투영 변환이 맞지 않는다. 그래서 홈에서의 거리(r)와 가운데 선에서 벌어진 정도(u, 파울선이 ±1)로 옮긴다.
 // 거리마다 그림에서 가운데 선의 y(CENTER), 파울선의 y(LINE_Y)와 x 벌어짐(LINE_X)을 표로 두고 그 사이를 잇는다.
 const HOME = [200, 254], FOUL = Math.atan2(109, 83);
-const CENTER = [[0, 257], [93, 176], [163, 142], [203, 120], [238, 104]]; // 홈, 마운드, 2루, 중견수 자리, 담장
-const LINE_Y = [[0, 257], [137, 174], [233, 112]]; // 홈, 1·3루, 폴대
+const CENTER = [[0, 257], [93, 176], [163, 125], [203, 98], [238, 79]]; // 홈, 마운드, 2루, 중견수 자리, 담장
+const LINE_Y = [[0, 257], [137, 174], [233, 118]]; // 홈, 1·3루, 폴대
 const LINE_X = [[0, 0], [137, 129], [233, 194]];
 
 function along(table, r) {
@@ -34,14 +33,14 @@ export function project([x, y]) {
   if (dy < 12) return [200 + dx * 1.3, 257 - dy * 1.6];
   const r = Math.hypot(dx, dy), u = Math.atan2(dx, dy) / FOUL;
   const center = along(CENTER, r);
-  return [200 + u * along(LINE_X, r), Math.max(92, center + Math.min(1.3, u * u) * (along(LINE_Y, r) - center))];
+  return [200 + u * along(LINE_X, r), Math.max(73, center + Math.min(1.3, u * u) * (along(LINE_Y, r) - center))];
 }
 
 // 경로 문자열(M·L·Q와 좌표 쌍)의 좌표를 모두 옮긴다.
 export const projectPath = d => d.replace(/(-?\d+(?:\.\d+)?)[ ,]+(-?\d+(?:\.\d+)?)/g, (_, x, y) => project([Number(x), Number(y)]).map(v => v.toFixed(1)).join(' '));
 
-// 그림 좌표 y에서 선 사람의 키(그림 단위). 홈(257)에서 44, 마운드(176)에서 30, 담장 앞에서 17쯤.
-export const heightAt = y => Math.max(14, 44 - (257 - y) * 0.175);
+// 그림 좌표 y에서 선 사람의 키(그림 단위). 홈에서 38, 마운드에서 26, 담장 앞에서 13.
+export const heightAt = y => Math.max(13, 38 - (257 - y) * 0.15);
 
 // 경로의 각 꼭짓점에서 필요한 키. 이동 거리 비율로 보간해 베이스를 돌아도 크기가 튀지 않는다.
 export function routeDepth(route) {
@@ -53,16 +52,10 @@ export function routeDepth(route) {
 }
 
 const sec = value => `${Math.max(0, value).toFixed(2)}s`;
-const SHEET = CELL.w * CELL.count;
+export const spriteDefs = athleteDefs;
 
-// 한 번만 넣는 정의: 칸을 자르는 틀과, 칸마다 상의·모자 자리를 가리는 틀.
-const mask = (part, frame) => `<mask id="spr-${part}-${frame}" maskUnits="userSpaceOnUse" x="0" y="0" width="${CELL.w}" height="${CELL.h}" style="mask-type:luminance"><image href="assets/match/sprites-${part}.webp" x="${-frame * CELL.w}" width="${SHEET}" height="${CELL.h}"/></mask>`;
-export const spriteDefs = `<clipPath id="spr-cell"><rect width="${CELL.w}" height="${CELL.h}"/></clipPath>${Array.from({ length: CELL.count }, (_, i) => mask('jersey', i) + mask('cap', i)).join('')}`;
-
-// 칸 하나: 그림과 구단 색 칠.
-function cell(frame, kit, style = '', hidden = false) {
-  const paint = (part, color) => `<rect width="${CELL.w}" height="${CELL.h}" fill="${color}" mask="url(#spr-${part}-${frame})" style="mix-blend-mode:multiply"/>`;
-  return `<g class="spr-frame${hidden ? ' spr-hidden' : ''}" clip-path="url(#spr-cell)"${style ? ` style="${style}"` : ''}><image href="assets/match/sprites.webp" x="${-frame * CELL.w}" width="${SHEET}" height="${CELL.h}"/>${paint('jersey', kit.jersey)}${paint('cap', kit.cap)}</g>`;
+function cell(frame, kit, style = '', hidden = false, final = false) {
+  return `<g class="spr-frame${hidden ? ' spr-hidden' : ''}${final ? ' spr-final' : ''}"${style ? ` style="${style}"` : ''}><use href="#athlete-${frame}" color="${kit.jersey}" fill="${kit.cap}"/></g>`;
 }
 
 // 달리기 한 바퀴(네 칸)에 걸리는 시간(초). 배속과 상관없이 이 박자로 다리를 움직인다.
@@ -72,7 +65,7 @@ export const STRIDE = 0.36;
 // acts: 움직임 목록(시간순). { frame, at }는 그 칸을 at초부터 다음 움직임까지(마지막이면 끝까지) 보여 주고,
 // { cycle: [칸 넷], at, until }은 그 사이에 네 칸을 돌려 보여 준다. 움직임이 없으면 rest 칸만 그린다.
 // flips: 그때마다 좌우를 뒤집는다(달리다 방향이 바뀔 때, 반대쪽으로 던질 때).
-export function sprite(at, kit, rest, { flip = false, acts = [], flips = [], scale = null } = {}) {
+export function sprite(at, kit, rest, { flip = false, acts = [], flips = [], scale = null, finalFrameOnReduce = false } = {}) {
   const k = (scale ?? heightAt(at[1])) / CELL.stand;
   let frames = cell(rest, kit);
   if (acts.length) {
@@ -83,7 +76,7 @@ export function sprite(at, kit, rest, { flip = false, acts = [], flips = [], sca
         const cells = act.cycle.map((frame, n) => cell(frame, kit, `animation:spr-quarter ${STRIDE}s ${sec(act.at + n * STRIDE / 4)} step-end ${count}`, true)).join('');
         return `<g style="animation:spr-gone 1ms ${sec(act.until)} forwards">${cells}</g>`;
       }
-      return cell(act.frame, kit, next ? `animation:spr-on ${sec(next.at - act.at)} ${sec(act.at)} step-end` : `animation:spr-on 1ms ${sec(act.at)} forwards`, true);
+      return cell(act.frame, kit, next ? `animation:spr-on ${sec(next.at - act.at)} ${sec(act.at)} step-end` : `animation:spr-on 1ms ${sec(act.at)} forwards`, true, finalFrameOnReduce && !next);
     }).join('');
   }
   frames = flips.reduce((inner, time) => `<g class="spr-flip" style="animation:spr-flip 1ms ${sec(time)} forwards">${inner}</g>`, frames);
@@ -97,7 +90,7 @@ export const pitchActs = (release, brief = false) => [[1, release * 0.1], [2, re
 export const swingActs = (arrive, brief = false) => [[7, arrive - 0.32], [8, arrive - 0.14], [9, arrive - 0.04], [10, arrive + 0.08]]
   .filter(([frame]) => !brief || [7, 9, 10].includes(frame)).map(([frame, at]) => ({ frame, at }));
 // 송구: at초에 던지고 선 자세로 돌아온다.
-export const throwActs = at => [{ frame: FRAMES.throw[0], at: at - 0.12 }, { frame: FRAMES.throw[1], at }, { frame: FRAMES.throw[2], at: at + 0.12 }, { frame: FRAMES.fielder, at: at + 0.5 }];
+export const throwActs = at => [{ frame: FRAMES.throw[0], at: at - 0.06 }, { frame: FRAMES.throw[1], at }, { frame: FRAMES.throw[2], at: at + 0.12 }, { frame: FRAMES.fielder, at: at + 0.5 }];
 
 // 경로(그림 좌표 문자열)를 [시작, 걸리는 시간] 동안 달릴 때: 처음 방향과, 꺾이는 곳에서 방향이 바뀌는 때.
 export function routeTurns(route, [start, duration]) {

@@ -30,13 +30,13 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   assert.match(root.innerHTML, /144경기 정규시즌/);
   click('preview', { id: '4' });
   assert.match(root.innerHTML, /시즌 길이/);
-  click('season-length', { value: '72' });
-  assert.equal(saved().seasonLength, 72);
-  assert.match(root.innerHTML, /data-value="72" class="selected"/);
+  click('season-length', { value: '36' });
+  assert.equal(saved().seasonLength, 36);
+  assert.match(root.innerHTML, /data-value="36" class="selected"/);
   click('select', { id: '4' });
   click('preseason-auto');
   click('view', { view: 'league' });
-  assert.match(root.innerHTML, /0 \/ 72경기/);
+  assert.match(root.innerHTML, /0 \/ 36경기/);
   // 훈련: 개인 훈련을 지정하면 그 능력치가 시즌 중에 오른다.
   click('view', { view: 'training' });
   assert.match(root.innerHTML, /팀 훈련/);
@@ -62,7 +62,7 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   assert.match(root.innerHTML, /SEASON CALENDAR/);
   click('view', { view: 'home' });
 
-  for (let i = 0; i < 72; i++) {
+  for (let i = 0; i < 36; i++) {
     click('play');
     if (i === 0) assert.equal(Object.entries(saved().currentGame.defense[4]).find(([, id]) => id === first)[0], target, '경기 수비 위치에 반영');
     click('skip');
@@ -70,14 +70,14 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
     if (i === 3) {
       click('view', { view: 'club' });
       click('season-length', { value: '144' });
-      assert.equal(saved().seasonLength, 72, '시즌 중에는 이번 시즌 길이를 바꾸지 않는다');
+      assert.equal(saved().seasonLength, 36, '시즌 중에는 이번 시즌 길이를 바꾸지 않는다');
       assert.equal(saved().nextSeasonLength, 144);
       assert.match(root.innerHTML, /다음 시즌부터 144경기/);
       click('view', { view: 'home' });
     }
   }
   const season = saved();
-  assert.equal(season.round, 72);
+  assert.equal(season.round, 36);
   const grown = season.teams[4].hitters.find(p => p.id === young.id);
   assert.ok(grown.power > young.power, `${young.power} → ${grown.power}`);
   assert.ok(season.training.gains.some(g => g.id === young.id && g.key === 'power'));
@@ -97,16 +97,16 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   // 코치 보고로 알아낸 특성은 선수 카드에 표시된다.
   const found = season.monthReports.flatMap(r => r.discoveries);
   assert.equal(found.length, Object.keys(season.traitsKnown).length);
-  assert.ok(found.length > 0, '72경기 시즌에 한 명 이상 알아낸다');
+  assert.ok(found.length > 0, '36경기 시즌에 한 명 이상 알아낸다');
   click('view', { view: 'squad' });
   assert.match(root.innerHTML, /class="trait/);
   click('view', { view: 'home' });
   click('dismiss-month');
   assert.equal(saved().monthReport, null);
   assert.doesNotMatch(root.innerHTML, /9월 결산/);
-  assert.ok(season.standings.every(row => row.w + row.l + row.t === 72));
-  // 재정: 홈 36경기의 관중 수입이 쌓이고 재정 화면에 수입 내역과 경쟁균형세가 보인다.
-  assert.equal(season.teams[4].finance.ledger.homeGames, 36);
+  assert.ok(season.standings.every(row => row.w + row.l + row.t === 36));
+  // 재정: 홈 18경기의 관중 수입이 쌓이고 재정 화면에 수입 내역과 경쟁균형세가 보인다.
+  assert.equal(season.teams[4].finance.ledger.homeGames, 18);
   click('view', { view: 'finance' });
   assert.match(root.innerHTML, /이번 시즌 수입/);
   assert.match(root.innerHTML, /경쟁균형세/);
@@ -132,9 +132,9 @@ test('시즌 길이를 고르면 그 경기 수로 시즌을 치르고, 시즌 �
   await new Promise(r => setTimeout(r));
   const record = JSON.parse(storage.get('pennant-season-1'));
   assert.equal(record.season, 1);
-  assert.equal(record.games, 72);
+  assert.equal(record.games, 36);
   assert.equal(record.teamId, 4);
-  assert.equal(record.results.length, 72);
+  assert.equal(record.results.length, 36);
   assert.equal(record.monthReports.length, 6);
   assert.deepEqual(record.standings, season.standings);
   for (const [id, line] of Object.entries(season.stats)) assert.deepEqual(record.players[id]?.stats, line, id);

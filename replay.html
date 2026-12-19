@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PENNANT · 수비 리플레이</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+main.preview{width:min(96vw,940px,calc(133vh - 365px));min-width:min(96vw,460px);margin:18px auto;padding:0}
+.preview header,.transport{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.preview header{justify-content:space-between;margin-bottom:12px}
+.preview header b{letter-spacing:3px;color:#efbc73}
+.preview nav{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.preview button{padding:9px 5px;font-size:13px;border:1px solid #456064;border-radius:8px;background:#192c30;color:#dde9e3}
+.preview button[aria-pressed=true]{color:#ffca84;background:#463a27;border-color:#efbc73}
+.preview p{font-size:14px;margin:12px 0;color:#c7d8d4}
+#stage{border-radius:12px;overflow:hidden}
+.transport{margin-top:12px}
+.transport input{flex:1;min-width:60px;accent-color:#efbc73}
+.transport button{min-width:55px}
+#phases{display:flex;gap:5px;margin-top:10px}
+#phases button{flex:1;background:#203337;border:none;color:#bdcecb}
+#phases button[aria-current=true]{background:#214944;color:#98e7cc;box-shadow:inset 0 -2px #75d1ae}
+.transport output{font:12px monospace;color:#c6d4cd}
+@media(max-width:520px){.transport input{flex-basis:100%;order:-1}.transport output{margin-left:auto}}
+#view{padding:5px 12px}
+#stage.full .cam{transform:none!important;--lens:1!important}
+</style>
+<main class="preview">
+<header><b>PENNANT</b><button id="view" aria-pressed="false">구장 전체</button></header>
+<nav></nav><p id="desc"></p>
+<div id="stage"></div>
+<div id="phases" aria-label="장면별 정지"></div>
+<div class="transport"><button id="pause">정지</button><button id="restart">처음부터</button>
+<input id="seek" aria-label="재생 위치" type="range" min="0" step="1" value="0">
+<output id="clock"></output><button id="rate">0.5×</button></div>
+</main>
+<script type="module">
+import { team, state } from './store.js';
+import { createGame } from './sim.js';
+import { defensivePlay, relayThrows, renderField, playTimeline } from './views/field.js';
+const game = createGame(team(0),team(1),{seed:42});
+state.speed = 1;
+const [b,r] = game.lineups[1];
+const empty = [null,null,null];
+const scenes = [
+  ['홈 승부','1루 주자 홈 쇄도 · 우중간 2루타 → 2루수 중계 → 홈 태그', '2B', 286, [null,b,null],1],
+  ['병살','병살 대형 · 유격수 → 2루수 → 1루수', 'DP', 158, empty,2],
+  ['2루타','주자 없음 · 좌익수 송구보다 먼저 2루에 슬라이딩', '2B', 88,[null,b,null],0],
+  ['3루타','주자 없음 · 우익수 → 2루수 중계 → 3루 승부', '3B', 303,[null,null,b],0]
+];
+const $ = id => document.getElementById(id);
+const nav = document.querySelector('nav');
+function changeView(full){
+  $('stage').classList.toggle('full',full);
+  $('view').setAttribute('aria-pressed',full);
+  $('view').textContent=full?'중계 시점':'구장 전체';
+}
+$('view').onclick=()=>changeView(!$('stage').classList.contains('full'));
+changeView(location.search.includes('wide'));
+let marks, end, animations=[], elapsed=0, last=0, playing=true, speed=.5;
+function draw(ms){
+  elapsed=ms;
+  const phase=marks.findLastIndex(mark=>ms>=mark[0]);
+  [...$('phases').children].forEach((b,i)=>b.setAttribute('aria-current',i===phase));
+  $('clock').textContent=(ms/1000).toFixed(2)+'초';
+  $('seek').value=ms;
+  for(const anim of animations) anim.currentTime=ms;
+}
+
+function select(i){
+
+
+  const [,desc,outcome,hitX,bases,outs]=scenes[i];
+  const event={inning:7,half:'top',offenseId:1,defenseId:0,batterId:b,pitcherId:game.pitcherIds[0],
+    beforeBases:i<2?[r,null,null]:empty,bases,outs,beforeOuts:0,score:game.score,runs:0,hitX,outcome,
+    note:i===0?'주자 홈에서 아웃':'',infield:i===1?'dp':'normal'};
+  game.events=[event];
+  $('desc').textContent=desc;
+  [...nav.children].forEach((button,n)=>button.setAttribute('aria-pressed',n===i));
+  $('stage').innerHTML=renderField(game,event,true);
+  const t=playTimeline(event);
+  end=t.end*1000;
+  const legs=relayThrows(event,defensivePlay(event).relay,t.throwStart,t.throwTime);
+  marks=[[0,'타격',t.contact*1000],[t.landed*1000,'포구',t.landed*1000+30],
+    ...legs.map((leg,n)=>[leg.start*1000,legs.length===1?'송구':(n+1)+'차 송구',(leg.start+leg.at)*500]),
+    [end,'판정',end+200]];
+  $('phases').replaceChildren(...marks.map(([,label,time])=>{
+    const button=document.createElement('button');
+    button.textContent=label;
+    button.onclick=()=>{play(false);draw(time)};
+    return button;
+  }));
+  animations=$('stage').getAnimations({subtree:true});
+  animations.forEach(a=>a.pause());
+  $('seek').max=Math.ceil(end)+1000;
+  draw(0);
+}
+function play(value){playing=value;$('pause').textContent=value?'정지':'재생'}
+scenes.forEach(([title],i)=>{
+  const button=document.createElement('button');
+  button.textContent=title;
+  button.onclick=()=>{select(i);play(true)};
+  nav.append(button);
+});
+$('pause').onclick=()=>play(!playing);
+$('restart').onclick=()=>{draw(0);play(true)};
+$('seek').oninput=e=>{play(false);draw(+e.target.value)};
+$('rate').onclick=()=>{speed=speed===1 ? .5 : 1;$('rate').textContent=speed+'×'};
+function tick(now){
+  if(playing) draw((elapsed+Math.min(80,now-last)*speed)%Number($('seek').max));
+  last=now;
+  requestAnimationFrame(tick);
+}
+select(location.search.includes("home") ? 0 : 1);
+const stop = ['#bat','#catch','#throw','#relay','#call'].indexOf(location.hash);
+if(stop >= 0) $('phases').children[stop]?.click();
+if(location.hash === "#stance"){play(false);draw(155);}
+requestAnimationFrame(tick);
+</script>
+</html>

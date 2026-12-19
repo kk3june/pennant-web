@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PENNANT · 타격 자세 비교</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#091217;color:#eff3ec;font:15px system-ui,sans-serif}
+main{width:min(1100px,95vw);margin:24px auto}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header b{color:#efbe79;letter-spacing:4px}a{color:#abc5c7}
+nav{margin:20px 0}button{cursor:pointer;border:1px solid #395158;border-radius:7px;font:inherit;font-weight:650;background:#16282d;color:#d9e7e4;padding:9px 14px}
+button[aria-pressed=true]{background:#efbe79;color:#131e25}section{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+article{overflow:hidden;border-radius:12px;background:radial-gradient(ellipse at 50% 40%,#385668,#122029 78%);border:1px solid #34494e}
+svg{width:100%;display:block}h2{margin:0;padding:12px 14px;background:#182b30;font-size:16px}h2 b{color:#efbe79;margin-right:10px}
+p{color:#b4c7c6;line-height:1.6}footer{margin-top:12px}
+@media(max-width:620px){main{margin:15px auto}section{gap:4px}button{font-size:13px;padding:8px}h2{font-size:12px;padding:9px 4px;text-align:center}h2 b{display:block;margin:0}nav{margin:10px 0}header a{font-size:12px}}
+</style>
+<main>
+<header><b>PENNANT</b><a href="characters.html#new">이전 자세 보기</a></header>
+<nav><div id="camera"><button>투수와 타자</button> <button>타석 확대</button> <button>원화</button></div>
+<div id="hand"><button>우타</button> <button>좌타</button></div></nav>
+<section aria-label="화풍별 타격 자세"></section>
+<footer><p id="caption"></p><a href="assets/match/batter-studies.png">원본 PNG</a></footer>
+</main>
+<script>
+let mode=location.hash==='#close'?1:location.hash==='#art'?2:0, left=false;
+const names=['스포츠 만화','반실사','SD'];
+function render(){
+  const art=mode===2;
+  const view=['153 139 94 137','160 213 80 61','165 221 30 48'][mode];
+  document.querySelector('section').innerHTML=names.map((name,i)=>{
+    const x=i===2?169.1:170;
+    return `<article><h2><b>${'ABC'[i]}</b>${name}</h2>
+    <svg viewBox="${view}" role="img" aria-label="${name} ${left?'좌':'우'}타자">
+    ${art?'':`<image href="assets/match/night.svg" width="400" height="300"/>
+    <ellipse cx="200" cy="177" rx="5" ry="1.4" fill="#14222066"/>
+    <svg x="194.7" y="150.8" width="9.8" height="27.1" viewBox="0 0 370 1024" overflow="hidden">
+    <image href="assets/match/character-study.png" width="1536" height="1024"/></svg>`}
+    <g transform="${left?'translate('+(art?360:400)+' 0) scale(-1 1)':''}">
+    ${art?'':`<g fill="#0a191c" opacity=".38"><ellipse cx="176.5" cy="264.2" rx="4.4" ry="1.35"/><ellipse cx="181.6" cy="${i===2?257:254}" rx="3.6" ry="1.15"/></g>`}
+    <svg x="${x}" y="225" width="20" height="40" viewBox="${i*512} 0 512 1024" overflow="hidden">
+    <image href="assets/match/batter-studies.png" width="1536" height="1024"/></svg>
+    </g></svg></article>`;
+  }).join('');
+  document.querySelector('#caption').textContent=art?'같은 유니폼과 장비로 체형과 명암을 비교합니다.':(left?'좌타자 · 오른발':'우타자 · 왼발')+'이 투수 쪽 앞발입니다. 포수 뒤에서 본 준비 자세입니다.';
+  for(const [id,value] of [['camera',mode],['hand',Number(left)]]){
+    document.querySelectorAll('#'+id+' button').forEach((button,i)=>{
+      button.setAttribute('aria-pressed',i===value);
+      button.onclick=()=>{if(id==='camera')mode=i;else left=Boolean(i);render()};
+    });
+  }
+}
+render();
+</script>
+</html>

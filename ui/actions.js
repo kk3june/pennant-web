@@ -3,7 +3,7 @@ import { toggleSound } from './sound.js';
 import { affinityFor } from '../affinity.js';
 import { feudOf, setMentor } from '../relations.js';
 import { negotiate, pendingContracts, talk } from '../contract.js';
-import { rng } from '../data.js';
+import { SEASON_LENGTHS, rng } from '../data.js';
 import { positionOf } from '../fielding.js';
 import { completePreseason, learnInsight, playExhibition, seasonBlocker, startPreseason, myAlignment, playPostseason, playRound, quickPlay, reportGame, startNextSeason, syncMyRoster, transferWindowOpen } from '../league.js';
 import { acquire, buyPlayer, releasePlayer } from '../market.js';
@@ -163,6 +163,7 @@ export const ACTIONS = {
   'pitcher-down': b => movePitcher(b.dataset.id, 1),
   'season-length': b => {
     const games = Number(b.dataset.value);
+    if (!SEASON_LENGTHS.includes(games)) return;
     const now = state.teamId === null || (state.round === 0 && !state.currentGame && !state.postseason);
     if (now) { setSeasonLength(games); delete state.nextSeasonLength; }
     else if (games === state.seasonLength) delete state.nextSeasonLength;
@@ -186,6 +187,7 @@ export const ACTIONS = {
   skip: () => { stop(); advanceGame('finish'); },
   auto: () => { if (autoOn()) stop(); else startAuto(); ui.render(); },
   speed: b => { state.speed = Number(b.dataset.value); if (autoOn()) startAuto(); save(); },
+  camera: () => { ui.fullField = !ui.fullField; ui.render(false); },
   sound: () => { toggleSound(); ui.render(false); },
   // 벤치 지시: 지금 보던 타석의 결과를 먼저 보여 준 뒤 적용한다(REVEAL_FIRST).
   steal: b => benchPlay(game => steal(game, team(state.teamId), Number(b.dataset.base ?? 1))),

@@ -3,13 +3,23 @@ import { innings } from '../format.js';
 import { DEFAULT_TACTICS, PITCH_TYPES, buntChance, hitAndRunAvailable, pullRate, stealChance, tacticLevel } from '../sim.js';
 import { state, team } from '../store.js';
 import { tacticLabel, tacticOptions } from './common.js';
-import { PITCH_LABELS, countAfter, pitchText } from './field.js';
+import { PITCH_LABELS, pitchText, playTimeline, runnerLegs, PLAY_TIME } from './field.js';
 import { clubMark } from './logo.js';
 
 export function renderLineScore(game, current, animate = false) {
   const shownScore = current?.score ?? { [game.homeId]: 0, [game.awayId]: 0 };
-  const bump = id => (animate && current?.runs && current.offenseId === id ? ` class="score-bump" style="--fx:${team(id).color}"` : '');
-  return `<div class="line-score" data-replay="${game.events.length}"><div class="score-team"><span class="score-name">${clubMark(team(game.awayId), 22)}${team(game.awayId).short}</span><strong${bump(game.awayId)}>${shownScore[game.awayId]}</strong></div><span class="score-colon">:</span><div class="score-team"><span class="score-name">${clubMark(team(game.homeId), 22)}${team(game.homeId).short}</span><strong${bump(game.homeId)}>${shownScore[game.homeId]}</strong></div></div>`;
+  const t = animate && current?.runs ? playTimeline(current) : null;
+  const arrivals = t ? runnerLegs(current).filter(([,to]) => to === 4)
+    .map(([from]) => t.runStart + (4 - from) * PLAY_TIME.base).sort((a,b) => a-b) : [];
+  const points = id => {
+    if (!t || current.offenseId !== id) return `<strong>${shownScore[id]}</strong>`;
+    const start = current.beforeScore?.[id] ?? shownScore[id] - current.runs;
+    const scores = Array.from({ length: current.runs }, (_,i) =>
+      `<strong class="score-bump" style="--fx:${team(id).color};--arrival:${(arrivals[i] ?? t.end).toFixed(2)}s">${start+i+1}</strong>`).join('');
+    return `<div class="score-roll"><strong>${start}</strong>${scores}</div>`;
+  };
+  const side = (id, venue) => `<div class="score-team"><span class="score-name" title="${venue}"><span class="sr-only">${venue} </span><span aria-hidden="true">${clubMark(team(id), 22)}</span>${team(id).short}</span>${points(id)}</div>`;
+  return `<div class="line-score" data-replay="${game.events.length}-${shownScore[game.awayId]}-${shownScore[game.homeId]}">${side(game.awayId, '원정')}<span class="score-colon" aria-hidden="true">:</span>${side(game.homeId, '홈')}</div>`;
 }
 
 export function renderBoxScore(game) {
@@ -91,13 +101,11 @@ export function renderPlays(game, batting, rival = null) {
 
 export function pitchLog(event, shown = event?.pitches?.length) {
   if (!event?.pitches) return '';
-  const partial = shown < event.pitches.length;
   const chips = [...event.pitches].slice(0, shown).map((code, i) => {
     const kind = event.pitchTypes?.[i] ? `${PITCH_TYPES[event.pitchTypes[i][0]].name} ` : '';
     return `<span class="pitch pitch-${code}" title="${i + 1}구 ${pitchText(event, i)} ${PITCH_LABELS[code]}">${i + 1}구 ${kind}${PITCH_LABELS[code]}</span>`;
   }).join('');
-  const { balls, strikes } = countAfter(event.pitches, shown);
-  return `<div class="pitch-log" aria-label="투구 기록">${chips}<small>${partial ? `${shown}구 · ${balls}볼 ${strikes}스트라이크` : `${event.pitches.length}구 · 최종 ${Math.min(balls, 4)}볼 ${Math.min(strikes, 3)}스트라이크`}</small></div>`;
+  return `<details class="orders-toggle" data-key="pitch-log"><summary>투구 기록 · ${shown}구</summary><div class="pitch-log">${chips}</div></details>`;
 }
 
 export function moraleChangesPanel(game) {

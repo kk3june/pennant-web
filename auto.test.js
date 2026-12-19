@@ -32,6 +32,14 @@ test('자동 관전은 공을 하나씩 보여 주고, 결과는 마지막 공�
       if (event.pitches?.length >= 3 && /data-view="pitch"/.test(root.innerHTML)) break;
     }
     const total = event.pitches.length;
+    const scheduled = timers.length, beforeToggle = game().events.length;
+    click('camera');
+    assert.match(root.innerHTML, /data-camera="full"/);
+    assert.match(root.innerHTML, /data-action="camera" aria-pressed="true"/);
+    click('camera');
+    assert.match(root.innerHTML, /data-camera="broadcast"/);
+    assert.equal(timers.length, scheduled);
+    assert.equal(game().events.length, beforeToggle);
     const atBats = game().events.length;
     assert.match(root.innerHTML, /1구 /);
     assert.match(root.innerHTML, /class="count-board"/);

@@ -1,18 +1,45 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTeams, developPlayers, makeSchedule, scheduleFor, teamRatings } from './data.js';
+import { createTeams, developPlayers, makeSchedule, rng, scheduleFor, SEASON_LENGTHS, teamRatings } from './data.js';
+import { parkFor } from './parks.js';
 import { advanceRunners, benchPlayers, changePitcher, changeTactic, createGame, finishGame, simulateGame, stealSecond, stepGame, substitute, bunt, buntChance, intentionalWalk, orderHitAndRun, steal, stealChance, matchup, expectedLine, simulateAtBat } from './sim.js';
 
-test('일정은 모든 구단을 라운드마다 한 번씩 배치하고, 144경기는 상대마다 16경기(홈·원정 8번씩)다', () => {
+test('36·72·144경기 일정은 상대마다 홈과 원정을 같은 수만큼 배치한다', () => {
   const schedule = makeSchedule();
   assert.equal(schedule.length, 18);
   for (const round of schedule) assert.equal(new Set(round.flat()).size, 10);
-  const season = scheduleFor(10, 144);
-  assert.equal(season.length, 144);
-  const games = {};
-  for (const round of season) for (const [home, away] of round) { const key = `${home}-${away}`; games[key] = (games[key] ?? 0) + 1; }
-  for (let a = 0; a < 10; a++) for (let b = 0; b < 10; b++) if (a !== b) assert.equal(games[`${a}-${b}`], 8, `${a} 홈 대 ${b}`);
+  assert.deepEqual(SEASON_LENGTHS, [36, 72, 144]);
+  for (const length of SEASON_LENGTHS) {
+    const season = scheduleFor(10, length);
+    assert.equal(season.length, length);
+    const games = {};
+    for (const round of season) {
+      assert.equal(new Set(round.flat()).size, 10);
+      for (const [home, away] of round) { const key = `${home}-${away}`; games[key] = (games[key] ?? 0) + 1; }
+    }
+    for (let a = 0; a < 10; a++) for (let b = 0; b < 10; b++) if (a !== b) assert.equal(games[`${a}-${b}`], length / 18, `${a} 홈 대 ${b}`);
+  }
   assert.equal(scheduleFor(8, 140).length, 140, '예전 8구단 시즌');
+});
+
+test('홈구장 지수는 같은 투구에서 홈런과 2·3루타 비중을 바꾼다', () => {
+  const [home, away] = createTeams();
+  assert.deepEqual(createGame(home, away).park, parkFor(home.id));
+  assert.deepEqual(createGame(away, home).park, parkFor(away.id));
+  const outcomes = park => {
+    const random = rng(101);
+    const counts = { HR: 0, '2B': 0, '3B': 0, BB: 0, K: 0, GO: 0 };
+    for (let i = 0; i < 6000; i++) {
+      const { outcome } = simulateAtBat(home.hitters[0], away.pitchers[0], 0, 0, random, false, 0, park);
+      counts[outcome] = (counts[outcome] ?? 0) + 1;
+    }
+    return counts;
+  };
+  const short = outcomes(parkFor(home.id));
+  const deep = outcomes(parkFor(away.id));
+  assert.ok(short.HR > deep.HR);
+  assert.ok(short['2B'] + short['3B'] < deep['2B'] + deep['3B']);
+  for (const outcome of ['BB', 'K', 'GO']) assert.equal(short[outcome], deep[outcome]);
 });
 
 test('만루 홈런은 네 점을 만들고 주자를 비운다', () => {
@@ -290,6 +317,32 @@ test('땅볼 병살, 희생플라이, 주력에 따른 추가 진루가 기록�
   }
   assert.ok(seen.DP > 100 && seen.SF > 20);
   assert.ok(seen.firstToThird && seen.firstToSecond);
+});
+
+test('내야 땅볼의 2루·3루·홈 포스 아웃은 타자에게 안타를 주지 않는다', () => {
+  const [home, away] = createTeams();
+  const runners = away.hitters.slice(1, 4).map(p => p.id);
+  const targets = new Set();
+  for (const outs of [0, 2]) {
+    for (let seed = 1; seed <= 240; seed++) {
+      const game = createGame(home, away, { seed, managedTeamId: away.id, tactics: { [home.id]: { infield: 'in' } } });
+      game.outs = outs;
+      game.bases = [...runners];
+      const e = stepGame(game, home, away);
+      if (e.outcome !== 'FC') continue;
+      targets.add(e.forceBase);
+      assert.equal(e.outs, outs + 1);
+      assert.equal(e.bases[0], e.batterId);
+      assert.ok(!e.bases.includes(runners[e.forceBase - 2]));
+      assert.equal(game.batting[e.batterId].ab, 1);
+      assert.equal(game.batting[e.batterId].h, 0);
+      assert.equal(game.pitching[e.pitcherId].h, 0);
+      assert.equal(game.pitching[e.pitcherId].outs, 1);
+      if (e.forceBase === 4) assert.deepEqual(e.bases.slice(1), runners.slice(0, 2));
+      if (outs === 2 || e.forceBase === 4) assert.equal(e.runs, 0);
+    }
+  }
+  assert.deepEqual([...targets].sort(), [2, 3, 4]);
 });
 
 test('팀 능력치는 선수 능력치에서 계산되고 타선을 바꾸면 달라진다', () => {

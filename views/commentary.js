@@ -22,6 +22,7 @@ export function commentary(game, event, index = game.events.indexOf(event)) {
     case '2B': line = pick([`${side(x)}을 가르는 2루타!`, `${corner(x)} 따라 빠지는 2루타!`], seed) + runs; break;
     case '1B': line = (event.runs ? `${field(x)} 적시타!` : pick([`${field(x)} 안타.`, `깨끗하게 ${field(x)}로 빠집니다.`], seed)) + runs; break;
     case 'GO': line = `${POSITION[fielderFor('GO', x)]} 앞 땅볼, 1루에서 아웃.`; break;
+    case 'FC': line = `${POSITION[fielderFor('GO', x)]} 앞 땅볼, ${event.forceBase === 4 ? '홈' : `${event.forceBase}루`}에서 선행 주자 포스 아웃. 타자 주자는 1루에 도착합니다.${runs}`; break;
     case 'DP': line = `${POSITION[fielderFor('GO', x)]} 앞 땅볼… 병살! ${event.outs >= 3 ? '이닝 끝.' : '두 개를 잡습니다.'}`; break;
     case 'FO': line = pick([`${POSITION[fielderFor('FO', x)]} 뜬공.`, `높이 뜬 공, ${POSITION[fielderFor('FO', x)]}가 잡습니다.`], seed); break;
     case 'SF': line = `${POSITION[fielderFor('FO', x)]} 희생플라이, 3루 주자 홈인!`; break;

@@ -120,9 +120,9 @@ test('구단 선택부터 시즌 종료까지 화면 흐름이 이어진다', as
       assert.match(root.innerHTML, /data-role="pitcher"/);
       click('nav', { to: 'home' });
       assert.match(root.innerHTML, /경기로 돌아가기/);
-      assert.doesNotMatch(root.innerHTML, /LIVE MATCH CENTER/);
+      assert.doesNotMatch(root.innerHTML, /<h1>경기 관전<\/h1>/);
       click('nav', { to: 'game' });
-      assert.match(root.innerHTML, /LIVE MATCH CENTER/);
+      assert.match(root.innerHTML, /<h1>경기 관전<\/h1>/);
       assert.match(root.innerHTML, /data-role="batter"/);
       click('live-tactic', { group: 'pitching', value: 'attack' });
       // 모바일 작전 바와 작전 시트: 열고 닫고, 시트에서 수비 전술을 바로 바꾼다.

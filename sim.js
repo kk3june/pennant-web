@@ -2,6 +2,8 @@ import { bullpenRoles, inBullpen } from './roster.js';
 import { alignDefense, fieldValue } from './fielding.js';
 import { traitShift } from './traits.js';
 import { available, conditionShift } from './condition.js';
+import { parkFor } from './parks.js';
+import { rng } from './data.js';
 // 눈금 전술(batting·pitching·approach·running)은 -3~+3 정수다. 0이 기본이고 양 끝으로 갈수록 효과와 부작용이 함께 커진다.
 // batting: -정교 ↔ +장타, pitching: -유인구 ↔ +정면 승부, approach: -기다리기 ↔ +적극 공략, running: -안전 ↔ +적극
 export const DEFAULT_TACTICS = { batting: 0, pitching: 0, late: 'balanced', approach: 0, running: 0, infield: 'normal', shift: 'none' };
@@ -145,7 +147,7 @@ export function choosePitch(pitcher, balls, strikes, random, pitching = 0) {
 
 // 공 하나마다 구종을 고르고 존 안/밖, 스윙, 컨택, 파울, 인플레이를 판정한다.
 // 투구 기록: B 볼, C 루킹 스트라이크, S 헛스윙, F 파울, X 인플레이. types에는 공마다 [구종, 구속]을 담는다.
-export function simulateAtBat(hitter, pitcher, batting, pitching, random, scoring, approach = 0) {
+export function simulateAtBat(hitter, pitcher, batting, pitching, random, scoring, approach = 0, park) {
   batting = tacticLevel(batting);
   pitching = tacticLevel(pitching);
   const m = matchup(hitter, pitcher).score / 100;
@@ -174,7 +176,7 @@ export function simulateAtBat(hitter, pitcher, batting, pitching, random, scorin
       else if (random() < (inZone ? 0.4 : 0.52)) { pitches += 'F'; if (strikes < 2) strikes++; }
       else {
         pitches += 'X';
-        return { outcome: ballInPlay(hitter, pitcher, random, m, bat, pit, !inZone, scoring, fx), pitches, types };
+        return { outcome: ballInPlay(hitter, pitcher, random, m, bat, pit, !inZone, scoring, fx, park), pitches, types };
       }
     }
     if (balls === 4) return { outcome: 'BB', pitches, types };
@@ -184,7 +186,7 @@ export function simulateAtBat(hitter, pitcher, batting, pitching, random, scorin
 }
 
 // 같은 상성으로 600타석을 고정 시드로 돌려 예상 타율(=투수 피안타율)·출루율·삼진율을 낸다.
-export function expectedLine(hitter, pitcher, batting = 0, pitching = 0, approach = 0) {
+export function expectedLine(hitter, pitcher, batting = 0, pitching = 0, approach = 0, park) {
   let seed = 20261215;
   const random = () => {
     seed = (seed + 0x6D2B79F5) >>> 0;
@@ -196,7 +198,7 @@ export function expectedLine(hitter, pitcher, batting = 0, pitching = 0, approac
   const trials = 600;
   let atBats = 0, hits = 0, onBase = 0, strikeouts = 0;
   for (let i = 0; i < trials; i++) {
-    const { outcome } = simulateAtBat(hitter, pitcher, batting, pitching, random, false, approach);
+    const { outcome } = simulateAtBat(hitter, pitcher, batting, pitching, random, false, approach, park);
     if (outcome === 'BB') { onBase++; continue; }
     atBats++;
     if (['1B', '2B', '3B', 'HR'].includes(outcome)) { hits++; onBase++; }
@@ -205,16 +207,25 @@ export function expectedLine(hitter, pitcher, batting = 0, pitching = 0, approac
   return { avg: hits / atBats, obp: onBase / trials, k: strikeouts / trials };
 }
 
-function ballInPlay(hitter, pitcher, random, m, bat, pit, chased, scoring, fx = {}) {
+function ballInPlay(hitter, pitcher, random, m, bat, pit, chased, scoring, fx, park) {
   const pressure = scoring ? (hitter.clutch - pitcher.composure) * 0.002 : 0;
   const hit = 0.375 + (hitter.contact - 60) * 0.0025 - (pitcher.stuff - 60) * 0.0015 + m * 0.12 - (chased ? 0.07 : 0) + pressure + (bat.hit ?? 0) + (pit.hit ?? 0);
-  if (random() >= hit) return random() < 0.54 + (fx.gb ?? 0) ? 'GO' : 'FO';
   const homer = Math.max(0.02, 0.115 + (hitter.power - 60) * 0.004 - (pitcher.stuff - 60) * 0.001 + (bat.power ?? 0) + (pit.power ?? 0) + (fx.power ?? 0) * 2);
-  const double = 0.2 + (hitter.power - 60) * 0.002;
+  const homeRunFactor = (park?.homeRuns ?? 100) / 100;
+  const extraBaseFactor = (park?.extraBases ?? 100) / 100;
+  const hitRoll = random();
+  if (hitRoll >= hit) {
+    const groundRate = 0.54 + (fx.gb ?? 0);
+    if (random() < groundRate) return 'GO';
+    // 담장이 짧은 구장에서는 뜬공 일부가 넘어간다. 뜬공일 확률만큼 나눠 홈런 증가분을 맞춘다.
+    const extraHomeRuns = hit * homer * (homeRunFactor - 1);
+    return hitRoll < hit + extraHomeRuns / (1 - groundRate) ? 'HR' : 'FO';
+  }
+  const double = (0.2 + (hitter.power - 60) * 0.002) * extraBaseFactor;
   const n = random();
-  if (n < homer) return 'HR';
+  if (n < homer) return n < homer * homeRunFactor ? 'HR' : 'FO';
   if (n < homer + double) return '2B';
-  if (n < homer + double + 0.02) return '3B';
+  if (n < homer + double + 0.02 * extraBaseFactor) return '3B';
   return '1B';
 }
 
@@ -259,6 +270,7 @@ export function createGame(home, away, options = {}) {
   const healthyNine = club => club.hitters.filter(available).slice(0, 9).map(p => p.id);
   return {
     homeId: home.id, awayId: away.id, managedTeamId: options.managedTeamId ?? null,
+    park: parkFor(home.id),
     month: options.month ?? null,
     load: { ...options.load },
     rngState: (options.seed ?? 1) >>> 0,
@@ -472,9 +484,10 @@ function chargePitching(game, at, outcome, result) {
   if (outcome === 'K') line.k++;
   const after = result.bases ?? [];
   const virtualOuts = at.beforeOuts + (game.errorOuts ?? 0);
-  const batterEntry = { pitcherId: pitcher.id, earned: outcome !== 'E' };
+  const forcedRunner = result.forceBase ? at.beforeBases[result.forceBase - 2] : null;
+  const batterEntry = (forcedRunner && game.charged[forcedRunner]) || { pitcherId: pitcher.id, earned: outcome !== 'E' };
   const scorers = [at.beforeBases[2], at.beforeBases[1], at.beforeBases[0], batter.id]
-    .filter(id => id !== null && id !== undefined && !after.includes(id)).slice(0, result.runs ?? 0);
+    .filter(id => id && id !== forcedRunner && !after.includes(id)).slice(0, result.runs ?? 0);
   for (const id of scorers) {
     const entry = id === batter.id ? batterEntry : game.charged[id] ?? { pitcherId: pitcher.id, earned: true };
     const owner = pitchingLine(game, entry.pitcherId);
@@ -482,6 +495,7 @@ function chargePitching(game, at, outcome, result) {
     if (entry.earned && virtualOuts < 3) owner.er++;
     delete game.charged[id];
   }
+  if (forcedRunner) delete game.charged[forcedRunner];
   if (outcome === 'E') game.errorOuts = (game.errorOuts ?? 0) + 1;
   if (after.includes(batter.id)) game.charged[batter.id] = batterEntry;
 }
@@ -538,6 +552,13 @@ export function runningEffects(level) {
 // 내야 수비. 전진 수비는 3루 주자를 묶고, 병살 대형은 병살을 늘리지만 내야를 빠지는 타구가 생긴다.
 export const INFIELD = { holdIn: 0.12, dpBonus: 0.12 };
 
+// 타구를 잡은 위치에서 가까운 베이스일수록 선행 주자를 잡기 쉽다.
+const FORCE_CHANCE = {
+  '3B': { 2: 0.18, 4: 0.44 },
+  SS: { 2: 0.58, 3: 0.34, 4: 0.27 },
+  '2B': { 2: 0.52, 4: 0.20 }
+};
+
 // 일반 타석의 주루: 병살, 희생플라이, 땅볼 때 3루 주자 득점, 주력·주루 지시·외야수 송구에 따른 추가 진루와 아웃.
 // plan: { running, infield, arm } arm은 공을 잡은 외야수의 숙련도 - 기준값(양수면 송구가 좋다).
 function applyRunning(game, outcome, result, random, offense, batter, plan = {}) {
@@ -549,12 +570,33 @@ function applyRunning(game, outcome, result, random, offense, batter, plan = {})
   // 추가 진루를 시도하면 base(기본 아웃 확률)에 주력·지시·송구를 더해 아웃 여부를 정한다.
   const thrownOut = (r, base) => random() < Math.max(0.01, base + run.risk + arm * 0.004 - (r.speed - 60) * 0.003);
   const dpDepth = plan.infield === 'dp';
-  if (outcome === 'GO' && first && outs < 2) {
+  if (outcome === 'GO' && first) {
+    const chance = FORCE_CHANCE[plan.groundPos];
+    const relayRandom = rng(game.rngState ^ 19837);
+    const canForce = base => {
+      const p = runner(game.bases[base - 2]);
+      return relayRandom() < chance[base] + (batter.speed - p.speed) * 0.006;
+    };
+    const force = base => {
+      const removed = base - 2;
+      const bases = [batter.id, null, null];
+      game.bases.forEach((id, i) => {
+        if (id && i !== removed) bases[i < removed ? i + 1 : i] = id;
+      });
+      const scores = outs < 2 && base < 4 && third && relayRandom() < 0.58 + (runner(third).speed - 60) * 0.008 + run.attempt;
+      if (scores) bases[2] = null;
+      return { outcome: 'FC', result: { ...result, forceBase: base, bases, runs: Number(Boolean(scores)) }, note: '' };
+    };
     const dpChance = 0.5 - (batter.speed - 60) * 0.006 + (dpDepth ? INFIELD.dpBonus : 0);
-    if (random() < dpChance) {
+    const turnsTwo = outs < 2 && random() < dpChance;
+    if (second && third && outs < 2 && plan.protectRun && canForce(4)) return force(4);
+    if (turnsTwo) {
       const fx = dpDepth && random() < INFIELD.dpBonus / dpChance ? 'dp-turn' : undefined;
-      return { outcome: 'DP', result: { ...result, outs: 2, bases: [null, null, outs === 0 ? second : null], runs: outs === 0 && third ? 1 : 0, fx }, note: fx ? '병살 대형으로 잡은 병살' : '' };
+      return { outcome: 'DP', result: { ...result, outs: 2, bases: [null, null, outs === 0 ? second : null], runs: outs === 0 && third ? 1 : 0, rbi: 0, fx }, note: fx ? '병살 대형으로 잡은 병살' : '' };
     }
+    if (second && plan.groundPos === 'SS' && plan.hitX < 166 && canForce(3)) return force(3);
+    if (canForce(2)) return force(2);
+    if (outs === 2) return { outcome, result, note: '' };
     return { outcome, result: { ...result, bases: [null, first, second ?? third], runs: second && third ? 1 : 0 }, note: '' };
   }
   // 강제 진루가 아닌 땅볼: 3루 주자는 홈을 노린다. 전진 수비면 대부분 묶인다.
@@ -579,8 +621,8 @@ function applyRunning(game, outcome, result, random, offense, batter, plan = {})
     }
     if (first) {
       const r = runner(first);
-      if (!bases[2] && random() < 0.3 + (r.speed - 60) * 0.01 + run.attempt) {
-        if (run.risk > 0 && thrownOut(r, 0)) { out++; note = [note, `${r.name} 3루에서 아웃`].filter(Boolean).join(' · '); fx = 'run-out'; }
+      if (outs + out < 3 && !bases[2] && random() < 0.3 + (r.speed - 60) * 0.01 + run.attempt) {
+        if (!out && run.risk > 0 && thrownOut(r, 0)) { out++; note = `${r.name} 3루에서 아웃`; fx = 'run-out'; }
         else { bases[2] = first; if (run.attempt > 0) fx ??= 'extra-base'; }
       } else bases[1] = first;
     }
@@ -632,7 +674,7 @@ export function stepGame(game, home, away) {
     running: teamTactic(game, offense, 'running', () => (game.inning >= 7 && lead < 0 ? 2 : 0)),
     infield: teamTactic(game, defense, 'infield', () => cpuInfield(game, batter, -lead)),
     shift: teamTactic(game, defense, 'shift', () => (pullRate(batter) >= CPU.shiftPull ? 'all' : 'none')) };
-  const atBat = simulateAtBat(effectiveBatter, effectivePitcher, battingTactic, pitchingTactic, random, at.beforeBases[1] || at.beforeBases[2], team.approach);
+  const atBat = simulateAtBat(effectiveBatter, effectivePitcher, battingTactic, pitchingTactic, random, at.beforeBases[1] || at.beforeBases[2], team.approach, game.park);
   let outcome = atBat.outcome;
   let result;
   let errorOn = null;
@@ -659,16 +701,23 @@ export function stepGame(game, home, away) {
   }
   let note = '';
   if (errorOn) note = '';
-  else if (reach && ['GO', 'FO'].includes(outcome)) note = rangeNote;
+  else if (reach && outcome === 'FO') note = rangeNote;
   else if (hitAndRun) ({ result, note } = applyHitAndRun(game, outcome, result, random, offense));
-  else ({ outcome, result, note } = applyRunning(game, outcome, result, random, offense, batter, { ...team, arm: fielderAt(game, defense, fielderFor('FO', hitX)).value - ERROR_RATE.pivot }));
+  else ({ outcome, result, note } = applyRunning(game, outcome, result, random, offense, batter, {
+    ...team,
+    hitX,
+    groundPos: outcome === 'GO' ? fielderFor('GO', hitX) : null,
+    protectRun: team.infield === 'in' || (game.inning >= 7 && lead >= -1 && lead <= 0),
+    arm: fielderAt(game, defense, fielderFor('FO', hitX)).value - ERROR_RATE.pivot
+  }));
   const extra = { battingTactic, pitchingTactic, battingSource, pitchingSource, pitches: atBat.pitches, pitchTypes: atBat.types, matchup: matchup(batter, pitcher).score, ...team };
   const fx = [reach?.fx, result.fx].filter(Boolean);
   delete result.fx;
   if (fx.length) extra.fx = fx;
   if (hitAndRun) extra.hitAndRun = true;
-  if (rangeNote && !note) note = rangeNote;
+  if (rangeNote && rangeNote !== note) note = [rangeNote, note].filter(Boolean).join(' · ');
   if (note) extra.note = note;
+  if (result.forceBase) extra.forceBase = result.forceBase;
   if (reach?.pos) extra.rangeBy = reach.pos;
   extra.hitX = hitX;
   extra.hitY = hitY;
