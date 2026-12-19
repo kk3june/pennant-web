@@ -87,8 +87,15 @@ function benchAlert(game, ctx) {
 }
 
 // 경기 중 벤치: 모바일에서는 하단 작전 바 + 아래에서 올라오는 작전 시트, 넓은 화면에서는 옆 패널에 그대로 펼친다.
-export function renderBench(game, partial = false, open = false) {
-  if (partial) return '<div class="bench-pending"><span>타석 진행 중입니다.</span><button data-action="reveal">결과 확인 후 작전 선택</button></div>';
+export function renderBench(game, partial = false, open = false, shown = 0) {
+  if (partial) {
+    const event = game.events.at(-1);
+    const { balls, strikes } = countAfter(event.pitches, shown);
+    return `<section class="bench-pending panel"><h2>타석 진행 중</h2>
+      <p>${balls}볼 ${strikes}스트라이크 · ${event.beforeOuts}아웃</p>
+      ${pitchLog(event, shown, true)}
+      <small>타석이 끝나면 다음 작전을 지시할 수 있습니다.</small></section>`;
+  }
   if (game.finished) return '';
   const ctx = benchContext(game);
   const alert = benchAlert(game, ctx);
@@ -151,7 +158,7 @@ export function pitchCall(game, event, shown) {
   const { balls, strikes } = countAfter(event.pitches, shown);
   const half = `${event.inning}회 ${event.half === 'top' ? '초' : '말'}`;
   const line = countLine(event, balls, strikes);
-  return `<div class="play-call" aria-live="polite" aria-atomic="true"><span class="sr-only">${half}, ${shown}구 ${pitchText(event, shown - 1)} ${PITCH_LABELS[code]}, ${balls}볼 ${strikes}스트라이크 ${event.beforeOuts}아웃.</span>${line ? `<em class="call-line">${line}</em>` : ''}${event.hitAndRun ? '<span>히트앤드런 작전 중</span>' : ''}${pitchLog(event, shown)}</div>`;
+  return `<div class="play-call" aria-live="polite" aria-atomic="true"><span class="sr-only">${half}, ${shown}구 ${pitchText(event, shown - 1)} ${PITCH_LABELS[code]}, ${balls}볼 ${strikes}스트라이크 ${event.beforeOuts}아웃.</span>${line ? `<em class="call-line">${line}</em>` : ''}${event.hitAndRun ? '<span>히트앤드런 작전 중</span>' : ''}</div>`;
 }
 
 export function shortcutKeys(action) {
@@ -159,6 +166,6 @@ export function shortcutKeys(action) {
   return [...new Set(keys)].join(' ');
 }
 
-export function shortcutHint() {
-  return `<p class="shortcut-hint">단축키 ${GAME_SHORTCUTS.map(s => `<kbd>${s.label}</kbd> ${s.title}`).join(' · ')}</p>`;
+export function shortcutLabel(action) {
+  return GAME_SHORTCUTS.find(s => s.action === action).label;
 }

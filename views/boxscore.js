@@ -99,13 +99,13 @@ export function renderPlays(game, batting, rival = null) {
   return `<div class="play-grid">${steal(1)}${steal(2)}${playButton('data-action="bunt"', '희생번트', buntRate === null ? '주자가 있고 2아웃 전에만' : `성공 ${Math.round(buntRate * 100)}% · 실패 시 선두 주자 아웃`, buntRate !== null)}${playButton('data-action="hit-and-run"', ordered ? '히트앤드런 취소' : '히트앤드런', hitAndRun || ordered ? '다음 타석 정교 타격 · 땅볼이면 주자 진루' : '1루 주자만 있을 때', hitAndRun || ordered, ordered)}</div>`;
 }
 
-export function pitchLog(event, shown = event?.pitches?.length) {
+export function pitchLog(event, shown = event?.pitches?.length, expanded = false) {
   if (!event?.pitches) return '';
   const chips = [...event.pitches].slice(0, shown).map((code, i) => {
     const kind = event.pitchTypes?.[i] ? `${PITCH_TYPES[event.pitchTypes[i][0]].name} ` : '';
     return `<span class="pitch pitch-${code}" title="${i + 1}구 ${pitchText(event, i)} ${PITCH_LABELS[code]}">${i + 1}구 ${kind}${PITCH_LABELS[code]}</span>`;
   }).join('');
-  return `<details class="orders-toggle" data-key="pitch-log"><summary>투구 기록 · ${shown}구</summary><div class="pitch-log">${chips}</div></details>`;
+  return `<details class="orders-toggle" data-key="pitch-log"${expanded ? ' open' : ''}><summary>투구 기록 · ${shown}구</summary><div class="pitch-log">${chips}</div></details>`;
 }
 
 export function moraleChangesPanel(game) {

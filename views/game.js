@@ -4,8 +4,8 @@ import { labels } from '../format.js';
 import { schedule, state, team } from '../store.js';
 import { moraleChangesPanel, pitchLog, renderBoxScore, renderLineScore, renderTacticReview } from './boxscore.js';
 import { brandButton, dateOf } from './common.js';
-import { pitchCall, renderBench, shortcutHint, shortcutKeys } from './controls.js';
-import { playHoldMs, renderField, renderPitchField, slowExtraMs, uniform } from './field.js';
+import { pitchCall, renderBench, shortcutLabel, shortcutKeys } from './controls.js';
+import { changeoverAt, playHoldMs, playTimeline, renderField, renderPitchField, slowExtraMs, uniform } from './field.js';
 import { miniCard, styleOf } from './card.js';
 import { commentary } from './commentary.js';
 import { winGraph } from './winprob.js';
@@ -37,40 +37,65 @@ export const AUTO_MS = { pitch: 1800, quickResult: 1900, result: 2400, runs: 600
 
 // 타석 결과 장면 뒤 대기(밀리초, 1배속): 결과 연출(타구·송구·주루)이 끝난 뒤 잠깐 머문다.
 // 삼진·볼넷처럼 짧은 결과도 quickResult보다 짧지 않게, 득점이 나면 runs만큼, 아슬아슬한 판정의 슬로모션만큼 더 머문다.
-export function resultDelay(event) {
+export function resultDelay(event, speed = 1) {
   const play = playHoldMs(event);
   const base = play === null ? (['K', 'BB', 'IBB'].includes(event.outcome) ? AUTO_MS.quickResult : AUTO_MS.result) : Math.max(AUTO_MS.quickResult, play);
-  return base + (event.runs ? AUTO_MS.runs : 0) + slowExtraMs(event);
+  // 고배속에서도 다음 공 전까지 교대 안내를 최소 1초간 보여 준다.
+  const hold = event.outs === 3 ? Math.round(changeoverAt(event) * 1000) + Math.max(1500, speed * 1000)
+    : event.outcome === 'K' ? Math.round(changeoverAt(event) * 1000) : 0;
+  return Math.max(hold, base + (event.runs ? AUTO_MS.runs : 0)) + slowExtraMs(event);
 }
 
-function watchControls(autoPlaying) {
-  return `<div class="watch-row"><div class="watch-controls watch-main" role="group" aria-label="경기 진행">
-    <button data-action="pitch" aria-keyshortcuts="${shortcutKeys('pitch')}">다음 공</button>
-    <button data-action="step" aria-keyshortcuts="${shortcutKeys('step')}">다음 타석</button>
-    <button data-action="auto" aria-pressed="${autoPlaying}" aria-keyshortcuts="${shortcutKeys('auto')}">${autoPlaying ? '일시정지' : '자동 관전'}</button>
-  </div><div class="watch-controls watch-more" role="group" aria-label="건너뛰기">
-    <button data-action="decision" aria-keyshortcuts="${shortcutKeys('decision')}">승부처로</button>
-    <button data-action="skip">결과 바로 보기</button>
-  </div></div><div class="speed-controls" role="group" aria-label="관전 설정"><span>관전 속도</span>
-    ${SPEEDS.map(v => `<button data-action="speed" data-value="${v}" class="${state.speed === v ? 'selected' : ''}" aria-pressed="${state.speed === v}">${v}x</button>`).join('')}
-    <button data-action="camera" aria-pressed="${ui.fullField}" class="camera-toggle${ui.fullField ? ' selected' : ''}">구장 전체</button>
-    <button data-action="sound" class="sound-toggle${soundOn() ? ' selected' : ''}" aria-pressed="${soundOn()}">${soundOn() ? '소리 켬' : '소리 끔'}</button>
-  </div>${shortcutHint()}`;
+const icons = {
+  pitch: 'M5 12h14m-6-6 6 6-6 6',
+  step: 'M5 5l10 7-10 7zM19 5v14',
+  auto: 'M6 4l13 8-13 8z',
+  pause: 'M8 5v14M16 5v14',
+  camera: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
+  sound: 'M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6M19 6q6 6 0 12',
+  mute: 'M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5'
+};
+const icon = name => `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="${icons[name]}"/></svg>`;
+
+function watchControls(autoPlaying, partial) {
+  const key = action => `<kbd aria-hidden="true">${shortcutLabel(action)}</kbd>`;
+  const sound = soundOn();
+  const audioLabel = sound ? '소리 켬' : '소리 끔';
+  return `<div class="transport-panel">
+    <div class="watch-main" role="group" aria-label="경기 진행">
+      <button data-action="pitch" aria-keyshortcuts="${shortcutKeys('pitch')}">${icon('pitch')}다음 공${key('pitch')}</button>
+      <button data-action="step" aria-keyshortcuts="${shortcutKeys('step')}">${icon('step')}${partial ? '타석 결과' : '다음 타석'}${key('step')}</button>
+      <button data-action="auto" aria-pressed="${autoPlaying}" aria-keyshortcuts="${shortcutKeys('auto')}">${icon(autoPlaying ? 'pause' : 'auto')}${autoPlaying ? '일시정지' : '자동 관전'}${key('auto')}</button>
+    </div>
+    <div class="watch-tools">
+      <div class="speed-controls" role="group" aria-label="자동 관전 속도">
+        ${SPEEDS.map(v => `<button data-action="speed" data-value="${v}" aria-label="${v}배속" aria-pressed="${state.speed === v}">${v}x</button>`).join('')}
+      </div>
+      <button data-action="camera" aria-pressed="${ui.fullField}" aria-label="구장 전체" title="구장 전체">${icon('camera')}<span>구장 전체</span></button>
+      <button data-action="sound" aria-pressed="${sound}" aria-label="${audioLabel}" title="${audioLabel}">${icon(sound ? 'sound' : 'mute')}<span>${audioLabel}</span></button>
+      <details class="watch-jump" data-key="jump"><summary>건너뛰기</summary>
+        <div><button data-action="decision" aria-keyshortcuts="${shortcutKeys('decision')}">승부처로${key('decision')}</button>
+        <button data-action="skip">경기 끝까지</button></div>
+      </details>
+    </div>
+  </div>`;
 }
 
-function resultCall(game, event) {
+function resultCall(game, event, animate) {
   if (!event) return '';
   const half = `${event.inning}회 ${event.half === 'top' ? '초' : '말'}`;
   const subject = event.runnerName ?? event.batterName;
   const score = event.score ?? game.score;
   const call = commentary(game, event);
-  return `<div class="play-call" aria-live="polite" aria-atomic="true">
+  const t = animate ? playTimeline(event) : null;
+  const at = !animate ? 0 : event.outcome === 'HR' ? t.landed : t?.end ?? .9;
+  return `<div data-replay="call-${game.events.length}" class="result-commentary" style="--call-at:${at}s"><div class="play-call" aria-live="polite" aria-atomic="true">
     <span class="sr-only">${half}, ${team(game.awayId).short} ${score[game.awayId]} 대 ${team(game.homeId).short} ${score[game.homeId]}.</span>
     <span class="sr-only">${subject} ${labels[event.outcome]}.</span>
     ${call ? `<em class="call-line">${call}</em>` : ''}
     ${event.note ? `<span>${event.hitAndRun ? '히트앤드런 · ' : ''}${event.note}</span>` : ''}
     ${pitchLog(event)}
-  </div>`;
+  </div></div>`;
 }
 
 function gameInsights(game, partial, ended) {
@@ -110,11 +135,11 @@ export function renderGame(animate, autoPlaying = false, shown = null, sheetOpen
         ${ended ? '' : matchupBar(game, event, nextBatter, partial ? shown : null)}
         </div>
         ${partial ? renderPitchField(game, event, shown, animate) : renderField(game, event, animate)}
-        ${ended ? resultBlock : watchControls(autoPlaying)}
-        ${partial ? pitchCall(game, event, shown) : resultCall(game, event)}
+        ${ended ? resultBlock : watchControls(autoPlaying, partial)}
+        ${partial ? pitchCall(game, event, shown) : resultCall(game, event, animate)}
         <div class="progress"><div style="width:${progress}%"></div></div>
       </section>
-      <aside class="game-side">${renderBench(game, partial, sheetOpen)}${gameInsights(game, partial, ended)}</aside></div>
+      <aside class="game-side">${renderBench(game, partial, sheetOpen, shown)}${gameInsights(game, partial, ended)}</aside></div>
       ${ended ? `${moraleChangesPanel(game)}${renderTacticReview(game)}${renderBoxScore(game)}` : ''}
     </main>
   </div>`;

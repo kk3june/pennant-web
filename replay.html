@@ -2,7 +2,7 @@
 <html lang="ko">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PENNANT · 수비 리플레이</title>
+<title>PENNANT · 경기 리플레이</title>
 <link rel="stylesheet" href="styles.css">
 <style>
 main.preview{width:min(96vw,940px,calc(133vh - 365px));min-width:min(96vw,460px);margin:18px auto;padding:0}
@@ -40,13 +40,17 @@ import { createGame } from './sim.js';
 import { defensivePlay, relayThrows, renderField, playTimeline } from './views/field.js';
 const game = createGame(team(0),team(1),{seed:42});
 state.speed = 1;
-const [b,r] = game.lineups[1];
+const [b,r,s,u] = game.lineups[1];
 const empty = [null,null,null];
 const scenes = [
   ['홈 승부','1루 주자 홈 쇄도 · 우중간 2루타 → 2루수 중계 → 홈 태그', '2B', 286, [null,b,null],1],
   ['병살','병살 대형 · 유격수 → 2루수 → 1루수', 'DP', 158, empty,2],
   ['2루타','주자 없음 · 좌익수 송구보다 먼저 2루에 슬라이딩', '2B', 88,[null,b,null],0],
-  ['3루타','주자 없음 · 우익수 → 2루수 중계 → 3루 승부', '3B', 303,[null,null,b],0]
+  ['3루타','주자 없음 · 우익수 → 2루수 중계 → 3루 승부', '3B', 303,[null,null,b],0],
+  ['만루 홈런','7회초 0–3 · 역전 만루 홈런','HR',175,empty,1],
+  ['동점타','3루 주자를 불러들이는 동점 적시타','1B',242,[b,null,null],1],
+  ['삼진','득점권에서 루킹 삼진으로 이닝 종료','K',200,[null,s,null],3],
+  ['끝내기','9회말 동점 · 끝내기 안타','1B',120,[null,null,null],1]
 ];
 const $ = id => document.getElementById(id);
 const nav = document.querySelector('nav');
@@ -74,16 +78,28 @@ function select(i){
   const event={inning:7,half:'top',offenseId:1,defenseId:0,batterId:b,pitcherId:game.pitcherIds[0],
     beforeBases:i<2?[r,null,null]:empty,bases,outs,beforeOuts:0,score:game.score,runs:0,hitX,outcome,
     note:i===0?'주자 홈에서 아웃':'',infield:i===1?'dp':'normal'};
+  const walkOff = i === 7;
+  Object.assign(game,{finished:walkOff,winnerId:walkOff?0:null,inning:walkOff?9:7,half:walkOff || i===6?'bottom':'top'});
+  if(i===4) Object.assign(event,{beforeBases:[r,s,u],runs:4,beforeOuts:1,beforeScore:{0:3,1:0},score:{0:3,1:4}});
+  if(i===5) Object.assign(event,{beforeBases:[null,null,u],runs:1,beforeOuts:1,beforeScore:{0:2,1:1},score:{0:2,1:2}});
+  if(i===6) Object.assign(event,{beforeBases:bases,beforeOuts:2,pitches:'BCSC'});
+  if(walkOff) {
+    const [h,runner]=game.lineups[0];
+    Object.assign(event,{inning:9,half:'bottom',offenseId:0,defenseId:1,batterId:h,pitcherId:game.pitcherIds[1],
+      beforeBases:[null,null,runner],bases:[h,null,null],runs:1,beforeOuts:1,beforeScore:{0:3,1:3},score:{0:4,1:3}});
+  }
+  event.batterName=team(event.offenseId).hitters.find(p=>p.id===event.batterId).name;
   game.events=[event];
   $('desc').textContent=desc;
   [...nav.children].forEach((button,n)=>button.setAttribute('aria-pressed',n===i));
   $('stage').innerHTML=renderField(game,event,true);
   const t=playTimeline(event);
-  end=t.end*1000;
-  const legs=relayThrows(event,defensivePlay(event).relay,t.throwStart,t.throwTime);
-  marks=[[0,'타격',t.contact*1000],[t.landed*1000,'포구',t.landed*1000+30],
+  end=t ? t.end*1000 : 2700;
+  const legs=t ? relayThrows(event,defensivePlay(event).relay,t.throwStart,t.throwTime) : [];
+  marks=!t ? [[0,'투구',450],[760,'삼진',1450],[2700,'공수 교대',3100]]
+    : [[0,'타격',t.contact*1000],[t.landed*1000,outcome==='HR'?'홈런':'포구',t.landed*1000+(outcome==='HR'?650:30)],
     ...legs.map((leg,n)=>[leg.start*1000,legs.length===1?'송구':(n+1)+'차 송구',(leg.start+leg.at)*500]),
-    [end,'판정',end+200]];
+    [end,'판정',end+450]];
   $('phases').replaceChildren(...marks.map(([,label,time])=>{
     const button=document.createElement('button');
     button.textContent=label;
@@ -92,7 +108,7 @@ function select(i){
   }));
   animations=$('stage').getAnimations({subtree:true});
   animations.forEach(a=>a.pause());
-  $('seek').max=Math.ceil(end)+1000;
+  $('seek').max=Math.ceil(end)+(event.runs?2200:1400);
   draw(0);
 }
 function play(value){playing=value;$('pause').textContent=value?'정지':'재생'}
@@ -111,7 +127,9 @@ function tick(now){
   last=now;
   requestAnimationFrame(tick);
 }
-select(location.search.includes("home") ? 0 : 1);
+const scene = new URLSearchParams(location.search).get('scene');
+const index = scenes.findIndex(row=>row[0]===scene);
+select(index >= 0 ? index : location.search.includes("home") ? 0 : 1);
 const stop = ['#bat','#catch','#throw','#relay','#call'].indexOf(location.hash);
 if(stop >= 0) $('phases').children[stop]?.click();
 if(location.hash === "#stance"){play(false);draw(155);}

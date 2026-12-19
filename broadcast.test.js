@@ -30,3 +30,12 @@ test('중계 문구: 결과·방향·점수 흐름을 한 줄로 말한다', () 
   assert.equal(countLine({ beforeBases: [null, null, null] }, 3, 2), '풀카운트 승부.');
   assert.equal(countLine({ beforeBases: [null, null, null] }, 0, 0), '');
 });
+
+test('득점 전후 점수로 선취점, 동점, 역전, 끝내기를 구분한다', async () => {
+  const { scoringTurn } = await import('./views/commentary.js');
+  for (const [before,against,runs,expected] of [[0,0,1,'선취점'],[1,2,1,'동점'],[1,2,2,'역전'],[2,2,1,'리드'],[2,1,1,'']]) {
+    const play = { offenseId:0, defenseId:1, half:'bottom', runs, beforeScore:{0:before,1:against},score:{0:before+runs,1:against} };
+    assert.equal(scoringTurn({finished:false},play),expected);
+    if (before+runs>against) assert.equal(scoringTurn({finished:true,winnerId:0,events:[play]},play),'끝내기');
+  }
+});

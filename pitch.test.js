@@ -19,7 +19,10 @@ test('다음 공과 다음 타석 버튼: 투구 중 다음 타석은 그 타석
   do { click('pitch'); } while (!/data-view="pitch"/.test(root.innerHTML) && ++guard < 400);
   const atBats = game().events.length;
   const event = game().events.at(-1);
-  assert.match(root.innerHTML, /타석 진행 중입니다/);
+  assert.match(root.innerHTML, /타석 진행 중/);
+  assert.match(root.innerHTML, /타석 결과/);
+  assert.doesNotMatch(root.innerHTML, /data-action="reveal"|결과 확인 후 작전 선택/);
+  assert.match(root.innerHTML, /투구 기록 · 1구/);
   assert.match(root.innerHTML, new RegExp(`data-replay="${atBats}-1"`));
   click('step');
   assert.equal(game().events.length, atBats, '다음 타석이 아니라 지금 타석의 결과');

@@ -69,7 +69,7 @@ test('경기 화면은 결과를 화면 낭독기에 알리고 단축키를 안�
   assert.match(root.innerHTML, /<span class="sr-only">\d+회 (초|말), \S+ \d+ 대 \S+ \d+\.<\/span>/);
   assert.match(root.innerHTML, /data-action="step" aria-keyshortcuts="N"/);
   assert.match(root.innerHTML, /data-action="pitch" aria-keyshortcuts="ArrowRight"/);
-  assert.match(root.innerHTML, /<kbd>Space<\/kbd> 자동 관전/);
+  assert.match(root.innerHTML, /자동 관전<kbd aria-hidden="true">Space<\/kbd>/);
   click('skip');
-  assert.doesNotMatch(root.innerHTML, /shortcut-hint/);
+  assert.doesNotMatch(root.innerHTML, /transport-panel/);
 });

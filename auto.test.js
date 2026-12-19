@@ -54,7 +54,7 @@ test('자동 관전은 공을 하나씩 보여 주고, 결과는 마지막 공�
     assert.match(root.innerHTML, new RegExp(`data-play="${event.outcome}"`), '마지막 공에서 결과 공개');
     assert.equal(timers.at(-1).ms, resultMs(event));
     click('speed', { value: '2' });
-    assert.equal(timers.at(-1).ms, Math.round(resultMs(event) / 2));
+    assert.equal(timers.at(-1).ms, Math.round(resultMs(event, 2) / 2));
     click('auto');
     const count = timers.length;
     click('step');

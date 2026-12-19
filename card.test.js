@@ -104,7 +104,7 @@ test('승부처 컷인: 득점권 삼진은 투수, 끝내기는 타자', async 
   const k = { ...base, outcome: 'K', beforeBases: [null, 'x', null] };
   game.events = [k];
   assert.match(momentEffect(game, k, null, away.kit, home.kit), /STRIKE OUT!/);
-  assert.equal(momentEffect(game, { ...k, beforeBases: ['x', null, null] }, null, away.kit, home.kit), '');
+  assert.match(momentEffect(game, { ...k, pitches: "SSC", beforeBases: ["x", null, null] }, null, away.kit, home.kit), /fx-strike.*루킹 삼진/);
   const single = { ...base, outcome: '1B', half: 'bottom', offenseId: home.id, defenseId: away.id, batterId: home.hitters[0].id, pitcherId: away.pitchers[0].id, runs: 1 };
   Object.assign(game, { events: [single], finished: true, winnerId: home.id });
   assert.match(momentEffect(game, single, null, home.kit, away.kit), /WALK-OFF!/);

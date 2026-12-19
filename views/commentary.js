@@ -7,6 +7,21 @@ const side = x => (x < 150 ? '좌중간' : x > 250 ? '우중간' : '중견수 �
 const corner = x => (x < 150 ? '좌익선' : x > 250 ? '우익선' : '중앙');
 const field = x => (x < 135 ? '좌익수 앞' : x > 265 ? '우익수 앞' : '중견수 앞');
 
+// 중계 문장과 경기장 연출에 같은 득점 상황을 쓴다.
+export function scoringTurn(game, event) {
+  if (!event.runs) return '';
+  const me = event.offenseId;
+  if (game.finished && event === game.events.at(-1) && event.half === 'bottom' && game.winnerId === me) return '끝내기';
+  if (!event.beforeScore || !event.score) return '';
+  const them = event.defenseId ?? Object.keys(event.score).map(Number).find(id => id !== me);
+  const before = event.beforeScore[me] - event.beforeScore[them];
+  const after = event.score[me] - event.score[them];
+  if (before < 0 && after === 0) return '동점';
+  if (before < 0 && after > 0) return '역전';
+  if (before === 0 && after > 0) return event.beforeScore[me] === 0 ? '선취점' : '리드';
+  return '';
+}
+
 export function commentary(game, event, index = game.events.indexOf(event)) {
   if (!event) return '';
   const seed = Math.max(0, index);
@@ -37,15 +52,8 @@ export function commentary(game, event, index = game.events.indexOf(event)) {
     case 'E': line = `${POSITION[fielderFor(kind === 'FO' ? 'FO' : 'GO', x)]} 실책! 타자가 살아 나갑니다.${runs}`; break;
     default: line = '';
   }
-  // 점수 흐름: 동점·역전·끝내기
-  if (event.runs && event.beforeScore) {
-    const me = event.offenseId, them = Object.keys(event.score).map(Number).find(id => id !== me);
-    const before = event.beforeScore[me] - event.beforeScore[them], after = event.score[me] - event.score[them];
-    const walkOff = game.finished && event === game.events.at(-1) && event.half === 'bottom' && game.winnerId === me;
-    if (walkOff) line += ' 경기 끝! 끝내기!';
-    else if (before < 0 && after === 0) line += ' 동점!';
-    else if (before <= 0 && after > 0) line += ' 역전!';
-  }
+  const turn = scoringTurn(game, event);
+  if (turn) line += turn === '끝내기' ? ' 경기 끝! 끝내기!' : ` ${turn}!`;
   return line;
 }
 

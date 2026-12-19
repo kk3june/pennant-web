@@ -181,9 +181,8 @@ export const ACTIONS = {
   // 경기 관전
   step: () => advanceGame(),
   pitch: () => nextPitch(),
-  reveal: () => { stop(); advanceGame(); },
   // 승부처에서 멈추면 작전 시트를 바로 띄운다.
-  decision: () => { stop(); advanceGame('decision'); if (state.currentGame?.pauseReason) { openSheet(); ui.render(); } },
+  decision: button => { button.closest?.('details')?.removeAttribute('open'); stop(); advanceGame('decision'); if (state.currentGame?.pauseReason) { openSheet(); ui.render(); } },
   skip: () => { stop(); advanceGame('finish'); },
   auto: () => { if (autoOn()) stop(); else startAuto(); ui.render(); },
   speed: b => { state.speed = Number(b.dataset.value); if (autoOn()) startAuto(); save(); },

@@ -136,7 +136,7 @@ test('마지막 타석 첫 공에서도 안타와 경기 종료를 미리 표시
   const html = renderGame(false, false, 1);
   assert.doesNotMatch(html, /오늘 1타수 1안타|FINAL</);
   assert.match(html, /투구 10구</);
-  assert.match(html, /타석 진행 중입니다/);
+  assert.match(html, /타석 진행 중/);
 });
 
 test('설정 변경은 현재 경기장 노드를 유지하고 다음 투구는 교체한다', async () => {
@@ -273,4 +273,30 @@ test('주자 두 명과 타자의 홈런 득점은 홈을 밟는 순서로 점�
   assert.deepEqual(steps.map(m=>Number(m[2])), [3,4,5]);
   assert.deepEqual(steps.map(m=>Number(m[1])), [2,3,4].map(n=>Number((playTimeline(play).runStart+n*PLAY_TIME.base).toFixed(2))));
   assert.doesNotMatch(renderLineScore(game,play,false), /score-roll/);
+});
+
+test('공수 교대는 마지막 공 이후에만 표시하고 경기 종료 시에는 생략한다', async () => {
+  const { state, team } = await import('./store.js');
+  const { createGame } = await import('./sim.js');
+  const { renderGame, resultDelay } = await import('./views/game.js');
+  const { changeoverAt } = await import('./views/field.js');
+  state.teamId = 0;
+  const game = state.currentGame = createGame(team(0), team(1), {seed:42,managedTeamId:0});
+  const play = event('K', {inning:1,half:'top',offenseId:1,defenseId:0,batterId:game.lineups[1][0],
+    pitcherId:game.pitcherIds[0],beforeScore:game.score,score:game.score,pitches:'BCSS',beforeOuts:2,outs:3,
+    beforeBases:[null,null,null],bases:[null,null,null]});
+  game.events.push(play);
+  game.half='bottom';
+  assert.doesNotMatch(renderGame(true,false,2), /공수 교대/);
+  assert.match(renderGame(true), /1회초 종료.*공수 교대[\s\S]*1회말 · 우리 팀 공격/);
+  for (const outcome of ['K','DP','CS']) {
+    const e = {...play,outcome,base:1,beforeBases:['r',null,null]};
+    assert.ok(resultDelay(e,4)/4 >= changeoverAt(e)*250+1000);
+  }
+  Object.assign(play,{half:'bottom',offenseId:0,defenseId:1,outcome:'CS',runnerName:'주자',base:1});
+  game.half='top';
+  game.inning=2;
+  assert.match(renderGame(false), /1회말 종료.*공수 교대[\s\S]*2회초 · 우리 팀 수비/);
+  game.finished=true;
+  assert.doesNotMatch(renderGame(false), /공수 교대/);
 });

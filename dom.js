@@ -34,7 +34,7 @@ function morphNode(current, next) {
   }
   if (current.hasAttribute('data-replay')) {
     // 같은 투구·결과 장면은 설정을 바꿔도 재생 중인 노드를 유지한다.
-    if (['field', 'line-score'].includes(next.getAttribute('class')) && current.getAttribute('class') === next.getAttribute('class') && current.getAttribute('data-replay') === next.getAttribute('data-replay')) return;
+    if (['field', 'line-score', 'result-commentary'].includes(next.getAttribute('class')) && current.getAttribute('class') === next.getAttribute('class') && current.getAttribute('data-replay') === next.getAttribute('data-replay')) return;
     if (current.outerHTML !== next.outerHTML) current.replaceWith(next);
     return;
   }

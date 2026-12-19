@@ -3,6 +3,7 @@ import { TEAM_INFO } from '../data.js';
 import { labels } from '../format.js';
 import { PITCH_TYPES, fielderFor, shiftOn } from '../sim.js';
 import { state, team } from '../store.js';
+import { scoringTurn } from './commentary.js';
 import { playerArt } from './card.js';
 import { FRAMES, heightAt, pitchActs, project, projectPath, routeDepth, routeTurns, sprite, spriteDefs, swingActs, throwActs } from './sprite.js';
 
@@ -600,6 +601,26 @@ export function coverageTiming(from, to, timeline, fielding, receiveAt) {
   return [start, Math.max(0.06, duration)];
 }
 
+// 마지막 판정과 득점권 삼진 컷인이 끝난 뒤 교대를 알린다. 단위는 1배속 초.
+export function changeoverAt(event, timeline = playTimeline(event)) {
+  if (event.outcome === 'K') return event.beforeBases?.[1] || event.beforeBases?.[2] ? 2.7 : 1.95;
+  return (timeline?.end ?? 1) + 0.55;
+}
+
+function changeover(game, event, moving, timeline) {
+  if (game.finished || event?.outs !== 3 || (game.half === event.half && game.inning === event.inning)) return '';
+  const top = game.half === 'top';
+  const attack = team(top ? game.awayId : game.homeId);
+  const defense = team(top ? game.homeId : game.awayId);
+  const batting = state.teamId === attack.id;
+  const delay = moving ? changeoverAt(event, timeline) : 0;
+  return `<div class="changeover" role="status" style="--change-at:${sec(delay)}">
+    <div><span>${event.inning}회${event.half === 'top' ? '초' : '말'} 종료</span><strong>공수 교대</strong></div>
+    <div><b>${game.inning}회${top ? '초' : '말'} · 우리 팀 ${batting ? '공격' : '수비'}</b>
+    <span>${attack.short} 공격 · ${defense.short} 수비</span></div>
+  </div>`;
+}
+
 export function renderField(game, event, animate) {
   const bases = event?.bases ?? game.bases;
   const offenseId = event?.offenseId ?? (game.half === 'top' ? game.awayId : game.homeId);
@@ -732,9 +753,10 @@ export function renderField(game, event, animate) {
       ${byDepth([...defenders, batter, ...runners, ...scoring, stealRunner, caughtRunner])}
       ${pitching ? `${event.pitchTypes ? pitchBall(event, event.pitchTypes.length - 1, Boolean(t), inPlay) : ballShape('ball-pitch', `offset-path:path('${pitchPath('FF', false, inPlay)}');animation-duration:${sec(arrive - PLAY_TIME.windup)};animation-delay:${PLAY_TIME.windup}s`)}` : ''}${moving ? `${contact}${throwBall}${stamps}` : ''}
     </svg></div>
-    ${playBoard(event, inPlay ? t : null, calls, countBoard(finalCount.balls, finalCount.strikes, event?.outs ?? game.outs, (event?.outs ?? game.outs) >= 3 ? [] : runnersOn(offenseId, bases)), caption)}
+    ${playBoard(event, moving && kind === 'K' ? { end: arrive } : t, calls, countBoard(finalCount.balls, finalCount.strikes, event?.outs ?? game.outs, (event?.outs ?? game.outs) >= 3 ? [] : runnersOn(offenseId, bases)), caption)}
     ${event?.pitchTypes ? pitchTag(event, event.pitchTypes.length - 1, moving) : ''}
     ${moving ? momentEffect(game, event, t, attack, defense) : ''}
+    ${changeover(game, event, moving, t)}
     ${event ? `<strong aria-hidden="true" class="field-result ${moving ? 'field-result-pop' : ''}" data-outcome="${event.outcome}"${moving ? ` style="animation-delay:${sec(t ? t.end : arrive + 0.07)}"` : ''}>${labels[event.outcome]}${event.runs ? ` · +${event.runs}점` : ''}</strong>` : ''}
   </div>`;
 }
@@ -745,41 +767,47 @@ function heroArt(game, event, kit) {
   return batter ? playerArt(batter, kit) : '';
 }
 
-// 승부처 연출. 홈런과 끝내기는 타자가, 득점권 위기를 삼진으로 막으면 투수가 사선 칸으로 끼어든다.
-// 삼진은 경기마다 여러 번 나오므로 득점권에 주자가 있을 때만 컷인을 띄운다.
+// 일반 삼진은 짧게, 득점권 삼진과 홈런·끝내기는 선수 원화와 함께 보여 준다.
 export function momentEffect(game, event, t, attackKit, defenseKit) {
-  const walkOff = game.finished && event === game.events.at(-1) && event.half === 'bottom' && event.runs > 0 && game.winnerId === event.offenseId;
-  const attackColor = team(event.offenseId).color;
-  if (event.outcome === 'HR') return scoringEffect(event, attackColor, t, heroArt(game, event, attackKit), walkOff ? 'WALK-OFF HOMER!' : '');
-  if (walkOff) {
-    const at = t ? t.scoreAt ?? t.end : .55;
-    return cutIn(heroArt(game, event, attackKit), attackColor, 'WALK-OFF!', `+${event.runs}점 끝내기`, at);
+  if (event.outcome === 'K') {
+    const pitcher = who(event.defenseId, event.pitcherId);
+    const danger = event.beforeBases?.[1] || event.beforeBases?.[2];
+    const strike = event.pitches?.at(-1) === 'C' ? '루킹 삼진' : '헛스윙 삼진';
+    const at = PLAY_TIME.windup + pitchSeconds(event, (event.pitchTypes?.length ?? 1)-1, false) + .08;
+    const name = event.pitcherName ?? pitcher?.name ?? '';
+    if (danger && pitcher) return cutIn(playerArt(pitcher, defenseKit), team(event.defenseId).color,
+      'STRIKE OUT!', [name, strike, event.outs === 3 ? '위기 탈출' : ''].filter(Boolean).join(' · '), at);
+    return `<div class="fx-strike" aria-hidden="true" style="--fx-at:${sec(at)}"><strong>K</strong><span>${strike}</span></div>`;
   }
-  if (event.outcome === 'K' && (event.beforeBases?.[1] || event.beforeBases?.[2])) {
-    const pitcher = team(event.defenseId).pitchers.find(p => p.id === event.pitcherId);
-    if (pitcher) return cutIn(playerArt(pitcher, defenseKit), team(event.defenseId).color, 'STRIKE OUT!', '위기 탈출', .5);
+  if (!event.runs) return '';
+  const turn = scoringTurn(game, event);
+  const color = team(event.offenseId).color;
+  if (turn === '끝내기' && event.outcome !== 'HR') {
+    return cutIn(heroArt(game, event, attackKit), color, 'WALK-OFF!',
+      [event.batterName, '끝내기', `+${event.runs}점`].filter(Boolean).join(' · '), t?.end ?? .8);
   }
-  return scoringEffect(event, attackColor, t);
+  return scoringEffect(event, color, t, event.outcome === 'HR' ? heroArt(game,event,attackKit) : '', turn);
 }
 
-// 사선 칸 컷인: hero(선수 그림)가 왼쪽에서 밀려 들어오고 오른쪽에 큰 문구가 뜬다. at: 시작(초, 1배속).
-export function cutIn(hero, color, title, sub, at) {
-  return `<div class="fx-homer cut fx-moment" aria-hidden="true" style="--fx:${color};--fx-at:${sec(at)}"><span class="fx-cut"><span class="fx-cut-art">${hero}</span></span><strong class="fx-title">${title}</strong>${sub ? `<em class="fx-runs">${sub}</em>` : ''}</div>`;
+function cutIn(hero, color, title, sub, at) {
+  return `<div class="fx-homer${hero ? ' cut' : ''}" aria-hidden="true" style="--fx:${color};--fx-at:${sec(at)}">
+    ${hero ? '<span class="fx-cut"><span class="fx-cut-art">'+hero+'</span></span>' : ''}
+    <div class="fx-copy"><strong>${title}</strong><span>${sub}</span></div>
+  </div>`;
 }
 
-// 득점·홈런 연출. 홈런은 외야 위로 불꽃과 큰 문구, 그 밖의 득점은 '+N점' 문구가 떠오른다.
-// t: 결과 장면 시간표. 홈런은 공이 담장을 넘을 때, 그 밖의 득점은 첫 주자가 홈을 밟을 때 연출이 시작된다.
-// hero: 홈런 타자 그림(playerArt). 있으면 사선 칸으로 끼어든다.
-// title: 홈런 문구를 바꿀 때(끝내기 홈런).
-export function scoringEffect(event, color, t = null, hero = '', title = '') {
+export function scoringEffect(event, color, t = null, hero = '', turn = '') {
   if (!event?.runs) return '';
-  const at = t ? (event.outcome === 'HR' ? t.landed : t.scoreAt ?? t.end) : null;
-  const timing = at === null ? '' : `;--fx-at:${sec(at)}`;
   if (event.outcome === 'HR') {
-    const sparks = Array.from({ length: 18 }, (_, i) => `<i style="--a:${i * 20}deg;--d:${48 + (i % 3) * 18}px;--c:${i % 2 ? color : '#ffd387'}"></i>`).join('');
-    return `<div class="fx-homer${hero ? ' cut' : ''}" aria-hidden="true" style="--fx:${color}${timing}">${hero ? `<span class="fx-cut"><span class="fx-cut-art">${hero}</span></span>` : ''}<span class="fx-flash"></span><span class="fx-sparks">${sparks}</span><strong class="fx-title">${title || (event.runs === 4 ? 'GRAND SLAM!' : 'HOME RUN!')}</strong><em class="fx-runs">+${event.runs}점</em></div>`;
+    const title = turn === '끝내기' ? 'WALK-OFF HR!' : event.runs === 4 ? 'GRAND SLAM!' : 'HOME RUN!';
+    const kind = ['', '솔로 홈런', '투런 홈런', '스리런 홈런', '만루 홈런'][event.runs];
+    return cutIn(hero, color, title, [event.batterName, turn, kind].filter(Boolean).join(' · '), t?.landed ?? .7);
   }
-  return `<div class="fx-run" aria-hidden="true" style="--fx:${color}${timing}"><strong>+${event.runs}</strong><span>득점</span></div>`;
+  // 마지막 득점 주자까지 홈을 밟은 뒤 점수 변화를 표시한다.
+  const at = t?.end ?? .8;
+  return `<div class="fx-run" aria-hidden="true" style="--fx:${color};--fx-at:${sec(at)}">
+    <strong>+${event.runs}</strong><span>${turn || '득점'}</span>
+  </div>`;
 }
 
 export const PITCH_LABELS = { B: '볼', C: '루킹 스트라이크', S: '헛스윙', F: '파울', X: '인플레이' };

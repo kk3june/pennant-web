@@ -22,7 +22,7 @@ export function revealResult() { shownPitches = null; }
 function autoDelay() {
   const event = lastEvent();
   let ms = AUTO_MS.pitch;
-  if (event && !revealing()) ms = resultDelay(event);
+  if (event && !revealing()) ms = resultDelay(event, state.speed);
   return Math.round(ms / state.speed);
 }
 
